@@ -1372,6 +1372,9 @@ class AgentLoop:
                 "LLM returned error: {}",
                 (result.final_content or "")[:200] if request_ctx.log_content else "[content hidden]",
             )
+            # LLM 错误详情仅写入日志；不回显原始错误文本（如 "Error: {...}" JSON），
+            # 避免用户看到模型/API 原始异常输出
+            result.final_content = "模型服务暂时不可用，请稍后重试。"
         return result
 
     def _idle_compact_check_due(self, now: float) -> bool:
