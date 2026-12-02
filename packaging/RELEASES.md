@@ -12,10 +12,16 @@ Built from a clean tree at this commit.
 
 | Platform | Tarball | Size | SHA-256 |
 |---|---|---|---|
-| macOS arm64 | `nanobot-offline-macos-arm64-v0.3.5.tar.gz` | 86 MB | `05949ba9880118a70fbd6d9d4c4517eba0439240614247d4af6a2ca71a79a013` |
+| macOS arm64 | `nanobot-offline-macos-arm64-v0.3.5.tar.gz` | 86 MB | `0327675f47a94d0af6cdd59df9a7d97fdb3865a45ed4b69c84df79355e11049a` |
 | Linux x64 (glibc 2.17+) | `nanobot-offline-linux-x64-v0.3.5.tar.gz` | 194 MB | `51bc62c0ff84bb8bac8c3c9a04db3b0e7ead526ae3cfd0561fd3e8fc894f1127` |
 
 Tarballs live under `packaging/build/<platform>/` (git-ignored build output).
+
+Rebuilt macOS 2026-09-23 (previous 86 MB / `05949ba9…` superseded): adds
+`install-interactive.sh` + `nbctl.sh` into the tarball (2506 entries, +2 scripts,
+otherwise same inputs). Built with `ALLOW_DIRTY=1` (test build). Verified: both
+scripts present and `bash -n` clean; full clean-HOME install smoke not re-run on
+this rebuild (delta is the two added scripts only).
 
 ### Extras bundle (internal CLI / skills / MCP)
 
@@ -24,7 +30,21 @@ Python/markdown, no platform binaries).
 
 | Tarball | Size | SHA-256 |
 |---|---|---|
-| `nanobot-extras-v0.3.5.tar.gz` | 198 KB | `84cdae62b8d21cf6353333679afe184e85c279600d2ca49f51b6930270807ef0` |
+| `nanobot-extras-v0.3.5.tar.gz` | 6.0 MB | `8a829aca23f52a38b60cdbd7477080e03191e0fe9f9423186deb43503430a2ba` |
+
+Rebuilt 2026-09-23 (previous 7.0 MB / `b2d5cd80…` superseded): `cli-anything-asset-historical-data`
+0.1.1 with `__version__` synced to 0.1.1 (fixes `--version` reporting 0.1.0) and the Node
+`bridge/` + vendored `node_modules` packed into the wheel, and all 6 skills re-copied
+fresh from source. Built with `ALLOW_DIRTY=1` (test build). Verified: mock venv
+install via `installer.py` exit 0 (all 6 steps); `import cli_anything.asset_historical_data`
+OK with `__version__ == "0.1.1"` and `bridge/` present (2392 files, no pyc);
+bridge `echo` + `soul-service` mock probes return ok through node (v22.23.2).
+CLI entry needs `click`/`rich` from the host nanobot Python (installer is `--no-deps`
+by design). Live query through the packaged wheel's bridge verified 2026-09-23 against
+`192.168.12.42:19092`: `query-history` (temperature, 2026-07-02, original) returns real
+records (`150.00 °C` samples). Same call against `192.168.12.156` connects cleanly
+(~17 ms open, clean close) but returns empty `actualData/maxData/minData` — no data for
+that device on that host, not a packaging issue.
 
 Built from source commit `690bd530`; carries its own `BUILD-INFO.txt`.
 Lives under `packaging/build/extras/` (git-ignored). Assets are **not**
