@@ -32,12 +32,28 @@ tar -xzf nanobot-offline-<平台>-v0.3.5.tar.gz -C /opt/
 # 2. 一键安装（默认装到 $HOME/nanobot-offline；可传参指定目录）
 bash /opt/nanobot-offline/install.sh ~/nanobot-offline
 
+# 2'. 交互式安装（推荐新手）：依次询问安装目录/数据目录/网关与 WS 端口，
+#     自动完成上面的 2-4 步外加 §3.1 的配置文件生成
+bash /opt/nanobot-offline/install-interactive.sh
+# 非交互模式（给脚本/agent 调用，参数经环境变量传入）：
+# NANOBOT_PREFIX=~/nb NANOBOT_DATA_DIR=~/nb-data \
+#   NANOBOT_GW_PORT=18790 NANOBOT_WS_PORT=8765 \
+#   NANOBOT_START_GW=no NANOBOT_WRITE_RC=no \
+#   bash /opt/nanobot-offline/install-interactive.sh --yes
+
 # 3. 加入 PATH（建议写入 ~/.zshrc 或 ~/.bashrc）
 export PATH="$HOME/nanobot-offline/bin:$PATH"
 
 # 4. 验证
 nanobot --version   # 应输出 🐈 nanobot v0.3.5
 ```
+
+> **两个端口分工**（装多实例/排障时关键）：
+> - `NANOBOT_GW_PORT`（默认 18790）：HTTP 网关端口——健康检查（`curl :18790/health`）、
+>   网关启停等管理接口走这里。
+> - `NANOBOT_WS_PORT`（默认 8765）：WebSocket 频道端口——WebUI、Chrome 扩展、
+>   消息收发走这里；会话删除等变更操作必须走 WS。
+> 一句话：**18790 管"机器"，8765 管"说话"**。health 不通查前者，扩展连不上查后者。
 
 安装过程说明：脚本把自带 Python 拷到目标目录，用包内 wheelhouse
 离线装完 89 个锁定依赖，再装入 TUI 二进制，最后自检（版本号＋核心
@@ -96,6 +112,19 @@ nanobot gateway --background
 | `nanobot -m "你好"` | 单次问答（连通性速测） |
 | `nanobot gateway` | 启动网关 |
 | `nanobot webui` | 启动网关＋打开浏览器工作台 |
+
+### 4.1 实例管理脚本（`nbctl.sh`，随包发布）
+
+```bash
+bash /opt/nanobot-offline/nbctl.sh status   # 状态与概要（先跑这个确认实例）
+bash /opt/nanobot-offline/nbctl.sh start    # 后台启动网关
+bash /opt/nanobot-offline/nbctl.sh logs -f  # 跟踪日志
+# 还有 stop / restart / health / doctor / urls；`nbctl.sh help` 看全量说明
+```
+
+注意：`nbctl.sh` 默认管 `NANOBOT_PREFIX=~/nanobot-offline` ＋
+`NANOBOT_DATA_DIR=~/nanobot-fresh` 的实例；自定义目录/多实例用同名环境变量覆盖
+（规则与 `install-interactive.sh` 一致，用前先 `status` 确认指对了实例）。
 
 ## 5. 验证安装是否成功
 
@@ -157,6 +186,13 @@ rm -rf ~/nanobot-offline
 tar -xzf nanobot-offline-<平台>-v0.3.5.tar.gz
 bash nanobot-offline/install.sh ~/nanobot-offline
 export PATH="$HOME/nanobot-offline/bin:$PATH"
+```
+
+多实例场景也可用交互脚本一次配好目录与端口（覆盖上面的 9.2，外加 9.3 的配置文件生成）：
+
+```bash
+bash nanobot-offline/install-interactive.sh
+# 按提示填 ~/nanobot-offline / ~/nanobot-fresh / 18831 / 18832 即可
 ```
 
 ### 9.3 写全新配置
