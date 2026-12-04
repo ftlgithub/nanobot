@@ -22,6 +22,7 @@ from nanobot.channels.websocket.attachment_policy import validate_attachment_bat
 from nanobot.channels.websocket.attachment_store import AttachmentUploadError
 from nanobot.command.application import builtin_command_starts_agent_turn
 from nanobot.command.builtin import USER_SHELL_COMMAND
+from nanobot.fork.nav_ack import handle_nav_ack
 from nanobot.providers.model_options import ModelOptions, ModelOptionsPayload
 from nanobot.runtime_admission import RuntimeMaintenanceError
 from nanobot.runtime_context import (
@@ -340,6 +341,9 @@ class WebUICommandRouter:
         envelope: dict[str, Any],
     ) -> None:
         """Execute one typed WebUI command."""
+        # FORK-HOOK: fork-nav-ack — see docs/fork-integration.md
+        if await handle_nav_ack(self, connection, envelope):
+            return
         command_type = envelope.get("type")
         if command_type == "webui_request":
             await self.start_webui_request(connection, envelope)

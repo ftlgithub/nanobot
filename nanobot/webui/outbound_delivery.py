@@ -5,7 +5,7 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeAlias
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeAlias, cast
 
 from loguru import logger
 
@@ -29,6 +29,7 @@ from nanobot.bus.runtime_events import SubagentTaskChanged
 from nanobot.context_graph import ContextGraph, ContextGraphParts, graph_from_parts
 from nanobot.context_sources import PromptSourcesEvent
 from nanobot.events import ModelRequestEvent
+from nanobot.fork.nav_ack import ensure_nav_id
 from nanobot.pairing.events import PairingChanged
 from nanobot.session.display_history import HISTORY_GENERATION_METADATA_KEY
 from nanobot.session.webui_turns import (
@@ -490,6 +491,14 @@ class WebUIOutboundDelivery:
             # A deferred reply can outlive the command's turn_end. It must not reuse that sequence.
             msg = replace(msg, metadata={**msg.metadata, WEBUI_TURN_METADATA_KEY: msg.event.notification_id})
         recipients = self._transport.webui_recipients(ChatAudience(msg.chat_id))
+        # FORK-HOOK: fork-nav-dispatch — see docs/fork-integration.md
+        if msg.metadata.get("_navigation"):
+            nav_data = msg.metadata["_navigation"]
+            if isinstance(nav_data, dict):
+                await self.send_navigation(msg.chat_id, cast(dict[str, Any], nav_data))
+            # A navigation-only message has no user-visible body.
+            if not msg.content and not msg.media:
+                return
         body = await self._message_payload(msg, progress)
         await self._persist_turn_transcript_event(
             msg.chat_id, body, metadata=msg.metadata,
@@ -497,6 +506,22 @@ class WebUIOutboundDelivery:
             transcript_overrides={"text": msg.content},
         )
         await self._fanout(recipients, body, label=" ")
+
+    async def send_navigation(self, chat_id: str, nav_data: dict[str, Any]) -> None:
+        """Send a navigation command to WebSocket clients."""
+        nav_data = ensure_nav_id(nav_data)
+        recipients = self._transport.webui_recipients(ChatAudience(chat_id))
+        if not recipients:
+            return
+        route = nav_data.get("route")
+        if route is None and isinstance(nav_data.get("payload"), dict):
+            route = nav_data["payload"].get("route")
+        logger.info(
+            "Navigation sent nav_id={} chat_id={} action={} route={}",
+            nav_data.get("nav_id"), chat_id, nav_data.get("action"), route,
+        )
+        payload = {"event": "navigation", "chat_id": chat_id, **nav_data}
+        await self._fanout(recipients, payload, label=" navigation ")
 
     async def send_reasoning_delta(
         self, chat_id: str, delta: str, metadata: dict[str, Any] | None = None,
