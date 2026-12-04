@@ -1101,6 +1101,9 @@ class WebSocketChannel(BaseChannel):
     async def send(self, msg: OutboundMessage) -> None:
         await self._outbound.send(msg)
 
+    async def send_navigation(self, chat_id: str, nav_data: dict[str, Any]) -> None:
+        await self._outbound.send_navigation(chat_id, nav_data)
+
     def can_batch_send(self, previous: OutboundMessage, following: OutboundMessage) -> bool:
         return self._outbound.can_batch_send(previous, following)
 
