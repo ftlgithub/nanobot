@@ -7,5 +7,4 @@ with ``# FORK-HOOK`` comments (see ``docs/fork-integration.md``).
 
 from __future__ import annotations
 
-
 __all__: list[str] = []
