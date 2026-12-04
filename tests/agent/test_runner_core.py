@@ -1321,3 +1321,57 @@ async def test_interrupted_output_ownership_survives_persistence_and_later_check
     assert persisted_interrupted == persisted_message(interrupted)
     assert persisted_interrupted["response_input_ids"] == ([] if automated else ["input-1"])
     assert any(interrupted in cp["preceding_messages"] for cp in checkpoints)
+
+
+@pytest.mark.asyncio
+async def test_runner_collects_nav_from_tool_round_and_strips_history() -> None:
+    from nanobot.agent.runner import AgentRunner
+    from nanobot.fork.navigation import NavCollector, bind_nav_collector, reset_nav_collector
+
+    provider = MagicMock(spec=LLMProvider)
+    captured_second_call: list[dict] = []
+    calls = 0
+
+    async def chat_stream_with_retry(*, messages, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return LLMResponse(
+                content='tool round <!--NAV:{"route":"/buz/report"}-->',
+                tool_calls=[ToolCallRequest(id="call_1", name="list_dir", arguments={"path": "."})],
+                usage=None,
+            )
+        captured_second_call[:] = messages
+        return LLMResponse(content="final answer", tool_calls=[], usage=None)
+
+    provider.chat_stream_with_retry = chat_stream_with_retry
+    tools = MagicMock()
+    tools.get_definitions.return_value = []
+    tools.execute = AsyncMock(return_value="tool result")
+
+    collector = NavCollector()
+    token = bind_nav_collector(collector)
+    try:
+        result = await AgentRunner().run(make_run_spec(
+            provider,
+            initial_messages=[
+                {"role": "system", "content": "system"},
+                {"role": "user", "content": "do task"},
+            ],
+            tools=tools,
+            model="test-model",
+            max_iterations=3,
+            max_tool_result_chars=_MAX_TOOL_RESULT_CHARS,
+        ))
+    finally:
+        reset_nav_collector(token)
+
+    assert result.final_content == "final answer"
+    assert collector.nav == {"route": "/buz/report"}
+    assistant_messages = [
+        msg for msg in captured_second_call
+        if msg.get("role") == "assistant" and msg.get("tool_calls")
+    ]
+    assert len(assistant_messages) == 1
+    assert "<!--NAV:" not in assistant_messages[0]["content"]
+    assert "tool round" in assistant_messages[0]["content"]

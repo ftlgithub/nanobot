@@ -672,3 +672,122 @@ async def test_subagent_max_iterations_announces_partial_incomplete_result(tmp_p
     assert notice.metadata["subagent_partial"] is True
     assert "working" in notice.content
     await mgr.close()
+
+
+@pytest.mark.parametrize("marker", [
+    '<!--NAV:not-json-->',
+    '<!--NAV:{"foo":"bar"}-->',
+    '<!--NAV:{"action":"navigate","payload":{"route":"/other"}}-->',
+])
+@pytest.mark.asyncio
+async def test_loop_surfaces_invalid_nav_as_visible_error(tmp_path, marker):
+    from nanobot.agent.loop import AgentLoop
+
+    bus = MessageBus()
+    provider = MagicMock()
+    provider.get_default_model.return_value = "test-model"
+    provider.generation = GenerationSettings()
+
+    async def chat_stream_with_retry(**kwargs):
+        return LLMResponse(content=marker, tool_calls=[], usage=None)
+
+    provider.chat_stream_with_retry = chat_stream_with_retry
+    loop = AgentLoop(bus=bus, provider=provider, workspace=tmp_path, model="test-model")
+    loop.tools.get_definitions = MagicMock(return_value=[])
+
+    result = await loop._process_message(
+        InboundMessage(
+            channel="websocket",
+            sender_id="user",
+            chat_id=f"chat-invalid-{abs(hash(marker))}",
+            content="hello",
+        ),
+        ephemeral=True,
+    )
+
+    assert result is not None
+    assert result.metadata.get("_navigation") is None
+    assert result.event is None
+    assert "导航失败" in result.content
+
+
+@pytest.mark.asyncio
+async def test_assemble_outbound_forces_message_for_invalid_nav_when_streamed(tmp_path):
+    from nanobot.agent.loop import AgentLoop
+    from nanobot.fork.navigation import (
+        NavCollector,
+        bind_nav_collector,
+        record_nav,
+        reset_nav_collector,
+    )
+
+    bus = MessageBus()
+    provider = MagicMock()
+    provider.get_default_model.return_value = "test-model"
+    provider.generation = GenerationSettings()
+    loop = AgentLoop(bus=bus, provider=provider, workspace=tmp_path, model="test-model")
+
+    collector = NavCollector()
+    token = bind_nav_collector(collector)
+    try:
+        record_nav('<!--NAV:{"foo":"bar"}-->', source="final")
+        outbound = loop._assemble_outbound(
+            InboundMessage(
+                channel="websocket",
+                sender_id="user",
+                chat_id="chat-invalid-streamed",
+                content="hello",
+            ),
+            '<!--NAV:{"foo":"bar"}-->',
+            "completed",
+            True,
+        )
+    finally:
+        reset_nav_collector(token)
+
+    assert outbound is not None
+    assert outbound.event is None
+    assert outbound.metadata.get("_navigation") is None
+    assert "导航失败" in outbound.content
+
+
+@pytest.mark.asyncio
+async def test_loop_emits_single_navigation_for_tool_round_nav(tmp_path):
+    from nanobot.agent.loop import AgentLoop
+
+    bus = MessageBus()
+    provider = MagicMock()
+    provider.get_default_model.return_value = "test-model"
+    provider.generation = GenerationSettings()
+    calls = 0
+
+    async def chat_stream_with_retry(**kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return LLMResponse(
+                content='<!--NAV:{"route":"/buz/report"}-->',
+                tool_calls=[ToolCallRequest(id="call_1", name="list_dir", arguments={"path": "."})],
+                usage=None,
+            )
+        return LLMResponse(content="final answer", tool_calls=[], usage=None)
+
+    provider.chat_stream_with_retry = chat_stream_with_retry
+    loop = AgentLoop(bus=bus, provider=provider, workspace=tmp_path, model="test-model")
+    loop.tools.get_definitions = MagicMock(return_value=[])
+
+    result = await loop._process_message(
+        InboundMessage(
+            channel="websocket",
+            sender_id="user",
+            chat_id="chat-a",
+            content="hello",
+        ),
+        ephemeral=True,
+    )
+
+    assert result is not None
+    assert result.metadata.get("_navigation") == {"route": "/buz/report"}
+    assert "<!--NAV:" not in result.content
+    outbound = [bus.outbound.get_nowait() for _ in range(bus.outbound_size)]
+    assert not [m for m in outbound if m.metadata.get("_navigation")]

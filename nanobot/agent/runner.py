@@ -27,6 +27,7 @@ from nanobot.agent.tools.context import tool_log_content_allowed
 from nanobot.agent.tools.execution import ToolCallResult, execute_tool_calls
 from nanobot.agent.tools.registry import ToolRegistry
 from nanobot.events import NO_EVENTS, EventSink, ModelRequestEvent, ResponseInputsEvent
+from nanobot.fork.navigation import record_nav
 from nanobot.llm_usage.context import (
     LLMUsageSource,
     bind_llm_usage_source,
@@ -552,8 +553,9 @@ class AgentRunner:
                 if hook.wants_streaming():
                     await hook.on_stream_end(context, resuming=True)
 
+                # FORK-HOOK: fork-nav-collect — see docs/fork-integration.md
                 assistant_message = build_assistant_message(
-                    response.content or "",
+                    record_nav(response.content or "", source="tool_round"),
                     tool_calls=[tc.to_openai_tool_call() for tc in response.tool_calls],
                     reasoning_content=response.reasoning_content,
                     thinking_blocks=response.thinking_blocks,
@@ -664,6 +666,8 @@ class AgentRunner:
                 )
 
             clean = hook.finalize_content(context, response.content)
+            # FORK-HOOK: fork-nav-collect — see docs/fork-integration.md
+            clean = record_nav(clean or "", source="final")
             if (
                 response.finish_reason
                 not in {"error", "length", "refusal", "content_filter"}

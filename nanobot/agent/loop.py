@@ -64,7 +64,15 @@ from nanobot.config.schema import AgentDefaults, ModelPresetConfig
 from nanobot.events import NO_EVENTS, AgentEvent, EventSink
 from nanobot.execution.files import exclude_file_paths
 from nanobot.fork.llm_error import mask_llm_error
-from nanobot.fork.navigation import parse_nav_marker
+from nanobot.fork.navigation import (
+    NavCollector,
+    bind_nav_collector,
+    consume_nav,
+    consume_nav_error,
+    record_nav,
+    reset_nav_collector,
+    resolve_nav_for_outbound,
+)
 from nanobot.llm_usage.context import source_from_request
 from nanobot.providers.base import LLMProvider, LLMUsage, ProviderConversationState
 from nanobot.providers.factory import ProviderSnapshot
@@ -1348,9 +1356,10 @@ class AgentLoop:
                     else result.final_content or ""
                 )
                 # FORK-HOOK: fork-nav-stream — see docs/fork-integration.md
-                _nav_d, stream_content = parse_nav_marker(stream_content)
+                stream_content = record_nav(stream_content, source="stream")
                 await events.publish(StreamDeltaEvent(content=stream_content))
                 await events.publish(StreamEndEvent())
+                _nav_d = consume_nav()
                 if _nav_d:
                     nav_channel = request_context.channel if request_context else "cli"
                     nav_chat_id = request_context.chat_id if request_context else "direct"
@@ -1909,18 +1918,21 @@ class AgentLoop:
 
             ctx.events = EventSink(track_output, ctx.events.accepts)
 
-        with logger.contextualize(turn_id=ctx.turn_id, session_key=ctx.session_key):
-            await self._run_turn_stage(ctx, "restore", self._restore_turn)
-            await self._run_turn_stage(ctx, "compact", self._compact_session)
-            if await self._run_turn_stage(ctx, "command", self._dispatch_command):
-                self._log_turn_completion(ctx, outcome="command")
+        # FORK-HOOK: fork-nav-bind — see docs/fork-integration.md
+        with ExitStack() as nav_scope:
+            nav_scope.callback(reset_nav_collector, bind_nav_collector(NavCollector()))
+            with logger.contextualize(turn_id=ctx.turn_id, session_key=ctx.session_key):
+                await self._run_turn_stage(ctx, "restore", self._restore_turn)
+                await self._run_turn_stage(ctx, "compact", self._compact_session)
+                if await self._run_turn_stage(ctx, "command", self._dispatch_command):
+                    self._log_turn_completion(ctx, outcome="command")
+                    return ctx.outbound
+                await self._run_turn_stage(ctx, "build", self._build_turn)
+                await self._run_turn_stage(ctx, "run", self._run_turn)
+                await self._run_turn_stage(ctx, "save", self._persist_turn)
+                await self._run_turn_stage(ctx, "respond", self._prepare_outbound)
+                self._log_turn_completion(ctx)
                 return ctx.outbound
-            await self._run_turn_stage(ctx, "build", self._build_turn)
-            await self._run_turn_stage(ctx, "run", self._run_turn)
-            await self._run_turn_stage(ctx, "save", self._persist_turn)
-            await self._run_turn_stage(ctx, "respond", self._prepare_outbound)
-            self._log_turn_completion(ctx)
-            return ctx.outbound
 
     async def _run_turn_stage(
         self,
@@ -2020,9 +2032,14 @@ class AgentLoop:
             meta["latency_ms"] = int(turn_latency_ms)
 
         # FORK-HOOK: fork-nav-persist — see docs/fork-integration.md
-        nav_data, final_content = parse_nav_marker(final_content)
+        nav_data, final_content = resolve_nav_for_outbound(final_content)
+        nav_error = consume_nav_error()
         if nav_data is not None:
             meta["_navigation"] = nav_data
+        elif nav_error is not None:
+            error_line = f"导航失败：{nav_error}"
+            final_content = f"{final_content}\n\n{error_line}" if final_content.strip() else error_line
+            event = None
 
         return OutboundMessage(
             channel=msg.channel,
