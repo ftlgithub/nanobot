@@ -6,6 +6,12 @@ from nanobot.agent.tools.context import RequestContext, request_context
 from nanobot.agent.tools.message import MessageTool
 from nanobot.bus.events import OutboundMessage
 from nanobot.config.paths import get_workspace_path
+from nanobot.fork.navigation import (
+    NavCollector,
+    bind_nav_collector,
+    reset_nav_collector,
+    resolve_nav_for_outbound,
+)
 
 
 @pytest.mark.asyncio
@@ -375,3 +381,57 @@ async def test_message_tool_cli_context_may_target_other_ws_chat(tmp_path) -> No
     assert result.startswith("Message sent")
     assert sent[0].channel == "websocket"
     assert sent[0].chat_id == target
+
+
+@pytest.mark.asyncio
+async def test_message_tool_strips_nav_and_collects_tool_channel_nav_c_s22() -> None:
+    sent: list[OutboundMessage] = []
+
+    async def _send(msg: OutboundMessage) -> None:
+        sent.append(msg)
+
+    tool = MessageTool(send_callback=_send)
+    collector = NavCollector()
+    token = bind_nav_collector(collector)
+    try:
+        await tool.execute(
+            content='hello <!--NAV:{"action":"navigate","payload":{"route":"/buz/tool"}}-->',
+            channel="websocket",
+            chat_id="chat-1",
+        )
+        nav, cleaned = resolve_nav_for_outbound("")
+    finally:
+        reset_nav_collector(token)
+
+    assert sent[0].content == "hello"
+    assert nav == {"action": "navigate", "payload": {"route": "/buz/tool"}}
+    assert cleaned == ""
+    assert collector.nav is None
+
+
+@pytest.mark.asyncio
+async def test_message_tool_nav_merges_with_body_marker_to_single_nav() -> None:
+    sent: list[OutboundMessage] = []
+
+    async def _send(msg: OutboundMessage) -> None:
+        sent.append(msg)
+
+    tool = MessageTool(send_callback=_send)
+    collector = NavCollector()
+    token = bind_nav_collector(collector)
+    body = 'final <!--NAV:{"route":"/buz/body"}-->'
+    try:
+        await tool.execute(
+            content='tool <!--NAV:{"route":"/buz/tool"}-->',
+            channel="websocket",
+            chat_id="chat-1",
+        )
+        nav, cleaned = resolve_nav_for_outbound(body)
+        assert collector.nav is None
+    finally:
+        reset_nav_collector(token)
+
+    assert sent[0].content == "tool"
+    assert nav == {"route": "/buz/body"}
+    assert "final" in cleaned
+    assert "<!--NAV:" not in cleaned

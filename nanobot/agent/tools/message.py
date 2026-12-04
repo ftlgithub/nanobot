@@ -15,6 +15,7 @@ from nanobot.agent.tools.schema import ArraySchema, StringSchema, tool_parameter
 from nanobot.bus.delivery import DeliveryRequest
 from nanobot.bus.events import OutboundMessage
 from nanobot.config.paths import get_workspace_path
+from nanobot.fork.navigation import record_nav_from_tool
 from nanobot.security.workspace_access import current_tool_workspace
 
 _CURRENT_MESSAGE_SENDS: ContextVar[set[tuple[str, str]] | None] = ContextVar(
@@ -227,6 +228,8 @@ class MessageTool(Tool):
             metadata["_session_key"] = request_ctx.session_key
             metadata["_session_generation"] = request_ctx.session_generation
 
+        # FORK-HOOK: fork-nav-tool — see docs/fork-integration.md
+        content = record_nav_from_tool(content)
         msg = OutboundMessage(
             channel=channel,
             chat_id=chat_id,
