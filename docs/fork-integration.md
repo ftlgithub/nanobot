@@ -12,43 +12,41 @@ hook in the new upstream code.
 |---|---|
 | `nanobot/fork/navigation.py` | `parse_nav_marker(text)` — pure NAV marker parser |
 | `nanobot/fork/llm_error.py` | `mask_llm_error(final_content)` — error text masking |
-| `nanobot/fork/cors.py` | `CORS_ALLOW_ALL` constant, `cors_header(origin)` |
-| `nanobot/fork/user_session.py` | re-export of the user↔session map singleton |
-| `nanobot/fork/__init__.py` | public re-exports (`get_user_map`) |
+| `nanobot/fork/__init__.py` | package marker; no public re-exports |
+
+`fork/cors.py` and `fork/user_session.py` were removed for the v0.4.2 sync:
+upstream no longer exposes a CORS origin hook, and
+`nanobot.webui.user_session_map` no longer exists. Session ownership follows
+the upstream `session_list_index` + workspace-scope model.
 
 ## Hook inventory
 
-Every hook id below must appear exactly once per call site in the codebase.
+`git grep "FORK-HOOK:" -- nanobot` must return exactly **12** sites.
 
 ### NAV markers
 
-| Hook id | File | Anchor | Purpose |
+| Hook id | File | Anchor | Status / purpose |
 |---|---|---|---|
-| `fork-nav-stream` | `nanobot/agent/loop.py` | `_nav_d, stream_content = parse_nav_marker(stream_content)` | Parse `<!--NAV:-->` from streamed final content before forwarding |
-| `fork-nav-persist` | `nanobot/agent/loop.py` | `nav_data, final_content = parse_nav_marker(final_content)` | Parse NAV marker and inject `_navigation` into persisted message metadata |
-| `fork-nav-send` | `nanobot/channels/manager.py` | `if msg.metadata.get("_navigation"): await channel.send_navigation(...)` (2 sites) | Dispatch navigation command on stream end / streamed response |
-| `fork-nav-dispatch` | `nanobot/channels/websocket/runtime.py` | `if msg.metadata.get("_navigation"):` in `send_projected_message` | Emit `navigation` WS event before the text message |
+| `fork-nav-bind` | `nanobot/agent/loop.py` | `_process_message` before `with logger.contextualize(...)` | Wired: bind per-turn NAV context around run + outbound (tickets 01–04) |
+| `fork-nav-stream` | `nanobot/agent/loop.py` | `stream_content = record_nav(stream_content, source="stream")` | Wired: strip NAV from streamed final content |
+| `fork-nav-persist` | `nanobot/agent/loop.py` | `nav_data, final_content = resolve_nav_for_outbound(final_content)` | Wired: strip NAV and inject `_navigation` into persisted metadata |
+| `fork-nav-collect` | `nanobot/agent/runner.py` | before `build_assistant_message(` (tool round) | Wired: collect/strip NAV from tool-round assistant messages (tickets 01–04) |
+| `fork-nav-collect` | `nanobot/agent/runner.py` | after `clean = hook.finalize_content(...)` (final answer) | Wired: collect/strip NAV from the final answer (tickets 01–04) |
+| `fork-nav-tool` | `nanobot/agent/tools/message.py` | before `msg = OutboundMessage(` | Wired: hand the `message` tool payload to the NAV collector (ticket 03) |
+| `fork-nav-ack` | `nanobot/webui/inbound_commands.py` | top of `async def dispatch(...)` | Wired: parse ack, log, emit failure message (ticket 04) |
+| `fork-nav-send` | `nanobot/channels/manager.py` | `StreamEndEvent` branch | Wired: dispatch `send_navigation` on stream end |
+| `fork-nav-send` | `nanobot/channels/manager.py` | `StreamedResponseEvent` + `_navigation` branch | Wired: dispatch `send_navigation` when content was already streamed |
+| `fork-nav-dispatch` | `nanobot/webui/outbound_delivery.py` | `_send_message` before the `message` frame | Wired: emit the `navigation` WS frame before the text message |
+
+`fork-nav-dispatch` must stay in `webui/outbound_delivery.py`:
+`channels/websocket/runtime.py` only delegates to `self._outbound`, so a hook
+placed there would never fire.
 
 ### LLM error masking
 
 | Hook id | File | Anchor | Purpose |
 |---|---|---|---|
 | `fork-err-mask` | `nanobot/agent/loop.py` | `result.final_content = mask_llm_error(result.final_content)` | Replace raw LLM error text with a user-friendly message |
-
-### CORS
-
-| Hook id | File | Anchor | Purpose |
-|---|---|---|---|
-| `fork-cors-constant` | `nanobot/webui/ws_http.py` | `from nanobot.fork.cors import CORS_ALLOW_ALL` | Source of the CORS allow-all origin |
-| `fork-cors-bootstrap` | `nanobot/webui/ws_http.py` | `cors_origin=CORS_ALLOW_ALL` (4 sites in bootstrap flow) | Allow cross-origin access to the bootstrap endpoint for the Chrome extension |
-
-### User session map
-
-| Hook id | File | Anchor | Purpose |
-|---|---|---|---|
-| `fork-user-map-associate` | `nanobot/webui/inbound_commands.py` | `get_user_map().associate(user_id, webui_session_key(new_id))` | Bind a new WebSocket chat to its user on `new_chat` |
-| `fork-user-map-filter` | `nanobot/webui/ws_http.py` | `get_user_map().filter_sessions(payload["sessions"], user_id)` | Filter session list by requesting user |
-| `fork-user-map-dissociate` | `nanobot/webui/ws_http.py` | `get_user_map().dissociate(decoded_key)` | Drop the user binding when a persisted session is deleted |
 
 ### CLI app catalog (offline)
 
@@ -67,11 +65,23 @@ Every hook id below must appear exactly once per call site in the codebase.
 
 | Hook id | File | Anchor | Purpose |
 |---|---|---|---|
-| `fork-cli-apps-offline-catalog` | `nanobot/apps/cli/service.py` | `try: remote_apps = self.catalog(...) except Exception: remote_apps = []` in `get_app()` | Let a fully offline host (no registry cache, no network) resolve locally-installed CLI apps instead of raising before the local fallback |
+| `fork-cli-apps-offline-catalog` | `nanobot/apps/cli/service.py` | local `installed.json` fallback in `get_app()` | Let a fully offline host resolve locally-installed CLI apps instead of raising 404 |
+
+## v0.4.2 reference points
+
+Line numbers drift; use the function names first.
+
+| Symbol | Location |
+|---|---|
+| `_assemble_outbound` | `nanobot/agent/loop.py:2018` (hook at 2034) |
+| `encode_turn_end` | `nanobot/webui/outbound_wire.py:325` |
+| `TurnDelivery.cancelled()` | `nanobot/agent/turn_delivery.py:416`; call point `nanobot/agent/loop.py:1702` |
+| `_turn_outcome` | `nanobot/agent/turn_delivery.py:82` (still present) |
+| `delta` / `stream_end` frames | `nanobot/webui/outbound_delivery.py:561/574` — still carry only `stream_id`, not `turn_id` |
 
 ## Rebase checklist
 
-1. `git grep "FORK-HOOK:"` must return exactly the sites in this document.
+1. `git grep "FORK-HOOK:" -- nanobot` must return exactly the 12 sites above.
 2. For each hook id, find its new home in the rebased upstream function.
 3. If upstream refactored the enclosing function (e.g. split, moved), move the
    hook call with it — the `nanobot/fork/` logic never changes.
@@ -84,12 +94,26 @@ Every hook id below must appear exactly once per call site in the codebase.
 These hooks must remain behavior-preserving across rebases:
 
 - NAV marker: `<!--NAV:{json}-->` is stripped from content and dispatched as a
-  `navigation` WS event; malformed markers leave text unchanged.
+  `navigation` WS event. Invalid markers (bad JSON, missing action/route,
+  non-`/buz/` route) are not dispatched; the raw marker stays visible and the
+  turn appends a `导航失败：…` line, with the raw marker logged.
 - Error masking: any `stop_reason == "error"` result shows the fixed message
   `模型服务暂时不可用，请稍后重试。` to users; raw error text is logged only.
-- CORS: bootstrap endpoint responds with `Access-Control-Allow-Origin: *`.
-- User map: `new_chat` binds `user_id`; session list filters by user; deleting
-  a persisted session unbinds it.
+- CORS: no CORS hook. The extension service worker bootstraps with
+  `host_permissions` (`http://*/*`), which is not subject to page CORS; the WS
+  handshake validates the token, not `Origin`. Do not re-add CORS headers for
+  navigation.
+- Session ownership: upstream `session_list_index` + workspace scope own the
+  session list; the fork does not keep a parallel user↔session map.
 - CLI app lookup: when the remote catalogs are unreachable (offline host with
   no cache), `get_app()` degrades to the locally-installed `installed.json`
   fallback instead of raising; a genuinely unknown name still raises 404.
+- NAV tool-round delivery: `fork-nav-bind`, `fork-nav-collect` (2), and
+  `fork-nav-tool` are wired for tickets 01–03; `fork-nav-ack` is wired for
+  ticket 04. Navigation is delivered through the wired
+  stream/persist/send/dispatch path.
+- Navigation ack: `navigation` frames carry an additive `nav_id`; the extension
+  registers the pending navigation, confirms the actual route on the new page,
+  and sends `navigation_ack` with `nav_id` + `chat_id`. The gateway logs
+  ok/failed and emits `导航失败：…` on failure. `tab_switch`/`eval` keep
+  immediate results.
