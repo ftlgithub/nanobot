@@ -2391,6 +2391,19 @@ class AgentLoop:
             failure_error_kind=ctx.failure_error_kind,
         )
         if ctx.suppress_response:
+            # FORK-HOOK: fork-nav-suppressed — see docs/fork-integration.md
+            # A tool already sent the visible reply, so the regular outbound is
+            # suppressed; still dispatch a NAV collected this turn (tool channel
+            # or final content), otherwise the page never moves.
+            nav_data, _ = resolve_nav_for_outbound(cast(str, ctx.final_content or ""))
+            if nav_data is not None:
+                nav_msg = ctx.delivery.delivery_message
+                await self.bus.publish_outbound(OutboundMessage(
+                    channel=nav_msg.channel,
+                    chat_id=nav_msg.chat_id,
+                    content="",
+                    metadata={"_navigation": nav_data},
+                ))
             ctx.outbound = None
             return
         if ctx.kind is TurnKind.SYSTEM:

@@ -21,7 +21,7 @@ the upstream `session_list_index` + workspace-scope model.
 
 ## Hook inventory
 
-`git grep "FORK-HOOK:" -- nanobot` must return exactly **12** sites.
+`git grep "FORK-HOOK:" -- nanobot` must return exactly **13** sites.
 
 ### NAV markers
 
@@ -33,6 +33,7 @@ the upstream `session_list_index` + workspace-scope model.
 | `fork-nav-collect` | `nanobot/agent/runner.py` | before `build_assistant_message(` (tool round) | Wired: collect/strip NAV from tool-round assistant messages (tickets 01–04) |
 | `fork-nav-collect` | `nanobot/agent/runner.py` | after `clean = hook.finalize_content(...)` (final answer) | Wired: collect/strip NAV from the final answer (tickets 01–04) |
 | `fork-nav-tool` | `nanobot/agent/tools/message.py` | before `msg = OutboundMessage(` | Wired: hand the `message` tool payload to the NAV collector (ticket 03) |
+| `fork-nav-suppressed` | `nanobot/agent/loop.py` | `_prepare_outbound` when `ctx.suppress_response` | Wired: dispatch a collected NAV even when a tool already sent the visible reply (ticket 12 follow-up) |
 | `fork-nav-ack` | `nanobot/webui/inbound_commands.py` | top of `async def dispatch(...)` | Wired: parse ack, log, emit failure message (ticket 04) |
 | `fork-nav-send` | `nanobot/channels/manager.py` | `StreamEndEvent` branch | Wired: dispatch `send_navigation` on stream end |
 | `fork-nav-send` | `nanobot/channels/manager.py` | `StreamedResponseEvent` + `_navigation` branch | Wired: dispatch `send_navigation` when content was already streamed |
