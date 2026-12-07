@@ -14,7 +14,13 @@ logger = logging.getLogger(__name__)
 
 _NAV_MARKER_RE = re.compile(r"<!--NAV:(.*?)-->")
 _NAV_ROUTE_ACTIONS = {"navigate", "replace"}
-_DENIAL_RE = re.compile(r"(没有找到|未找到|找不到|不存在|未收录|暂无|无法找到)")
+_DENIAL_RE = re.compile(
+    r"("
+    r"没有找到|未找到|找不到|不存在|未收录|暂无|无法找到"
+    r"|路由表(里|中)?没有"
+    r"|没有[^。\n]{0,12}(页面|模块|路由|入口)"
+    r")"
+)
 _CONFIRM_RE = re.compile(r"(已跳转|已导航|跳转到|导航到)")
 
 

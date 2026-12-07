@@ -220,6 +220,20 @@ def test_resolve_suppresses_collector_nav_when_final_text_denies_route() -> None
     assert cleaned == '没有找到"审计报告"页面'
 
 
+def test_resolve_suppresses_nav_when_answer_says_route_table_has_no_page() -> None:
+    collector = NavCollector()
+    token = bind_nav_collector(collector)
+    try:
+        nav, cleaned = resolve_nav_for_outbound(
+            '路由表里没有"审计报告"页面，最接近的是报表模块 '
+            '<!--NAV:{"route":"/buz/report"}-->',
+        )
+    finally:
+        reset_nav_collector(token)
+    assert nav is None
+    assert "路由表里没有" in cleaned
+
+
 def test_resolve_keeps_nav_when_denial_then_confirms_another_route() -> None:
     collector = NavCollector()
     token = bind_nav_collector(collector)
