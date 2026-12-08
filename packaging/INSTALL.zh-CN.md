@@ -1,6 +1,6 @@
 # nanobot 离线安装包 — 安装使用文档
 
-适用版本：v0.3.5（fork main，含用户映射/CORS/导航/错误掩蔽特性）
+适用版本：v0.4.2（fork main，含用户映射/CORS/导航/错误掩蔽特性）
 适用平台：macOS arm64、Linux x64（glibc 2.17+）
 
 ---
@@ -10,13 +10,13 @@
 | 检查项 | 要求 |
 |---|---|
 | 操作系统 | macOS arm64，或 glibc ≥ 2.17 的 Linux x64（`ldd --version` 查看） |
-| 磁盘空间 | ≥ 1 GB（macOS 包约 91MB，Linux 包约 203MB，解压后更大） |
+| 磁盘空间 | ≥ 1 GB（Linux 包约 213MB；macOS 包以对应产物为准，解压后更大） |
 | 网络 | **安装全程无需网络**（这正是离线包的意义） |
 | Python | **无需预装**（包内自带独立 Python 3.12） |
 | 模型 | 安装时不需要；运行时需要云端 LLM 或本地已部署的 OpenAI 兼容端点 |
 
-选对平台包：`nanobot-offline-macos-arm64-v0.3.5.tar.gz` 或
-`nanobot-offline-linux-x64-v0.3.5.tar.gz`，用随附 SHA256SUMS 校验：
+选对平台包：`nanobot-offline-macos-arm64-v0.4.2.tar.gz` 或
+`nanobot-offline-linux-x64-v0.4.2.tar.gz`，用随附 SHA256SUMS 校验：
 
 ```bash
 shasum -a 256 -c SHA256SUMS   # macOS
@@ -27,7 +27,7 @@ sha256sum -c SHA256SUMS       # Linux
 
 ```bash
 # 1. 解压（任意目录，以 /opt 为例）
-tar -xzf nanobot-offline-<平台>-v0.3.5.tar.gz -C /opt/
+tar -xzf nanobot-offline-<平台>-v0.4.2.tar.gz -C /opt/
 
 # 2. 一键安装（默认装到 $HOME/nanobot-offline；可传参指定目录）
 bash /opt/nanobot-offline/install.sh ~/nanobot-offline
@@ -45,7 +45,7 @@ bash /opt/nanobot-offline/install-interactive.sh
 export PATH="$HOME/nanobot-offline/bin:$PATH"
 
 # 4. 验证
-nanobot --version   # 应输出 🐈 nanobot v0.3.5
+nanobot --version   # 应输出 🐈 nanobot v0.4.2
 ```
 
 > **两个端口分工**（装多实例/排障时关键）：
@@ -56,7 +56,7 @@ nanobot --version   # 应输出 🐈 nanobot v0.3.5
 > 一句话：**18790 管"机器"，8765 管"说话"**。health 不通查前者，扩展连不上查后者。
 
 安装过程说明：脚本把自带 Python 拷到目标目录，用包内 wheelhouse
-离线装完 89 个锁定依赖，再装入 TUI 二进制，最后自检（版本号＋核心
+离线装完 107 个锁定依赖（108 个 wheel），再装入 TUI 二进制，最后自检（版本号＋核心
 模块导入）。全程不访问网络；任一步失败则报错退出，不会留半截环境
 （可删目录重装）。
 
@@ -95,7 +95,7 @@ nanobot gateway --foreground --port 18790 \
   --workspace ~/.nanobot/workspace \
   --config ~/.nanobot/config.json
 
-# 健康检查（WebSocket 频道运行中返回 200；未运行返回 503，属 v0.3.5 新语义）
+# 健康检查（WebSocket 频道运行中返回 200；未运行返回 503，属 v0.4.2 新语义）
 curl http://127.0.0.1:18790/health
 
 # 后台常驻（二选一）
@@ -145,8 +145,8 @@ curl http://127.0.0.1:18790/health
 | 现象 | 原因与处理 |
 |---|---|
 | `nanobot` 进不去 TUI | TUI 二进制按平台预置；确认下的是对应平台的包 |
-| `/health` 返回 503 | WebSocket 频道未运行（v0.3.5 新语义），检查网关日志确认频道状态 |
-| 旧会话找不到 | v0.3.5 起会话存于 `sessions/<workspace-id>/`，首次升级自动迁移；不要让新旧版本同时写同一 workspace |
+| `/health` 返回 503 | WebSocket 频道未运行（v0.4.2 新语义），检查网关日志确认频道状态 |
+| 旧会话找不到 | v0.4.2 起会话存于 `sessions/<workspace-id>/`，首次升级自动迁移；不要让新旧版本同时写同一 workspace |
 | `dct-north-cli` 等 CLI App 调不到 | 离线包**不含**第三方 CLI App（其入口是机器绝对路径，随包无意义）；有需要另行部署 App 并登记 |
 | `pip install` 报 externally-managed | 不要动包内 Python；所有依赖已装好，无需再装 |
 | 磁盘不足 | 解压后 Linux 约 600MB＋、macOS 约 300MB＋，确保目标目录空间 |
@@ -183,7 +183,7 @@ rm -rf ~/nanobot-offline
 ### 9.2 安装主包
 
 ```bash
-tar -xzf nanobot-offline-<平台>-v0.3.5.tar.gz
+tar -xzf nanobot-offline-<平台>-v0.4.2.tar.gz
 bash nanobot-offline/install.sh ~/nanobot-offline
 export PATH="$HOME/nanobot-offline/bin:$PATH"
 ```
@@ -212,12 +212,13 @@ provider/模型按 §3.2 另行配置（云端 key 或本地 OpenAI 兼容端点
 ### 9.4 安装 extras
 
 ```bash
-tar -xzf nanobot-extras-v0.3.5.tar.gz
-bash nanobot-extras-v0.3.5/install-extras.sh ~/nanobot-offline ~/nanobot-fresh/workspace
+tar -xzf nanobot-extras-v0.4.2.tar.gz
+bash nanobot-extras-v0.4.2/install-extras.sh ~/nanobot-offline ~/nanobot-fresh/workspace --data-dir ~/nanobot-fresh
 ```
 
 说明：
 - 第二个参数是 workspace（skill 装到 `<workspace>/skills/`）；不传则自动探测，可能指到错误的 workspace，**多实例场景建议显式传参**
+- 使用非默认数据目录时必须显式传 `--data-dir`；否则 extras 会把 `installed.json`、MCP 配置等写入 `~/.nanobot`
 - 脚本幂等，可重跑；改写 `config.json` 前自动备份（`config.json.bak-<时间戳>`）
 - `.sh` 只是薄包装，实际逻辑在包内 `installer.py`（`--dry-run` 可先演练）
 - CLI 入口软链到 `<prefix>/bin`，该目录必须在 PATH 上，否则 `run_cli_app` 报 "not available on PATH"
