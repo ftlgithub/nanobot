@@ -5,14 +5,14 @@ Fetched from upstream GitHub releases; re-downloadable, NOT versioned in git
 
 | Asset | Release | SHA-256 |
 |---|---|---|
-| `nanobot-tui-darwin-arm64.zip` (25,277,146 B) | v0.3.5 | `8694d7be3e033b65fe445c025faa1a20bdb2eeb67ea88dda4123a2d6f8b1428b` |
-| `nanobot-tui-linux-x64.zip` (43,320,003 B) | v0.3.5 | `97613f010bebb4462a17c7d6ad0ec371bc9faea16898911fd4473a05d9cdafac` |
+| `nanobot-tui-darwin-arm64.zip` (27,994,049 B) | v0.4.2 | `de1145d7c5e795d193009c76d1a2422039e6492804282244b87cef94b842050f` |
+| `nanobot-tui-linux-x64.zip` (47,851,562 B) | v0.4.2 | `1aa2870c295ef0e9cd77ad53ab088e62c694e59d555a3b288e0d114054955a47` |
 
 Re-fetch:
 
 ```bash
 cd nanobot/tui/bin
-gh release download v0.3.5 --repo HKUDS/nanobot \
+gh release download v0.4.2 --repo HKUDS/nanobot \
   --pattern "nanobot-tui-darwin-arm64.zip*" \
   --pattern "nanobot-tui-linux-x64.zip*"
 sha256sum -c *.sha256

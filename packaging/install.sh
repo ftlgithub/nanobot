@@ -23,6 +23,14 @@ echo "==> Installing wheels (offline, no index)..."
 
 SITE_PKGS=$("$PYBIN" -c "import site; print(site.getsitepackages()[0])")
 
+echo "==> Installing product workspace seed (SOUL.md, TOOL_RULES.md)..."
+# sync_workspace_templates() seeds a fresh workspace from nanobot/templates on first
+# gateway start and never overwrites existing files, so overlaying the product seed
+# here is enough: new installs get it, existing workspaces stay untouched.
+if [ -d "$SCRIPT_DIR/workspace" ]; then
+  cp -f "$SCRIPT_DIR/workspace/"*.md "$SITE_PKGS/nanobot/templates/"
+fi
+
 echo "==> Installing TUI binary..."
 mkdir -p "$SITE_PKGS/nanobot/tui/bin"
 ASSET="$(ls "$SCRIPT_DIR/tui" | grep -E '^nanobot-tui-' | head -1)"

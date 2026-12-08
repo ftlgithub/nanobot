@@ -1,5 +1,71 @@
 # 离线安装包发版记录
 
+## v0.4.2（2026-12-08，fork main ＋ 离线打包；Kylin V11 x86_64 目标）
+
+源码版本：`8802fc230`（`fix(fork): suppress NAV when the answer denies the route`）。应用 wheel 与 WebUI 构建自该提交；构建时工作区仅有打包侧改动（Linux 依赖锁重生成＋打包文档＋出厂 workspace 种子），未改应用源码，故构建脚本脏检查使用 `ALLOW_DIRTY=1`。
+
+> **哈希是「单次构建产物」的标识，不是「某 commit」的标识。** 同一 commit 重打磨
+> 会产生不同 SHA-256（体积也会略有差异），因为应用 wheel 内嵌构建时间戳。下表只
+> 标识某个具体产物；每次重打都必须重新验证并更新记录。
+
+| 平台 | 安装包 | 大小 | SHA-256 |
+|---|---|---|---|
+| Linux x64（glibc 2.17+） | `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 214 MB | `d60e5ab7ee65dc16163625ed68c219093fad5a28a503df4b57bb4aa9850b5c11` |
+
+本轮只重打 Linux x64（目标机为 Kylin V11）；macOS arm64 产物未重打，`packaging/build/macos-arm64/` 仍是 0.3.5。
+
+### 打包修复：去掉 macOS xattr PAX 头
+
+`build.sh` 两处 `tar` 均加 `--no-xattrs`。macOS bsdtar 默认把 `com.apple.provenance` 写成 `LIBARCHIVE.xattr.*` PAX 头，GNU tar 解包会逐文件告警；本次产物在 Kylin 上 `tar -xzf` 的 stderr 为 0 行。GNU tar 1.35 同样接受该参数，跨平台构建无需分支。
+
+### 出厂 workspace 种子（本次重打新增）
+
+主包新增 `packaging/workspace/`：`install.sh` 安装时把 `SOUL.md`、`TOOL_RULES.md` 覆盖进 `nanobot/templates/`；网关首次启动时由 `sync_workspace_templates()` 补进 workspace。只补缺失文件，已有 workspace（含用户定制）不被覆盖，升级不会吃掉现有 `SOUL.md`。
+
+- 种子 `SOUL.md` sha256 `3de8dfc6d076549e4123bbac6dd38b73672169ed5b46e0d4efbb8f65db2e7089`
+- 种子 `TOOL_RULES.md` sha256 `56f2e1cf09efe1a070dfe66354071531c55dd7280c1a3890766236316f01954e`
+
+### 依赖锁修复（本轮关键改动）
+
+`packaging/locks/requirements-linux-x64.txt` 此前仍是 0.3.x 的 89 个 pin：缺 `aiohttp`/`yarl`/`sigstore`，`ddgs`/`dulwich`/`pypdf` 低于 0.4.2 `pyproject` 的下限，装完 `pip check` 会报错。已按当前 `pyproject.toml` 重跑 `uv pip compile pyproject.toml --python-version 3.12 --python-platform x86_64-unknown-linux-gnu`（107 pins，sha256 `da9e1da31c43fda7fbc023d8d698669c6aee4f0f398f49c8f2070cb4feecc9f6`），并重贴三项 manylinux2014 cap：`pillow==12.2.0`、`rapidfuzz==3.13.0`、`tiktoken==0.11.0`。该锁修改在记录时尚未提交。
+
+### 包内容（Linux x64）
+
+- 独立 Python 3.12（python-build-standalone `20260901`，x86_64-unknown-linux-gnu）
+- 108 个 wheel（锁定版 wheelhouse，manylinux2014 平台）
+- 预构建 WebUI（本轮重新 `bun run build`）
+- TUI v0.4.2 Linux x64 原生二进制（sha256 `1aa2870c295ef0e9cd77ad53ab088e62c694e59d555a3b288e0d114054955a47`）
+- `install.sh` / `install-interactive.sh` / `nbctl.sh` / `requirements.txt` / `安装说明.md`
+
+### 验证结果（2026-12-08，Kylin Linux Advanced Server V11 (Swan25)，192.168.12.58）
+
+目标机实测：x86_64、glibc 2.38、内核 6.6.0、无既有 nanobot 安装。
+
+- 断网安装（`bash install.sh <prefix>`）退出码 0；`nanobot v0.4.2`；`import nanobot, nanobot.agent.loop, nanobot.webui.ws_http, nanobot.channels.manager` OK。
+- `pip check` 只剩三项 manylinux2014 cap（pillow/rapidfuzz/tiktoken），无缺包、无其他版本冲突。
+- TUI 二进制为 ELF x86-64，`ldd` 无缺失库。
+- extras 包同机安装两次均退出 0（幂等）：3 个 CLI 入口（`dct-north-cli`、`cli-anything-asset-historical-data`、`chart`）、6 个 skill、`fastgpt-knowledge` MCP 合并进 config 且 command 指向自带 Python；网关日志 `MCP server 'fastgpt-knowledge': connected, 3 capabilities registered`。
+- 网关冒烟：`/health`（18799）返回 200（version 0.4.2、websocket running）；`/webui/bootstrap`（8765）返回 200 并签发 token；进程退出后无残留监听。
+- 本次产物（新 SHA）复验：解包 0 警告；安装退码 0；网关 `--foreground` 起于 18801/8776，`/health` 与 `/webui/bootstrap` 均 200；新 workspace 的 `SOUL.md`/`TOOL_RULES.md` 与出厂种子同哈希；预置自定义 `SOUL.md` 的 workspace 不被覆盖。
+
+### Extras 包（内部 CLI / skill / MCP）
+
+与主包**同版本配套**；**跨平台**（内容全为纯 Python/markdown，无平台二进制）。
+
+| 安装包 | 大小 | SHA-256 |
+|---|---|---|
+| `nanobot-extras-v0.4.2.tar.gz` | 6.0 MB | `4babe10cc778294bddc61c466f103c467700017a4179b185dfbedf722745c00b` |
+
+构建自 `8802fc230`，包内 `BUILD-INFO.txt` 记录 source_commit。资产由 `packaging/extras/stage-assets.sh` 从本机源重建（6 个 skill、3 个 CLI App、1 个 MCP），不入库。
+
+2026-12-08 12:48 UTC 重打（org-code 修复 + query-history 诊断）：`alert-analysis` 不再写死 `_EieQmhVU`，按 `DCT_ORG_CODE`/`NANOBOT_ORG_CODE` → `dct-north-cli` token 的 `orgCode` 解析，无法确定时报错并给出提示；query-history 进程失败时完整 stderr 落盘到 `data/query-history.stderr.log`（终端打印尾部，成功重跑会删除旧日志）；打包加 `--no-xattrs`（Kylin 上 GNU tar 解包 stderr 0 行）。skill 修复已提交（`alert-analysis@04d6365`、`asset-historical-data@cba9686`）；本包在提交前从同一工作区打出，`BUILD-INFO.txt` 的 `source_commit` 仅覆盖 nanobot 仓库。
+
+### 已知限制
+
+- 本轮未重打 macOS arm64 主包（目标为 Kylin Linux x64）；如需 macOS 包，按同一流程重跑 `./packaging/build.sh macos`。
+- TTS 离线包要求 NVIDIA CUDA，不适用于本机 MetaX N260（`mx-smi`）；STT（whisper.cpp，CPU）可按需单独构建。语音域不在本次验收范围。
+- 三项 manylinux2014 cap 会让 `pip check` 报版本不满足；运行时 API 已验证兼容，属既定取舍。
+
 ## v0.3.5（2026-09-16，fork main ＋ 离线打包）
 
 源码版本：`690bd530`（`build: reject dirty worktree in build.sh; record source commit in releases`），构建自该提交的干净工作区。

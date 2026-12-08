@@ -11,7 +11,6 @@ cd "$ROOT"
 PLATFORM="${1:-all}"
 VERSION="$(grep -E '^version' pyproject.toml | head -1 | cut -d'"' -f2)"
 PY312="3.12"
-TUI_VERSION="v0.3.5"
 PYTHON_BUILD_RELEASE="20260901"
 PYTHON_BUILD_BASE="cpython-3.12.14+${PYTHON_BUILD_RELEASE}-x86_64-unknown-linux-gnu-install_only"
 
@@ -53,6 +52,7 @@ stage_common() { # $1=build_dir $2=lock-name $3=tui-asset
   cp packaging/nbctl.sh "$dir/nanobot-offline/nbctl.sh"
   cp "packaging/locks/$2" "$dir/nanobot-offline/requirements.txt"
   cp packaging/INSTALL.zh-CN.md "$dir/nanobot-offline/安装说明.md"
+  cp -r packaging/workspace "$dir/nanobot-offline/workspace"
 }
 
 build_macos() {
@@ -72,7 +72,7 @@ build_macos() {
     nanobot-tui-darwin-arm64 -d "$dir/nanobot-offline/tui/"
   chmod +x "$dir/nanobot-offline/tui/nanobot-tui-darwin-arm64"
   stage_common "$dir" "requirements-macos-arm64.txt" _
-  (cd "$dir" && tar -czf "nanobot-offline-macos-arm64-v${VERSION}.tar.gz" nanobot-offline \
+  (cd "$dir" && tar --no-xattrs -czf "nanobot-offline-macos-arm64-v${VERSION}.tar.gz" nanobot-offline \
     && shasum -a 256 "nanobot-offline-macos-arm64-v${VERSION}.tar.gz" | tee SHA256SUMS)
 }
 
@@ -99,7 +99,7 @@ build_linux() {
     nanobot-tui-linux-x64 -d "$dir/nanobot-offline/tui/"
   chmod +x "$dir/nanobot-offline/tui/nanobot-tui-linux-x64"
   stage_common "$dir" "requirements-linux-x64.txt" _
-  (cd "$dir" && tar -czf "nanobot-offline-linux-x64-v${VERSION}.tar.gz" nanobot-offline \
+  (cd "$dir" && tar --no-xattrs -czf "nanobot-offline-linux-x64-v${VERSION}.tar.gz" nanobot-offline \
     && shasum -a 256 "nanobot-offline-linux-x64-v${VERSION}.tar.gz" | tee SHA256SUMS)
 }
 

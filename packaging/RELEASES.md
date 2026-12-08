@@ -1,5 +1,104 @@
 # Offline installer releases
 
+## v0.4.2 (2026-12-08, fork main + offline packaging; Kylin V11 x86_64 target)
+
+Source commit: `8802fc230` (`fix(fork): suppress NAV when the answer denies the route`).
+App wheel and WebUI were built from that commit. The only working-tree changes were
+packaging-side (regenerated Linux lock + packaging docs + factory workspace seed), so the
+build hook was run with `ALLOW_DIRTY=1`; no application source was modified.
+
+> **Hashes are per-artifact, not per-commit.** Rebuilds of the same commit
+> produce different SHA-256 (and slightly different sizes) because the app
+> wheel embeds a build timestamp. Treat the table below as identifying one
+> specific built artifact; rebuilds must be re-verified and re-recorded.
+
+| Platform | Tarball | Size | SHA-256 |
+|---|---|---|---|
+| Linux x64 (glibc 2.17+) | `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 214 MB | `d60e5ab7ee65dc16163625ed68c219093fad5a28a503df4b57bb4aa9850b5c11` |
+
+Only Linux x64 was rebuilt this round (the target is Kylin V11); the macOS arm64
+artifact under `packaging/build/macos-arm64/` is still v0.3.5.
+
+### Packaging fix: drop macOS xattr PAX headers
+
+Both `tar` calls in `build.sh` now pass `--no-xattrs`. macOS bsdtar otherwise writes
+`com.apple.provenance` as `LIBARCHIVE.xattr.*` PAX headers, and GNU tar warns per file on
+extraction; the final artifact's `tar -xzf` on Kylin produced zero stderr lines. GNU tar 1.35
+accepts the same flag, so no platform branch is needed.
+
+### Factory workspace seed (added in this rebuild)
+
+The main package now ships `packaging/workspace/`: `install.sh` overlays `SOUL.md` and
+`TOOL_RULES.md` into `nanobot/templates/`, and `sync_workspace_templates()` seeds them into
+the workspace on first gateway start. It only fills missing files, so an existing workspace
+(including user customizations) is never overwritten; upgrades keep the current `SOUL.md`.
+
+- Seed `SOUL.md` sha256 `3de8dfc6d076549e4123bbac6dd38b73672169ed5b46e0d4efbb8f65db2e7089`
+- Seed `TOOL_RULES.md` sha256 `56f2e1cf09efe1a070dfe66354071531c55dd7280c1a3890766236316f01954e`
+
+### Lock fix (the important change this round)
+
+`packaging/locks/requirements-linux-x64.txt` was still the 0.3.x lock (89 pins): it was
+missing `aiohttp`/`yarl`/`sigstore` and pinned `ddgs`/`dulwich`/`pypdf` below the 0.4.2
+`pyproject` floors, so `pip check` failed on every install. Regenerated from the current
+`pyproject.toml` with `uv pip compile pyproject.toml --python-version 3.12
+--python-platform x86_64-unknown-linux-gnu` (107 pins, sha256
+`da9e1da31c43fda7fbc023d8d698669c6aee4f0f398f49c8f2070cb4feecc9f6`), then re-applied the
+three manylinux2014 caps: `pillow==12.2.0`, `rapidfuzz==3.13.0`, `tiktoken==0.11.0`.
+The lock change was not committed when this was recorded.
+
+### Contents (Linux x64)
+
+- Standalone Python 3.12 (python-build-standalone `20260901`, x86_64-unknown-linux-gnu)
+- 108 locked wheels (wheelhouse, manylinux2014 platform)
+- Prebuilt WebUI (rebuilt with `bun run build` this round)
+- TUI v0.4.2 Linux x64 native binary (sha256 `1aa2870c295ef0e9cd77ad53ab088e62c694e59d555a3b288e0d114054955a47`)
+- `install.sh`, `install-interactive.sh`, `nbctl.sh`, `requirements.txt`, install notes
+
+### Verification (2026-12-08, Kylin Linux Advanced Server V11 (Swan25), 192.168.12.58)
+
+Target: x86_64, glibc 2.38, kernel 6.6.0, no pre-existing nanobot install.
+
+- Offline install (`bash install.sh <prefix>`) exit 0; `nanobot v0.4.2`; imports of
+  `nanobot`, `nanobot.agent.loop`, `nanobot.webui.ws_http`, `nanobot.channels.manager` OK.
+- `pip check` reports only the three manylinux2014 caps (pillow/rapidfuzz/tiktoken);
+  no missing packages and no other version conflicts.
+- TUI binary is x86-64 ELF; `ldd` shows no missing libraries.
+- Extras bundle installed twice, both exit 0 (idempotent): 3 CLI entries
+  (`dct-north-cli`, `cli-anything-asset-historical-data`, `chart`), 6 skills, and the
+  `fastgpt-knowledge` MCP merged into config with its command pointing at the bundled
+  Python. Gateway logged `MCP server 'fastgpt-knowledge': connected, 3 capabilities registered`.
+- Gateway smoke: `/health` (18799) returned 200 (version 0.4.2, websocket running);
+  `/webui/bootstrap` (8765) returned 200 and issued a token; no listeners left behind.
+- Re-verified on this artifact (new SHA): extraction produced zero warnings; install exit 0;
+  gateway on 18801/8776 served `/health` and `/webui/bootstrap` with 200; the fresh
+  workspace's `SOUL.md`/`TOOL_RULES.md` matched the shipped seed hashes; a pre-existing
+  custom `SOUL.md` was left untouched.
+
+### Extras bundle (internal CLI / skills / MCP)
+
+Same version as the main package; **cross-platform** (pure Python/markdown, no binaries).
+
+| Tarball | Size | SHA-256 |
+|---|---|---|
+| `nanobot-extras-v0.4.2.tar.gz` | 6.0 MB | `4babe10cc778294bddc61c466f103c467700017a4179b185dfbedf722745c00b` |
+
+Built from `8802fc230`; `BUILD-INFO.txt` inside records the source commit. Assets were
+restaged by `packaging/extras/stage-assets.sh` (6 skills, 3 CLI apps, 1 MCP) and are not
+committed.
+
+Rebuilt at 2026-12-08 12:48 UTC for the org-code fix and query-history diagnostics: `alert-analysis` no longer hardcodes `_EieQmhVU` — it resolves the project's org code from `DCT_ORG_CODE`/`NANOBOT_ORG_CODE`, then the `dct-north-cli` token's `orgCode`, and fails with guidance if none is available; a query-history process failure now writes the complete stderr to `data/query-history.stderr.log` (the terminal prints the tail, and a successful rerun removes the stale log); the tarball is packed with `--no-xattrs` (GNU tar extraction on Kylin: 0 stderr lines). The skill fixes are committed as `alert-analysis@04d6365` and `asset-historical-data@cba9686`; this bundle was cut from the same working tree before those commits, so `BUILD-INFO.txt`'s `source_commit` covers the nanobot repo only.
+
+### Known limitations
+
+- The macOS arm64 main package was not rebuilt this round (target is Kylin Linux x64);
+  rerun `./packaging/build.sh macos` when a mac package is needed.
+- The TTS offline bundle requires CUDA and does not apply to this box's MetaX N260
+  (`mx-smi`); STT (whisper.cpp, CPU) can be built separately if voice is needed. Voice is
+  outside this acceptance scope.
+- The three manylinux2014 caps keep `pip check` reporting version mismatches; runtime APIs
+  were verified compatible, and this is a deliberate trade-off.
+
 ## v0.3.5 (2026-09-16, fork main + offline packaging)
 
 Source commit: `690bd530` (`build: reject dirty worktree in build.sh; record source commit in releases`).

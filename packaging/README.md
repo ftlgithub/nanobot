@@ -12,6 +12,7 @@
 | `tui-binaries/README.md` | TUI 二进制来源＋sha256（manifest） | ✅ |
 | `RELEASES.md` / `RELEASES.zh-CN.md` | 发版记录（包名/sha/验证/限制，中英） | ✅ |
 | `INSTALL.zh-CN.md` | 用户侧安装使用文档（随 tarball 发布） | ✅ |
+| `workspace/` | 产品出厂 workspace 种子（`SOUL.md`、`TOOL_RULES.md`）；安装时覆盖进 `nanobot/templates/`，首次启动由 `sync_workspace_templates` 落到新 workspace（不覆盖已有文件） | ✅ |
 | `extras/` | **内部资产 extras 包**：`stage-assets.sh`、`installer.py`、`install-extras.sh`、`安装说明.md`、`README.md` | ✅ |
 | `extras/assets/` | extras 内部资产实际内容（内网信息/凭据/内部 wheel） | ❌ **gitignored** |
 | `build-extras.sh` | extras 组包（资产 + 安装器 + 说明 → tarball + sha256） | ✅ |

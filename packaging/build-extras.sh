@@ -60,6 +60,6 @@ echo "==> writing build provenance"
 } > "$STAGE/BUILD-INFO.txt"
 
 echo "==> packing"
-(cd "$OUT" && tar -czf "$NAME.tar.gz" "$NAME" && shasum -a 256 "$NAME.tar.gz" | tee SHA256SUMS)
+(cd "$OUT" && tar --no-xattrs -czf "$NAME.tar.gz" "$NAME" && shasum -a 256 "$NAME.tar.gz" | tee SHA256SUMS)
 du -sh "$OUT/$NAME.tar.gz"
 echo "done."
