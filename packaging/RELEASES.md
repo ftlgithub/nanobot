@@ -14,10 +14,11 @@ build hook was run with `ALLOW_DIRTY=1`; no application source was modified.
 
 | Platform | Tarball | Size | SHA-256 |
 |---|---|---|---|
-| Linux x64 (glibc 2.17+) | `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 214 MB | `d60e5ab7ee65dc16163625ed68c219093fad5a28a503df4b57bb4aa9850b5c11` |
+| Linux x64 (glibc 2.17+) | `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 213 MB | `042c0b065099877d4147b3a2ec327b24a264bb8e5a1011572f59c73dbc8d558c` |
 
-Only Linux x64 was rebuilt this round (the target is Kylin V11); the macOS arm64
-artifact under `packaging/build/macos-arm64/` is still v0.3.5.
+Only Linux x64 was rebuilt this round (the target is Kylin V11); the macOS arm64 artifact under `packaging/build/macos-arm64/` is still v0.3.5.
+
+The Linux tarball was repacked on 2026-12-08 to correct `安装说明.md` (v0.3.5 version references, the stale 89-dependency count, and the missing extras `--data-dir`); the application wheel and WebUI remain from `8802fc230`, and the corrected guide is commit `5ce3e9357`.
 
 ### Packaging fix: drop macOS xattr PAX headers
 

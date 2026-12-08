@@ -10,9 +10,11 @@
 
 | 平台 | 安装包 | 大小 | SHA-256 |
 |---|---|---|---|
-| Linux x64（glibc 2.17+） | `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 214 MB | `d60e5ab7ee65dc16163625ed68c219093fad5a28a503df4b57bb4aa9850b5c11` |
+| Linux x64（glibc 2.17+） | `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 213 MB | `042c0b065099877d4147b3a2ec327b24a264bb8e5a1011572f59c73dbc8d558c` |
 
 本轮只重打 Linux x64（目标机为 Kylin V11）；macOS arm64 产物未重打，`packaging/build/macos-arm64/` 仍是 0.3.5。
+
+Linux 包于 2026-12-08 重新封装，修正 `安装说明.md` 的 v0.3.5 版本号、过期的 89 依赖数量，以及 extras 缺失的 `--data-dir`；应用 wheel 与 WebUI 仍来自 `8802fc230`，安装说明修正提交为 `5ce3e9357`。
 
 ### 打包修复：去掉 macOS xattr PAX 头
 
