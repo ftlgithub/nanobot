@@ -126,6 +126,14 @@ cfg_port() { # $1=gw|ws $2=环境变量名 $3=默认值 -> echo 端口
 
 GW_PORT="$(cfg_port gw NANOBOT_GW_PORT 18790)"
 WS_PORT="$(cfg_port ws NANOBOT_WS_PORT 8765)"
+cfg_ws_host() {
+    local host=""
+    if [ -x "$PYBIN" ] && [ -f "$CFG" ]; then
+        host=$("$PYBIN" -c "import json;print(json.load(open('$CFG')).get('channels',{}).get('websocket',{}).get('host',''))" 2>/dev/null || true)
+    fi
+    echo "${NANOBOT_WS_HOST:-${host:-127.0.0.1}}"
+}
+WS_HOST="$(cfg_ws_host)"
 GATEWAY_URL="http://127.0.0.1:${GW_PORT}"
 
 # 网关子命令包装（自动带入 --workspace / --config，保证选中的是本实例）
@@ -309,10 +317,10 @@ cmd_status() {
 
 cmd_urls() {
     echo -e "${BOLD}● 访问地址${NC}"
-    echo -e "  ${CYAN}WebUI:${NC}      http://localhost:${GW_PORT}"
+    echo -e "  ${CYAN}WebUI:${NC}      http://${WS_HOST}:${WS_PORT}"
     echo -e "  ${CYAN}API:${NC}        http://localhost:${GW_PORT}/v1/chat/completions"
     echo -e "  ${CYAN}健康检查:${NC}   http://localhost:${GW_PORT}/health"
-    echo -e "  ${CYAN}扩展对接:${NC}   ws://127.0.0.1:${WS_PORT}（gatewayHost 填 127.0.0.1:${WS_PORT}）"
+    echo -e "  ${CYAN}扩展对接:${NC}   ws://${WS_HOST}:${WS_PORT}（gatewayHost 填 ${WS_HOST}:${WS_PORT}）"
 }
 
 cmd_health() {
@@ -393,6 +401,7 @@ cmd_help() {
     echo -e "  ${YELLOW}NANOBOT_DATA_DIR${NC} 数据目录（默认自动探测 <prefix>/data、~/nanobot-fresh、~/.nanobot）"
     echo -e "  ${YELLOW}NANOBOT_GW_PORT${NC}  网关端口（默认读 config.json，读不到用 18790）"
     echo -e "  ${YELLOW}NANOBOT_WS_PORT${NC}  WS 端口（默认读 config.json，读不到用 8765）"
+    echo -e "  ${YELLOW}NANOBOT_WS_HOST${NC}  WS/WebUI 地址（默认读 config.json，读不到用 127.0.0.1）"
     echo ""
     echo -e "${BOLD}示例${NC}"
     echo -e "  ${0##*/} start              # 启动自动探测到的实例"
