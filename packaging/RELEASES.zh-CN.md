@@ -54,11 +54,11 @@
 
 | 安装包 | 大小 | SHA-256 |
 |---|---|---|
-| `nanobot-extras-v0.4.2.tar.gz` | 6.0 MB | `4babe10cc778294bddc61c466f103c467700017a4179b185dfbedf722745c00b` |
+| `nanobot-extras-v0.4.2.tar.gz` | 6.0 MB | `25df576b3277881532dcd632c308d31b3149e3d8d1c5b6639d18712b5afd4a8d` |
 
-构建自 `8802fc230`，包内 `BUILD-INFO.txt` 记录 source_commit。资产由 `packaging/extras/stage-assets.sh` 从本机源重建（6 个 skill、3 个 CLI App、1 个 MCP），不入库。
+构建自 `7f299c6b5`，包内 `BUILD-INFO.txt` 记录 source_commit。资产由 `packaging/extras/stage-assets.sh` 从本机源重建（6 个 skill、3 个 CLI App、1 个 MCP），不入库。
 
-2026-12-08 12:48 UTC 重打（org-code 修复 + query-history 诊断）：`alert-analysis` 不再写死 `_EieQmhVU`，按 `DCT_ORG_CODE`/`NANOBOT_ORG_CODE` → `dct-north-cli` token 的 `orgCode` 解析，无法确定时报错并给出提示；query-history 进程失败时完整 stderr 落盘到 `data/query-history.stderr.log`（终端打印尾部，成功重跑会删除旧日志）；打包加 `--no-xattrs`（Kylin 上 GNU tar 解包 stderr 0 行）。skill 修复已提交（`alert-analysis@04d6365`、`asset-historical-data@cba9686`）；本包在提交前从同一工作区打出，`BUILD-INFO.txt` 的 `source_commit` 仅覆盖 nanobot 仓库。
+2026-12-08 06:47 UTC 重打（exec PATH 下的 Node.js 查找修复）：`cli-anything-asset-historical-data` 0.1.2 从 `NODE_BIN`/`NANOBOT_NODE_BIN`、PATH、系统/Homebrew 常见目录、`/usr/local/node-*`、nvm 和 Volta 解析 Node，不再依赖 agent exec 沙箱不会继承的网关 PATH；extras 安装器会用 agent 的最小 PATH 跑 JS bridge echo 检查，Node 不可用时直接中止并提示 `NODE_BIN`。已在 192.168.12.58 验证：安装退出码 0，版本 0.1.2，最小 PATH 的 `js-test echo` 返回 ok，mock query-history 返回 60 条记录。CLI 修复为 `asset-historical-data@f2db885`，安装器修复为 `7f299c6b5`；本包同时包含此前的 org-code 与 query-history stderr 修复。
 
 ### 已知限制
 

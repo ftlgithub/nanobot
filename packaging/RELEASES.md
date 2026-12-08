@@ -81,13 +81,11 @@ Same version as the main package; **cross-platform** (pure Python/markdown, no b
 
 | Tarball | Size | SHA-256 |
 |---|---|---|
-| `nanobot-extras-v0.4.2.tar.gz` | 6.0 MB | `4babe10cc778294bddc61c466f103c467700017a4179b185dfbedf722745c00b` |
+| `nanobot-extras-v0.4.2.tar.gz` | 6.0 MB | `25df576b3277881532dcd632c308d31b3149e3d8d1c5b6639d18712b5afd4a8d` |
 
-Built from `8802fc230`; `BUILD-INFO.txt` inside records the source commit. Assets were
-restaged by `packaging/extras/stage-assets.sh` (6 skills, 3 CLI apps, 1 MCP) and are not
-committed.
+Built from `7f299c6b5`; `BUILD-INFO.txt` inside records the source commit. Assets were restaged by `packaging/extras/stage-assets.sh` (6 skills, 3 CLI apps, 1 MCP) and are not committed.
 
-Rebuilt at 2026-12-08 12:48 UTC for the org-code fix and query-history diagnostics: `alert-analysis` no longer hardcodes `_EieQmhVU` — it resolves the project's org code from `DCT_ORG_CODE`/`NANOBOT_ORG_CODE`, then the `dct-north-cli` token's `orgCode`, and fails with guidance if none is available; a query-history process failure now writes the complete stderr to `data/query-history.stderr.log` (the terminal prints the tail, and a successful rerun removes the stale log); the tarball is packed with `--no-xattrs` (GNU tar extraction on Kylin: 0 stderr lines). The skill fixes are committed as `alert-analysis@04d6365` and `asset-historical-data@cba9686`; this bundle was cut from the same working tree before those commits, so `BUILD-INFO.txt`'s `source_commit` covers the nanobot repo only.
+Rebuilt at 2026-12-08 06:47 UTC after the exec-PATH Node.js failure: `cli-anything-asset-historical-data` 0.1.2 resolves Node from `NODE_BIN`/`NANOBOT_NODE_BIN`, PATH, common system/Homebrew locations, `/usr/local/node-*`, nvm, and Volta, so a gateway PATH that the agent exec sandbox does not inherit no longer breaks query-history; the extras installer now runs the JS bridge echo check with the agent's minimal PATH and aborts with `NODE_BIN` guidance when Node is unavailable. Verified on 192.168.12.58: install exit 0, installed version 0.1.2, minimal-PATH `js-test echo` returned ok, and mock query-history returned 60 records. The CLI fix is `asset-historical-data@f2db885`; the installer fix is `7f299c6b5`; the bundle also contains the earlier org-code and query-history stderr fixes.
 
 ### Known limitations
 
