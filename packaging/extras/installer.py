@@ -16,9 +16,10 @@ Steps:
   3. copy the local chart CLI app
   4. symlink CLI entry points into <prefix>/bin (already on PATH)
   5. seed <data>/cli-apps/installed.json
-  6. copy skills into <workspace>/skills
-  7. install the MCP server + merge tools.mcpServers (command rewritten)
-  8. print a summary
+  6. verify the asset-history JS bridge can find Node.js
+  7. copy skills into <workspace>/skills
+  8. install the MCP server + merge tools.mcpServers (command rewritten)
+  9. print a summary
 Idempotent: re-running yields the same result.
 """
 
@@ -43,7 +44,7 @@ CLI_APPS = (
     },
     {
         "name": "cli-anything-asset-historical-data",
-        "version": "0.1.0",
+        "version": "0.1.2",
         "strategy": "pip",
         "entry_point": "cli-anything-asset-historical-data",
         "wheel_glob": "cli_anything_asset_historical_data-*.whl",
@@ -173,6 +174,44 @@ def link_entries(prefix: Path, data_dir: Path, dry_run: bool) -> list[str]:
             link.symlink_to(target)
         linked.append(app["name"])
     return linked
+
+
+def verify_js_bridge(pybin: Path, dry_run: bool) -> None:
+    """Fail the install if query-history cannot start its Node.js bridge.
+
+    This deliberately uses the minimal PATH the agent exec sandbox gets
+    instead of the installer's login-shell PATH, so a Node installation that
+    is invisible to the agent is caught here rather than during an alert.
+    """
+    if dry_run:
+        return
+    env = os.environ.copy()
+    env["PATH"] = os.environ.get("PATH", "") if os.name == "nt" else "/usr/local/bin:/usr/bin:/bin"
+    env.setdefault("HOME", str(Path.home()))
+    code = (
+        "from cli_anything.asset_historical_data.utils.js_bridge import js_echo; "
+        "result = js_echo({'text': 'install-check'}); "
+        "raise SystemExit(0 if result.get('status') == 'ok' else 1)"
+    )
+    try:
+        result = subprocess.run(
+            [str(pybin), "-c", code],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise InstallError(f"JS bridge check could not run: {exc}") from exc
+    if result.returncode == 0:
+        return
+    detail = (result.stderr or result.stdout).strip().splitlines()
+    tail = detail[-1] if detail else f"exit {result.returncode}"
+    raise InstallError(
+        "Node.js 18+ is required by cli-anything-asset-historical-data, but the "
+        "JS bridge could not start. Install Node.js, or set NODE_BIN to the node "
+        f"executable. Details: {tail}"
+    )
 
 
 def seed_installed_json(data_dir: Path, prefix: Path, dry_run: bool) -> None:
@@ -372,6 +411,10 @@ def main(argv: list[str] | None = None) -> int:
         log("==> seeding installed.json")
         seed_installed_json(data_dir, prefix, args.dry_run)
         summary["steps"].append("installed.json")
+
+        log("==> verifying JS bridge (Node.js)")
+        verify_js_bridge(pybin, args.dry_run)
+        summary["steps"].append("js-bridge")
 
         log("==> installing skills")
         summary["skills"] = copy_skills(assets, workspace, args.dry_run)

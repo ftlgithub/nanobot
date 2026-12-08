@@ -221,6 +221,8 @@ bash nanobot-extras-v0.3.5/install-extras.sh ~/nanobot-offline ~/nanobot-fresh/w
 - 脚本幂等，可重跑；改写 `config.json` 前自动备份（`config.json.bak-<时间戳>`）
 - `.sh` 只是薄包装，实际逻辑在包内 `installer.py`（`--dry-run` 可先演练）
 - CLI 入口软链到 `<prefix>/bin`，该目录必须在 PATH 上，否则 `run_cli_app` 报 "not available on PATH"
+- `cli-anything-asset-historical-data` 的 JS Bridge 依赖 Node.js 18+；安装器会用 agent exec 同样的最小 PATH 做一次桥接烟测，失败会中止安装
+- Node 不在 PATH 时，把 `NODE_BIN` 指向 `node` 可执行文件，或把 Node 的 `bin` 目录加入 agent exec 的 PATH；仅在 login shell 的 PATH 里不够
 - skill 按 workspace 存放：换 `--workspace` 启动的实例看不到，需对新 workspace 重跑一次
 
 ### 9.5 启动与验证
