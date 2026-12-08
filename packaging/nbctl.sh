@@ -7,10 +7,89 @@
 # =============================================================================
 set -euo pipefail
 
-PREFIX="${NANOBOT_PREFIX:-$HOME/nanobot-offline}"
-DATA_DIR="${NANOBOT_DATA_DIR:-$HOME/nanobot-fresh}"
+SCRIPT_PATH="${BASH_SOURCE[0]}"
+while [ -L "$SCRIPT_PATH" ]; do
+    SCRIPT_LINK="$(readlink "$SCRIPT_PATH")"
+    case "$SCRIPT_LINK" in
+        /*) SCRIPT_PATH="$SCRIPT_LINK" ;;
+        *) SCRIPT_PATH="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)/$SCRIPT_LINK" ;;
+    esac
+done
+SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
+
+has_prefix() {
+    local prefix="$1"
+    [ -x "$prefix/python/bin/nanobot" ] && { [ -x "$prefix/python/bin/python" ] || [ -x "$prefix/python/bin/python3" ]; }
+}
+
+find_prefix() {
+    if [ -n "${NANOBOT_PREFIX:-}" ]; then
+        echo "$NANOBOT_PREFIX"
+        return 0
+    fi
+    if has_prefix "$SCRIPT_DIR"; then
+        echo "$SCRIPT_DIR"
+        return 0
+    fi
+    local nb resolved link bindir parent candidate
+    nb="$(command -v nanobot 2>/dev/null || true)"
+    if [ -n "$nb" ]; then
+        resolved="$nb"
+        while [ -L "$resolved" ]; do
+            link="$(readlink "$resolved")"
+            case "$link" in
+                /*) resolved="$link" ;;
+                *) resolved="$(cd "$(dirname "$resolved")" && pwd)/$link" ;;
+            esac
+        done
+        bindir="$(cd "$(dirname "$resolved")" && pwd)"
+        if [ "$(basename "$resolved")" = "nanobot" ] && [ "$(basename "$bindir")" = "bin" ]; then
+            parent="$(dirname "$bindir")"
+            if [ "$(basename "$parent")" = "python" ]; then
+                candidate="$(dirname "$parent")"
+            else
+                candidate="$parent"
+            fi
+            if has_prefix "$candidate"; then
+                echo "$candidate"
+                return 0
+            fi
+        fi
+    fi
+    for candidate in "$HOME/nanobot-offline" "$HOME/dct-ai" /opt/nanobot-offline /opt/dct-ai; do
+        if has_prefix "$candidate"; then
+            echo "$candidate"
+            return 0
+        fi
+    done
+    echo "$HOME/nanobot-offline"
+}
+
+find_data_dir() {
+    local prefix="$1" candidate
+    if [ -n "${NANOBOT_DATA_DIR:-}" ]; then
+        echo "$NANOBOT_DATA_DIR"
+        return 0
+    fi
+    for candidate in "$prefix/data" "$HOME/nanobot-fresh" "$HOME/.nanobot"; do
+        if [ -f "$candidate/config.json" ] || [ -d "$candidate/workspace" ]; then
+            echo "$candidate"
+            return 0
+        fi
+    done
+    echo "$HOME/nanobot-fresh"
+}
+
+PREFIX="$(find_prefix)"
+DATA_DIR="$(find_data_dir "$PREFIX")"
 NANOBOT_BIN="$PREFIX/bin/nanobot"
-PYBIN="$PREFIX/python/bin/python"
+if [ -x "$PREFIX/python/bin/python" ]; then
+    PYBIN="$PREFIX/python/bin/python"
+elif [ -x "$PREFIX/python/bin/python3" ]; then
+    PYBIN="$PREFIX/python/bin/python3"
+else
+    PYBIN="$PREFIX/python/bin/python"
+fi
 CFG="$DATA_DIR/config.json"
 WS_DIR="$DATA_DIR/workspace"
 
@@ -310,16 +389,16 @@ cmd_help() {
     echo -e "  ${CYAN}urls${NC}           显示 WebUI、API 与扩展对接地址"
     echo ""
     echo -e "${BOLD}环境变量（覆盖默认实例）${NC}"
-    echo -e "  ${YELLOW}NANOBOT_PREFIX${NC}   程序目录（默认 ~/nanobot-offline）"
-    echo -e "  ${YELLOW}NANOBOT_DATA_DIR${NC} 数据目录（默认 ~/nanobot-fresh，内含 config.json + workspace）"
+    echo -e "  ${YELLOW}NANOBOT_PREFIX${NC}   程序目录（默认自动探测当前脚本目录、PATH、~/nanobot-offline、~/dct-ai、/opt/*）"
+    echo -e "  ${YELLOW}NANOBOT_DATA_DIR${NC} 数据目录（默认自动探测 <prefix>/data、~/nanobot-fresh、~/.nanobot）"
     echo -e "  ${YELLOW}NANOBOT_GW_PORT${NC}  网关端口（默认读 config.json，读不到用 18790）"
     echo -e "  ${YELLOW}NANOBOT_WS_PORT${NC}  WS 端口（默认读 config.json，读不到用 8765）"
     echo ""
     echo -e "${BOLD}示例${NC}"
-    echo -e "  ${0##*/} start              # 启动默认实例"
+    echo -e "  ${0##*/} start              # 启动自动探测到的实例"
     echo -e "  ${0##*/} status             # 状态"
     echo -e "  ${0##*/} logs -f            # 跟踪日志"
-    echo -e "  NANOBOT_PREFIX=/tmp/nb-test NANOBOT_DATA_DIR=/tmp/nb-data ${0##*/} status"
+    echo -e "  NANOBOT_PREFIX=/root/dct-ai NANOBOT_DATA_DIR=/root/dct-ai/data ${0##*/} status"
     echo ""
 }
 

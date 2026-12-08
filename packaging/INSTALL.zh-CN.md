@@ -122,9 +122,7 @@ bash /opt/nanobot-offline/nbctl.sh logs -f  # 跟踪日志
 # 还有 stop / restart / health / doctor / urls；`nbctl.sh help` 看全量说明
 ```
 
-注意：`nbctl.sh` 默认管 `NANOBOT_PREFIX=~/nanobot-offline` ＋
-`NANOBOT_DATA_DIR=~/nanobot-fresh` 的实例；自定义目录/多实例用同名环境变量覆盖
-（规则与 `install-interactive.sh` 一致，用前先 `status` 确认指对了实例）。
+注意：`nbctl.sh` 默认自动探测安装目录和数据目录：优先当前脚本目录、PATH 上的 `nanobot`、`~/nanobot-offline`、`~/dct-ai`、`/opt/*`；数据目录优先 `<prefix>/data`、`~/nanobot-fresh`、`~/.nanobot`。自定义目录/多实例用 `NANOBOT_PREFIX`/`NANOBOT_DATA_DIR` 覆盖（规则与 `install-interactive.sh` 一致，用前先 `status` 确认指对了实例）。
 
 ## 5. 验证安装是否成功
 
