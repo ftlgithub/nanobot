@@ -14,11 +14,11 @@ build hook was run with `ALLOW_DIRTY=1`; no application source was modified.
 
 | Platform | Tarball | Size | SHA-256 |
 |---|---|---|---|
-| Linux x64 (glibc 2.17+) | `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 213 MB | `4aa769c1519e613e498904c9f2f330aee084f564e99819daaf043493f8d0c9e1` |
+| Linux x64 (glibc 2.17+) | `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 213 MB | `98e8d4e13033f5d547e71ee8ffd60a59fe025573d53bc0f60b12e2855a9bec5a` |
 
 Only Linux x64 was rebuilt this round (the target is Kylin V11); the macOS arm64 artifact under `packaging/build/macos-arm64/` is still v0.3.5.
 
-The Linux tarball was repacked on 2026-12-08 to correct `安装说明.md` (v0.3.5 version references, the stale 89-dependency count, and the missing extras `--data-dir`) and to make `nbctl.sh` auto-detect `<prefix>` and `<data-dir>`; the application wheel and WebUI remain from `8802fc230`, the guide fix is `5ce3e9357`, and the `nbctl.sh` fix is `feb01900d`.
+The Linux tarball was repacked on 2026-12-08 to correct `安装说明.md` (v0.3.5 version references, the stale 89-dependency count, and the missing extras `--data-dir`) and to make `nbctl.sh` auto-detect `<prefix>`/`<data-dir>` and show the WebUI on the configured WebSocket endpoint; the application wheel and WebUI remain from `8802fc230`, the guide fix is `5ce3e9357`, and the `nbctl.sh` fixes are `feb01900d` and `6cd580ff8`.
 
 ### Packaging fix: drop macOS xattr PAX headers
 
