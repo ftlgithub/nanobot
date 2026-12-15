@@ -51,7 +51,6 @@ TTS_SRC="${NANOBOT_TTS_SRC:-$HOME/.nanobot/workspace/chrome-extension/tts-server
 MODEL_SRC="${NANOBOT_TTS_MODEL:-$HOME/.cache/huggingface/hub/models--mlx-community--Qwen3-TTS-12Hz-1.7B-CustomVoice-6bit}"
 
 build_linux() {
-  need gh
   local dir="packaging/build/tts/linux-x64"
   local name="nanobot-tts-linux-x64-v${VERSION}"
   local stage="$dir/$name"
@@ -78,6 +77,7 @@ build_linux() {
 
   echo "==> standalone Python 3.11 (linux x86_64)"
   if [ ! -f "$dir/${PYTHON_BUILD_BASE_LINUX}.tar.gz" ]; then
+    need gh
     (cd "$dir" && gh release download "$PYTHON_BUILD_RELEASE" \
       --repo astral-sh/python-build-standalone \
       --pattern "${PYTHON_BUILD_BASE_LINUX}.tar.gz")
@@ -157,7 +157,6 @@ build_linux() {
 # host ships only the KMD), static libs are dropped to save ~2 GB.
 build_metax() {
   need docker
-  need gh
   local dir="packaging/build/tts/linux-x64-metax"
   local name="nanobot-tts-linux-x64-metax-v${VERSION}"
   local stage="$dir/$name"
@@ -188,6 +187,7 @@ build_metax() {
 
   echo "==> standalone Python 3.12 (linux x86_64)"
   if [ ! -f "$dir/${PYTHON_BUILD_BASE_METAX}.tar.gz" ]; then
+    need gh
     (cd "$dir" && gh release download "$PYTHON_BUILD_RELEASE" \
       --repo astral-sh/python-build-standalone \
       --pattern "${PYTHON_BUILD_BASE_METAX}.tar.gz")
