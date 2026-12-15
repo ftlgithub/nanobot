@@ -14,6 +14,7 @@ PYTHON_BUILD_RELEASE="20260901"
 PYTHON_BUILD_BASE_LINUX="cpython-3.11.16+${PYTHON_BUILD_RELEASE}-x86_64-unknown-linux-gnu-install_only"
 PYTHON_BUILD_BASE_METAX="cpython-3.12.14+${PYTHON_BUILD_RELEASE}-x86_64-unknown-linux-gnu-install_only"
 METAX_IMAGE="${NANOBOT_METAX_IMAGE:-cr.metax-tech.com/public-ai-release/maca/vllm-metax:0.25.0-maca.ai3.8.2.108-torch2.10-py312-kylinv11-amd64}"
+SOURCE_COMMIT="${NANOBOT_SOURCE_COMMIT:-$(git rev-parse HEAD 2>/dev/null || echo unknown)}"
 
 # macOS tarballs must not carry AppleDouble files.
 export COPYFILE_DISABLE=1
@@ -137,7 +138,7 @@ build_linux() {
   {
     echo "package: $name"
     echo "version: $VERSION"
-    echo "source_commit: $(git rev-parse HEAD 2>/dev/null || echo unknown)"
+    echo "source_commit: ${SOURCE_COMMIT}"
     echo "service_src: $TTS_SRC"
     echo "model: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice (about 3.5GB bf16)"
     echo "backend: faster-qwen3-tts (torch/CUDA-capable; CPU fallback depends on target)"
@@ -267,7 +268,7 @@ build_metax() {
   {
     echo "package: $name"
     echo "version: $VERSION"
-    echo "source_commit: $(git rev-parse HEAD 2>/dev/null || echo unknown)"
+    echo "source_commit: ${SOURCE_COMMIT}"
     echo "service_src: $TTS_SRC"
     echo "platform: linux-x64-metax"
     echo "python: 3.12.14 (python-build-standalone ${PYTHON_BUILD_RELEASE})"
@@ -360,7 +361,7 @@ cp packaging/tts/INSTALL.md "$STAGE/安装说明.md"
 {
   echo "package: $NAME"
   echo "version: $VERSION"
-  echo "source_commit: $(git rev-parse HEAD 2>/dev/null || echo unknown)"
+  echo "source_commit: ${SOURCE_COMMIT}"
   echo "service_src: $TTS_SRC"
   echo "model: mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-6bit (2.5GB)"
   echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
