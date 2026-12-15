@@ -53,6 +53,24 @@ curl -s -X POST http://127.0.0.1:8081/v1/audio/speech \
 
 再经扩展：点 TTS 播放，应听到合成语音。
 
+## 局域网访问（仅测试需要）
+
+默认只监听 `127.0.0.1`。若浏览器扩展不在本机运行、需要经局域网访问：
+
+```bash
+# TTS：启动时指定监听地址（PM2 配置读取 TTS_HOST，默认 127.0.0.1）
+TTS_HOST=0.0.0.0 pm2 start ecosystem.tts.config.js --update-env
+# STT：启动时指定监听地址（STT_HOST 默认 127.0.0.1）
+BUNDLE_DIR=/opt/nanobot-stt/linux-x64 STT_HOST=0.0.0.0 pm2 start /opt/nanobot-stt/ecosystem.stt.config.js --update-env
+
+# 防火墙放行本网段
+firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.12.0/24" port port="8081" protocol="tcp" accept'
+firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.12.0/24" port port="9090" protocol="tcp" accept'
+firewall-cmd --reload
+```
+
+远程浏览器的扩展选项里把 TTS 地址改为 `http://<主机IP>:8081`（扩展 options 的 `ttsServerUrl`）。两个接口都没有鉴权，测试完请改回 `127.0.0.1` 并撤销防火墙规则。
+
 ## 资源占用与行为
 
 - 宿主机显存：约 6 GB（固定 GPU1）。

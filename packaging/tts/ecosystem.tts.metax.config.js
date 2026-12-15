@@ -7,7 +7,9 @@ module.exports = {
       name: process.env.TTS_NAME || "nanobot-tts",
       cwd: __dirname + "/service",
       script: "../python/bin/python",
-      args: "-m uvicorn main:app --host 127.0.0.1 --port 8081",
+      // Loopback by default; set TTS_HOST=0.0.0.0 (and open the firewall) for
+      // LAN access during testing / cross-machine browser extensions.
+      args: `-m uvicorn main:app --host ${process.env.TTS_HOST || "127.0.0.1"} --port 8081`,
       interpreter: "none",
       env: {
         // Offline: model lives in the bundle; never hit the network.
