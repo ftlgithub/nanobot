@@ -1,0 +1,8 @@
+fastapi==0.139.2
+faster-qwen3-tts==0.4.0
+soundfile==0.14.0
+speech-to-speech==0.2.12
+uvicorn==0.51.0
+transformers==5.15.1
+sox==1.4.1
+numpy==2.2.6

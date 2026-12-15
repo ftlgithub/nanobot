@@ -1,0 +1,6 @@
+torch
+torchaudio
+torchvision
+triton
+gradio
+qwentts-cpp-python
