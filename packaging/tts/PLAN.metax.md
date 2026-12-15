@@ -128,7 +128,7 @@ TTS 包的 PM2 配置以 `__dirname` 为根，不依赖安装路径硬编码；`
 
 ### 7.0 阶段 0：技术验证 Spike（0.5 人日，硬门槛）
 
-完整执行手册见 `packaging/tts/SPIKE.metax.S0.md`（含 6 个可判定问题、4 类失败形态分级、计时脚本模板与记录表）；本节仅保留摘要。
+完整执行手册见 `packaging/tts/SPIKE.metax.S0.md`（含 6 个可判定问题、4 类失败形态分级、计时脚本模板与记录表）；本节仅保留摘要。实测结论见 `packaging/tts/SPIKE.metax.S0-result.md`（2026-12-14：Go，条件为 `MACA_MPS_MODE=1` 与 transformers 5.15.1 + 动态缓存补丁）。
 
 目的：验证唯一未证实的高风险点——1.7B 模型在 N260 上的 CUDA graph 捕获与实时率。此阶段不改仓库、不写打包脚本、不动宿主系统。
 
