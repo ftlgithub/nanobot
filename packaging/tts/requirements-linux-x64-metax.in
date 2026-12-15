@@ -6,3 +6,8 @@ uvicorn==0.51.0
 transformers==5.15.1
 sox==1.4.1
 numpy==2.2.6
+# torch runtime deps that vanish when torch itself is excluded from the lock
+sympy>=1.13.3
+networkx>=2.5.1
+jinja2
+setuptools

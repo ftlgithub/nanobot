@@ -203,7 +203,7 @@ build_metax() {
   mkdir -p "$pkg_src"
   docker run --rm "$image" bash -lc \
     "cd /opt/conda/lib/python3.12/site-packages && shopt -s nullglob && \
-     tar -cf - torch torchaudio torchgen torch-*.dist-info torchaudio-*.dist-info torchgen-*.dist-info" \
+     tar -cf - torch torchaudio torchgen torio torch-*.dist-info torchaudio-*.dist-info torchgen-*.dist-info torio-*.dist-info" \
     | tar -C "$pkg_src" -xf -
 
   echo "==> extracting MACA user space (static libs excluded)"
@@ -216,11 +216,16 @@ build_metax() {
   mkdir -p "$dir/maca-unpack"
   rm -rf "$dir/maca-unpack"/*
   tar -xf "$dir/maca.tar" -C "$dir/maca-unpack"
-  mkdir -p "$stage/maca"
+  mkdir -p "$stage/maca/mxgpu_lib"
   for sub in lib etc lib64; do
     [ -d "$dir/maca-unpack/$maca_name/$sub" ] && mv "$dir/maca-unpack/$maca_name/$sub" "$stage/maca/$sub"
   done
   rm -rf "$dir/maca-unpack" "$dir/maca.tar"
+  # libmxomp.so (needed by torchaudio) and friends live in mxgpu_llvm/lib;
+  # skip the compiler binaries/headers there.
+  docker run --rm "$image" bash -lc \
+    "cd /opt/$maca_name/mxgpu_llvm/lib && tar -cf - *.so*" \
+    | tar -C "$stage/maca/mxgpu_lib" -xf -
 
   echo "==> installing locked wheels (transformers 5.15.1; torch from image)"
   mkdir -p "$dir/wheelhouse"
@@ -263,7 +268,7 @@ build_metax() {
   cp -R "$model_src" "$stage/models/Qwen3-TTS-12Hz-1.7B-CustomVoice"
 
   echo "==> PM2 config + install doc + provenance"
-  cp packaging/tts/ecosystem.tts.metax.config.js "$stage/"
+  cp packaging/tts/ecosystem.tts.metax.config.js "$stage/ecosystem.tts.config.js"
   cp packaging/tts/INSTALL.metax.md "$stage/安装说明.md"
   {
     echo "package: $name"
@@ -281,6 +286,11 @@ build_metax() {
     echo "glibc_floor: 2.28"
     echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   } > "$stage/BUILD-INFO.txt"
+
+  echo "==> pruning pycache and torch headers"
+  find "$stage" -name '__pycache__' -type d -prune -exec rm -rf {} +
+  find "$stage" -name '*.pyc' -delete
+  rm -rf "$pkg_src/torch/include"
 
   echo "==> packing"
   pack_stage "$dir" "$name"

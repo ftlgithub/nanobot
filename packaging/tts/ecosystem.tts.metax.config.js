@@ -24,7 +24,8 @@ module.exports = {
         MACA_MPS_MODE: "1",
         // MACA user space ships inside the bundle; only the KMD is on the host.
         MACA_PATH: __dirname + "/maca",
-        LD_LIBRARY_PATH: __dirname + "/maca/lib:" + __dirname + "/maca/lib64",
+        LD_LIBRARY_PATH:
+          __dirname + "/maca/lib:" + __dirname + "/maca/lib64:" + __dirname + "/maca/mxgpu_lib",
         // sitecustomize.py in service/ patches transformers 5.15 dynamic cache.
         PYTHONPATH: __dirname + "/service",
       },
