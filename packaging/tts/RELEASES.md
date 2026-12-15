@@ -1,5 +1,62 @@
 # TTS offline bundle releases
 
+## v0.4.2 Linux x64 (Metax/MACA, 2026-12-15)
+
+Build config commit: `feac39754`. Build script: `packaging/build-tts.sh metax`,
+run on the Metax host (needs docker + `mx-smi`; Python tarball and wheelhouse are
+cached under `packaging/build/tts/linux-x64-metax/`). Dependency lock:
+`requirements-linux-x64-metax.txt` (generated from `.in`/`.excludes` by `uv pip
+compile --python-version 3.12 --python-platform x86_64-unknown-linux-gnu`).
+Runtime shim: `sitecustomize.metax.py` (installed as `service/sitecustomize.py`,
+loaded via `PYTHONPATH`).
+
+| Tarball | Size | SHA-256 |
+|---|---|---|
+| `nanobot-tts-linux-x64-metax-v0.4.2.tar.gz` | 7.9 GB | `6c4e84b859898a596c38d6140cbe717c52c3a7d281a269627ab02188f8bdc3be` |
+
+Tarball lives under `packaging/build/tts/linux-x64-metax/` (git-ignored);
+`SHA256SUMS` next to it. Contains:
+
+- Standalone Python 3.12.14 (python-build-standalone `20260901`, linux x86_64).
+- torch 2.10.0+metax3.8.2.2, torchaudio 2.4.1+metax3.8.2.2, torchgen and torio
+  extracted from `vllm-metax:0.25.0-maca.ai3.8.2.108-torch2.10-py312-kylinv11-amd64`.
+- Locked wheelhouse (83 pins): transformers 5.15.1, faster-qwen3-tts 0.4.0,
+  qwen-tts-hf 0.1.1.post1, speech-to-speech 0.2.12, accelerate 1.12.0,
+  onnxruntime 1.32.0, numpy 2.2.6, sox 1.4.1; gradio and the CUDA/torch stack
+  excluded (torch runtime deps sympy/networkx/jinja2/setuptools pinned in the
+  lock).
+- MACA 3.8.2.6 user space (`maca/lib`, `maca/lib64`, `maca/etc`, plus
+  `maca/mxgpu_lib/*.so*` for `libmxomp.so`); `*.a`/`cmake`/compiler removed.
+  Host only needs KMD 3.8.1.
+- Service source (same files as the CUDA bundle) + `sitecustomize.py`.
+- Model `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` (bf16, ~4.2 GB).
+- PM2 config pinned to GPU1 (`MACA_VISIBLE_DEVICES=1`, `CUDA_VISIBLE_DEVICES=1`),
+  `MACA_MPS_MODE=1`, bundled `MACA_PATH`/`LD_LIBRARY_PATH`, `PYTHONPATH`.
+- `安装说明.md`, `BUILD-INFO.txt`.
+
+### Verification (2026-12-15, `.58` Kylin V11 + 2 × MXN260)
+
+- PM2 start → both CUDA graphs captured → `/health` 200 in under 50 s (restart 38 s).
+- Short text: RTF 0.763; long text 217 chars → 43.17 s audio, RTF 0.692.
+- 10-run median RTF 0.726, first chunk 0.553 s, max RTF 0.760.
+- 3 concurrent requests serialized without errors; mid-stream disconnect recovers.
+- GPU1 only, ~5.9 GB VRAM; GPU0 unchanged at 92.7%.
+- Coexists with `whisper-server` (STT, port 9090); STT transcribed the synthesized clip.
+- Evidence in `packaging/build/tts/linux-x64-metax/verify-20261215/`.
+
+### Known caveats
+
+- `MACA_MPS_MODE=1` is mandatory: without it `torch.cuda.Stream()` hangs silently
+  before CUDA graph capture.
+- transformers must stay at 5.15.1 with the dynamic-cache shim; 5.16.1 hits a
+  cache index error during generation, 5.17.0/5.18.0 fail loading (`MimiConfig`
+  has no `rope_theta`), 4.57.3 lacks `standardize_rope_params`.
+- `language: "zh"` is rejected by the service; use `auto`/`chinese`.
+- Log shows harmless `SoX could not be found!` and `Maca compiler path not found!`
+  messages on startup.
+- 24-hour `mx-smi dmon` observation and desktop browser-extension playback were
+  still pending when this record was written.
+
 ## v0.3.5 macOS arm64 (rebuilt 2026-09-18)
 
 Source commit: `46c9b3b9dbab13551fbb1c88d81b7bba2ea1debe`.

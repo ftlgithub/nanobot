@@ -65,7 +65,7 @@ Linux 包于 2026-12-08 重新封装，修正 `安装说明.md` 的 v0.3.5 版�
 ### 已知限制
 
 - 本轮未重打 macOS arm64 主包（目标为 Kylin Linux x64）；如需 macOS 包，按同一流程重跑 `./packaging/build.sh macos`。
-- TTS 离线包要求 NVIDIA CUDA，不适用于本机 MetaX N260（`mx-smi`）；STT（whisper.cpp，CPU）可按需单独构建。语音域不在本次验收范围。
+- TTS 离线包分两条线：NVIDIA CUDA 版（`packaging/tts/RELEASES.md` v0.3.5 Linux x64，未重打）与 Metax/MACA 版（v0.4.2，`nanobot-tts-linux-x64-metax-v0.4.2.tar.gz`，已在 Kylin V11 + MetaX N260 验证）；STT（whisper.cpp，CPU）可在同一主机与 TTS 并存。语音交付目录见 `packaging/build/voice-delivery-v0.4.2/`（TTS-Metax + STT）。
 - 三项 manylinux2014 cap 会让 `pip check` 报版本不满足；运行时 API 已验证兼容，属既定取舍。
 
 ## v0.3.5（2026-09-16，fork main ＋ 离线打包）

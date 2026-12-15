@@ -16,9 +16,9 @@
 | `extras/` | **内部资产 extras 包**：`stage-assets.sh`、`installer.py`、`install-extras.sh`、`安装说明.md`、`README.md` | ✅ |
 | `extras/assets/` | extras 内部资产实际内容（内网信息/凭据/内部 wheel） | ❌ **gitignored** |
 | `build-extras.sh` | extras 组包（资产 + 安装器 + 说明 → tarball + sha256） | ✅ |
-| `tts/` | **TTS 语音合成包输入**：双平台依赖锁、PM2 配置、`RELEASES.md`、`INSTALL.md`／`INSTALL.linux.md` | ✅ |
+| `tts/` | **TTS 语音合成包输入**：macOS / Linux CUDA / Linux Metax 依赖锁、PM2 配置、`RELEASES.md`、`INSTALL.md`／`INSTALL.linux.md`／`INSTALL.metax.md`、Metax 补丁 `sitecustomize.metax.py`、`PLAN.metax.md`／`SPIKE.metax.*.md`／`CHECKLIST.metax.md` | ✅ |
 | `stt/` | **STT 语音转写包输入**：`start-whisper.sh`、PM2 配置、`RELEASES.md`、`INSTALL.md`、`README.md` | ✅ |
-| `build-tts.sh` | TTS 组包（`./packaging/build-tts.sh [macos\|linux]`） | ✅ |
+| `build-tts.sh` | TTS 组包（`./packaging/build-tts.sh [macos\|linux\|metax]`） | ✅ |
 | `build-stt.sh` | STT 组包（`./packaging/build-stt.sh [macos\|linux\|all]`） | ✅ |
 | `build/` | 构建输出（tarball、wheelhouse、解包目录） | ❌（GB 级，git-ignored） |
 | `nanobot/tui/bin/`（仓库根下，非本目录） | TUI 二进制落盘处 | ❌（仅 `.gitkeep` 入库） |
@@ -54,10 +54,13 @@
 
 ```
 TTS — build-tts.sh
-  1. 前置：扩展 tts-server 源码、对应平台依赖锁、模型权重（mac: MLX 6bit 缓存；linux: 原版权重）
-  2. 独立 Python 3.11 + wheelhouse 离线装依赖 + service + 模型 + PM2 配置 + 安装说明
+  1. 前置：扩展 tts-server 源码、对应平台依赖锁、模型权重（mac: MLX 6bit 缓存；linux: 原版权重；metax: 原版权重）
+  2. 独立 Python + wheelhouse 离线装依赖 + service + 模型 + PM2 配置 + 安装说明
   3. tar + sha256 → packaging/build/tts/<平台>/
   注意：linux 分支必须在 Linux 容器内跑（staged Python 是 Linux 解释器，macOS 无法执行）
+        metax 分支必须在沐曦宿主机上跑（需 docker + mx-smi；torch 从厂商镜像提取，MACA 用户态随包）
+        metax 产物与 CUDA 版分开维护；语音交付目录 packaging/build/voice-delivery-v0.4.2/
+        单独归集 TTS-Metax + STT（见其 语音交付说明.md）
 
 STT — build-stt.sh
   1. 前置：模型 ggml-medium.bin（sha256 门禁）、ffmpeg 缓存、cmake + Xcode CLT（mac）/ docker（linux）
@@ -86,9 +89,7 @@ macOS 用干净 HOME，Linux 用 docker 断网容器。历史验证记录见
 **STT**：macOS 实机 + Linux `centos:7` 容器各转写一段中文 clip 通过
 （容器内 `ldd` 干净、目标机 glibc ≥2.17）。见 `stt/RELEASES.md`。
 
-**TTS**：容器内已验证 service 编译、依赖 import 横扫、torch 后端接线、包内权重可解析。
-`/v1/audio/speech` 合成冒烟**需 NVIDIA GPU 目标机**（torch 后端强制 CUDA；纯 CPU 目标机不在支持范围）。
-见 `tts/RELEASES.md`。
+**TTS**：NVIDIA CUDA 版仅在容器内验证过 service 编译、依赖 import 横扫、torch 后端接线、包内权重可解析；`/v1/audio/speech` 合成冒烟需 NVIDIA GPU 目标机。Metax/MACA 版已在 Kylin V11 + MetaX N260 上完成加载、图捕获、合成、长文本、并发、断连恢复、重启与 STT 并存验证（24 小时观察与桌面扩展点播待补）。见 `tts/RELEASES.md` 与 `packaging/build/tts/linux-x64-metax/verify-20261215/`。
 
 ## 后续可选项（已评估，暂缓）
 
