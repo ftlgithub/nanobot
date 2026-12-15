@@ -79,6 +79,16 @@
 - 已知事项：容器内需 `soundfile`、`librosa`、`av`（vLLM 的音频解码依赖），本次通过 `docker exec pip install` 临时安装；若要长期使用应固化为启动脚本或自建镜像。容器启动时 `vllm serve --host 0.0.0.0`（容器内），宿主端口仍只绑 127.0.0.1。
 - 原 9090 `whisper-server`（CPU）保留作回退。
 
+## 5.5 固化交付（2026-12-15）
+
+PoC 已固化为正式交付物：
+
+- `packaging/stt/metax/start-asr.sh`：`start|stop|restart|status|logs`，自动校验镜像/模型、离线安装 `soundfile`/`av`（wheelhouse）、绑定 GPU1、宿主端口仅 `127.0.0.1:9100`、`--restart unless-stopped`、等待 `/health`。
+- `packaging/stt/metax/INSTALL.asr.md`：前置条件、安装、验证、接入 nanobot、资源占用、限制与回滚。
+- `packaging/build-asr.sh`：组包为 `nanobot-asr-linux-x64-metax-v0.4.2.tar.gz`（45 MB，含 wheelhouse）。
+- 安装包位于 `packaging/build/voice-delivery-v0.4.2/`，SHA-256 `a7f4b417f6905dc944aaa382ae8df2d95d114f90983b7beabb934fdb0971f230`。
+- 实测：从交付包启动成功，短句 2.59 s 音频 0.42 s、28.2 s 长句 0.81 s，文本正确，仅占 GPU1。
+
 ## 6. 风险与注意事项
 
 - vLLM 注册表包含架构不等于 MACA kernel 全部支持；必须先 PoC，失败时收集 traceback 与算子名交沐曦。

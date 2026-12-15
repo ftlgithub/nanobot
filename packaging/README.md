@@ -17,7 +17,8 @@
 | `extras/assets/` | extras 内部资产实际内容（内网信息/凭据/内部 wheel） | ❌ **gitignored** |
 | `build-extras.sh` | extras 组包（资产 + 安装器 + 说明 → tarball + sha256） | ✅ |
 | `tts/` | **TTS 语音合成包输入**：macOS / Linux CUDA / Linux Metax 依赖锁、PM2 配置、`RELEASES.md`、`INSTALL.md`／`INSTALL.linux.md`／`INSTALL.metax.md`、Metax 补丁 `sitecustomize.metax.py`、`PLAN.metax.md`／`SPIKE.metax.*.md`／`CHECKLIST.metax.md` | ✅ |
-| `stt/` | **STT 语音转写包输入**：`start-whisper.sh`、PM2 配置、`RELEASES.md`、`INSTALL.md`、`README.md` | ✅ |
+| `stt/` | **STT 语音转写包输入**：`start-whisper.sh`、PM2 配置、`RELEASES.md`、`INSTALL.md`、`README.md`；`stt/metax/` 为 GPU ASR 交付输入（`start-asr.sh`、`INSTALL.asr.md`） | ✅ |
+| `build-asr.sh` | GPU ASR 组包（`./packaging/build-asr.sh`，Qwen3-ASR + vLLM，需 docker 与厂商镜像） | ✅ |
 | `build-tts.sh` | TTS 组包（`./packaging/build-tts.sh [macos\|linux\|metax]`） | ✅ |
 | `build-stt.sh` | STT 组包（`./packaging/build-stt.sh [macos\|linux\|all]`） | ✅ |
 | `build/` | 构建输出（tarball、wheelhouse、解包目录） | ❌（GB 级，git-ignored） |
@@ -68,6 +69,13 @@ STT — build-stt.sh
   3. tar + sha256 → packaging/build/stt/
   注意：两平台均源码编译。macOS 静态链接 + Metal 编入二进制（单文件自包含，无 lib/）；
         Linux 在 centos:7 容器内编译（目标机 glibc ≥2.17 即可），可在 macOS 上跑
+
+ASR（Metax GPU）— build-asr.sh
+  1. 前置：docker + 厂商 vLLM 镜像（wheelhouse 从其 Python 下载 soundfile/av）
+  2. start-asr.sh + wheelhouse + INSTALL.md + BUILD-INFO → tar + sha256
+     → packaging/build/stt/metax/
+  注意：交付物不含模型与镜像；目标机需已有 Qwen3-ASR 模型目录和厂商镜像，
+        运行在 GPU1（start-asr.sh 管理容器，默认 127.0.0.1:9100）
 ```
 
 详见各阶段文档：`locks/README.md`（依赖策略）、`tui-binaries/README.md`
@@ -88,6 +96,9 @@ macOS 用干净 HOME，Linux 用 docker 断网容器。历史验证记录见
 
 **STT**：macOS 实机 + Linux `centos:7` 容器各转写一段中文 clip 通过
 （容器内 `ldd` 干净、目标机 glibc ≥2.17）。见 `stt/RELEASES.md`。
+
+**ASR（Metax）**：`.58` 上从交付包一键启动，短句 0.42 s、28 秒长句 0.81 s 且文本正确，
+仅占 GPU1；网关转写端到端通过。见 `stt/RELEASES.md` 的 v0.4.2 段。
 
 **TTS**：NVIDIA CUDA 版仅在容器内验证过 service 编译、依赖 import 横扫、torch 后端接线、包内权重可解析；`/v1/audio/speech` 合成冒烟需 NVIDIA GPU 目标机。Metax/MACA 版已在 Kylin V11 + MetaX N260 上完成加载、图捕获、合成、长文本、并发、断连恢复、重启与 STT 并存验证（24 小时观察与桌面扩展点播待补）。见 `tts/RELEASES.md` 与 `packaging/build/tts/linux-x64-metax/verify-20261215/`。
 

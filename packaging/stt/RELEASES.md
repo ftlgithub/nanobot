@@ -1,5 +1,43 @@
 # STT offline bundle releases
 
+## v0.4.2 Linux x64 (Metax GPU ASR, 2026-12-15)
+
+Build script: `packaging/build-asr.sh` (any host with docker + the vendor image;
+the Metax host is the usual choice). Inputs: `packaging/stt/metax/start-asr.sh`,
+`packaging/stt/metax/INSTALL.asr.md`.
+
+| Tarball | Size | SHA-256 |
+|---|---|---|
+| `nanobot-asr-linux-x64-metax-v0.4.2.tar.gz` | 45 MB | `a7f4b417f6905dc944aaa382ae8df2d95d114f90983b7beabb934fdb0971f230` |
+
+Delivered in `packaging/build/voice-delivery-v0.4.2/`. Contains the manager
+script, the `soundfile`/`av` wheelhouse (installed offline into the container at
+startup), `INSTALL.md` and `BUILD-INFO.txt`. No model weights and no container
+image: the host needs the vendor image
+`cr.metax-tech.com/public-ai-release/maca/vllm-metax:0.25.0-maca.ai3.8.2.108-torch2.10-py312-kylinv11-amd64`
+and `/data/models/Qwen3-ASR-0.6B`.
+
+### Verification (2026-12-15, `.58` Kylin V11 + 2 × MXN260)
+
+- Bundle extracted to `/opt/`, `./start-asr.sh start` → container `qwen3-asr`
+  ready on `127.0.0.1:9100` (GPU1, `MACA_MPS_MODE=1`, `--gpu-memory-utilization
+  0.14 --max-model-len 8192`).
+- 2.59 s clip → 0.42 s, text correct; 28.2 s clip → 0.81 s, full text correct.
+- GPU1 59.4% (TTS ~6 GB + ASR ~9 GB); GPU0 unchanged.
+- `start-asr.sh status` shows container, health code and GPU process table;
+  `stop` removes the container.
+
+### Known caveats
+
+- The container installs `soundfile`/`av` at startup from the bundled
+  wheelhouse; the vendor image lacks them (vLLM audio decode fails without).
+- vLLM must bind `0.0.0.0` inside the container while the host publishes only
+  `127.0.0.1` (otherwise docker-proxy cannot reach it).
+- `MACA_MPS_MODE=1` is required, same as the TTS bundle.
+- Startup: about 4–5 min first time (torch.compile ~46 s + graph capture),
+  ~140 s with the compile cache.
+
+
 ## v0.3.5 (2026-09-18, one-click rebuild)
 
 Source commit: `d92d679a28df9e6d657bdd3b4ac2e72b367df097` (plus uncommitted
