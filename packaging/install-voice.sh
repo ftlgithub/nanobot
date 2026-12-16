@@ -177,7 +177,8 @@ WantedBy=multi-user.target
 }
 
 remove_unit() {
-  local name="$1" unit="$UNIT_DIR/${name}.service"
+  local name="$1"
+  local unit="$UNIT_DIR/${name}.service"
   [ -f "$unit" ] || return 0
   info "移除 systemd 单元 $unit"
   if [ "$(id -u)" = 0 ]; then
@@ -259,7 +260,11 @@ tts_install() {
   guard_own_app "$TTS_NAME" "$TTS_DIR"
   info "启动 ${TTS_NAME}（TTS，只操作该应用）"
   ( cd "$TTS_DIR" && TTS_NAME="$TTS_NAME" TTS_HOST="${TTS_HOST:-}" pm2 start "$eco" --only "$TTS_NAME" >/dev/null )
-  if can_systemd; then write_unit "$TTS_NAME" "$eco" "$TTS_NAME"; else warn "跳过 systemd 开机自启"; fi
+  if can_systemd; then
+    write_unit "$TTS_NAME" "$eco" "$TTS_NAME" "TTS_NAME=${TTS_NAME}" "TTS_HOST=${TTS_HOST:-127.0.0.1}"
+  else
+    warn "跳过 systemd 开机自启"
+  fi
   info "完成：curl http://127.0.0.1:8081/health"
 }
 

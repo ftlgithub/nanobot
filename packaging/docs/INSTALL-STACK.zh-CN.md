@@ -4,13 +4,15 @@
 
 | 项 | 内容 |
 |---|---|
-| 适用版本 | 主包 v0.4.2、extras v0.4.2、TTS-Metax v0.4.2、STT v0.3.5、ASR-Metax v0.4.2 |
+| 适用版本 | 主包 v0.4.2、extras v0.4.2、TTS-Metax v0.4.2、ASR-Metax v0.4.2（CPU STT v0.3.5 已退役） |
 | 已实测平台 | Kylin Linux Advanced Server V11 (Swan25)，x86_64，2 × MetaX N260（KMD 3.8.1） |
-| 理论支持平台 | 其他 x86_64 glibc 发行版：主包/STT 需 glibc ≥ 2.17；TTS/ASR（Metax）需 glibc ≥ 2.28 且具备沐曦卡与对应驱动，未实测 |
+| 理论支持平台 | 其他 x86_64 glibc 发行版：主包需 glibc ≥ 2.17；TTS/ASR（Metax）需 glibc ≥ 2.28 且具备沐曦卡与对应驱动，未实测 |
 | 不适用 | musl 发行版（Alpine）、Linux arm64、Windows |
 | 更新日期 | 2026-12-16 |
 
-本文覆盖四类组件：耘智管家主程序（网关 + WebUI + 扩展）、TTS（语音合成）、STT（CPU 语音转写）、ASR（GPU 语音识别，推荐）。NVIDIA CUDA 平台的 TTS 见 `packaging/tts/INSTALL.linux.md`，不在本文范围。
+本文覆盖三类组件：耘智管家主程序（网关 + WebUI + 扩展）、TTS（语音合成）、ASR（GPU 语音识别）。CPU STT（whisper.cpp）自 2026-12-16 起退役，不再交付。NVIDIA CUDA 平台的 TTS 见 `packaging/tts/INSTALL.linux.md`，不在本文范围。
+
+> 2026-12-16 起：CPU STT（whisper.cpp，v0.3.5）已退役，不再交付；语音转写统一使用 ASR-Metax v0.4.2。文中 STT 相关章节仅作历史参考。
 
 ## 2. 这套系统是什么
 
@@ -24,13 +26,12 @@
        │                                            ▼
        │        ┌──────────────────┐        ┌──────────────────┐
        ├──────▶ │ TTS  :8081 (GPU1) │        │ 本地/云端 LLM      │
-       ├──────▶ │ STT  :9090 (CPU)  │        │ (如 vLLM :33301)  │
        └──────▶ │ ASR  :9100 (GPU1) │        └──────────────────┘
                 └──────────────────┘
 ```
 
 - **必需**：耘智管家主包。
-- **可选**：TTS、STT、ASR 按需安装；ASR 与 STT 功能重叠，二选一即可（ASR 更快更准，STT 不占显存）。
+- **可选**：TTS、ASR 按需安装。
 - 语音服务与网关解耦：扩展直接访问本机（或局域网）语音端口；网关只负责对话与语音转写请求的转发。
 
 ## 3. 前置条件
@@ -38,13 +39,13 @@
 | 检查项 | 要求 |
 |---|---|
 | 操作系统 | Kylin V11 x86_64 已实测；其他 glibc x86_64 发行版见第 1 节 |
-| libc | `ldd --version`：主包/STT ≥ 2.17；TTS/ASR ≥ 2.28 |
+| libc | `ldd --version`：主包 ≥ 2.17；TTS/ASR ≥ 2.28 |
 | 驱动 | 使用沐曦卡时：内核态驱动 KMD 3.8.1 系列；`mx-smi` 可用；`/dev/mxcd` 需 root 或 `video` 组 |
 | GPU | 语音服务固定用 GPU1（GPU0 通常已部署大模型）；安装前用 `mx-smi --show-memory` 确认 GPU1 余量 ≥ 20 GB |
-| 磁盘 | 主包解压约 1 GB；TTS 包 7.9 GB（解压约 13 GB）；STT 1.3 GB；ASR 45 MB + 模型 1.8 GB |
+| 磁盘 | 主包解压约 1 GB；TTS 包 7.9 GB（解压约 13 GB）；ASR 45 MB + 模型 1.8 GB |
 | 内存 | TTS 常驻约 11 GB，ASR 容器约数 GB，建议 ≥ 32 GB |
-| 端口 | 18790、8765（网关）；8081、9090、9100（语音）需空闲 |
-| 工具 | `tar`、`curl`、`pm2`（宿主，TTS/STT 用）、`docker`（ASR 用） |
+| 端口 | 18790、8765（网关）；8081、9100（语音）需空闲 |
+| 工具 | `tar`、`curl`、`pm2`（宿主，TTS 用）、`docker`（ASR 用） |
 | 网络 | 安装全程可离线；ASR 需提前准备模型与厂商镜像 |
 
 ## 4. 交付物清单
@@ -54,7 +55,6 @@
 | `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 耘智管家主包 |
 | `nanobot-extras-v0.4.2.tar.gz` | 内部资产 extras（skill / CLI / MCP） |
 | `nanobot-tts-linux-x64-metax-v0.4.2.tar.gz` | TTS（Metax 版） |
-| `nanobot-stt-linux-x64-v0.3.5.tar.gz` | STT（CPU whisper.cpp） |
 | `nanobot-asr-linux-x64-metax-v0.4.2.tar.gz` | ASR（GPU，Qwen3-ASR） |
 | `dct-nanobot.zip` | 浏览器扩展（Chrome ≥ 116，未打包扩展） |
 | `SHA256SUMS` | 校验清单 |
@@ -73,11 +73,11 @@ sha256sum -c SHA256SUMS         # Linux
 2. 安装耘智管家主包（~2 分钟）
 3. （可选）安装 extras
 4. 写配置并启动网关
-5. （可选）安装语音组件：TTS → STT 或 ASR
+5. （可选）安装语音组件：TTS → ASR
 6. 把网关转写指向语音服务
 7. 验证清单
 8. 安装浏览器扩展并配置（gatewayHost / ttsServerUrl）
-9. （可选）PM2 常驻：`install-voice.sh gateway/tts/stt install`
+9. （可选）PM2 常驻：`install-voice.sh gateway/tts install`
 ```
 
 ## 6. 安装耘智管家
@@ -146,7 +146,7 @@ curl http://127.0.0.1:18790/health      # ok
 
 ### 6.4 PM2 常驻（可选，与其他应用共存的主机推荐）
 
-目标主机上如果已有其他 PM2 应用（由别的安装脚本管理），用 `install-voice.sh` 把网关/TTS/STT 纳入 PM2 常驻。它遵循与 Node-RED 安装脚本相同的隔离原则：
+目标主机上如果已有其他 PM2 应用（由别的安装脚本管理），用 `install-voice.sh` 把网关/TTS 纳入 PM2 常驻。它遵循与 Node-RED 安装脚本相同的隔离原则：
 
 - 只启动、停止、删除**它自己创建的应用**（按应用名 + 脚本路径双重校验，同名外部应用直接拒绝）；
 - **绝不**执行 `pm2 save`、`pm2 resurrect`、`pm2 kill`、`pm2 delete all`、`pm2 update`、`pm2 startup`，不改动 `dump.pm2`；
@@ -157,13 +157,12 @@ curl http://127.0.0.1:18790/health      # ok
 cd <交付目录>
 bash install-voice.sh gateway install     # 网关进 PM2（会接管现有 nbctl 守护进程）
 bash install-voice.sh tts install         # TTS 进 PM2
-bash install-voice.sh stt install         # STT 进 PM2
 bash install-voice.sh asr install         # ASR（docker，非 PM2）
 bash install-voice.sh status             # PM2 列表 + 端口健康 + systemd 单元
 bash install-voice.sh gateway uninstall  # 只移除自己的应用与单元
 ```
 
-可用环境变量：`NANOBOT_PREFIX`、`NANOBOT_DATA_DIR`、`PM2_NS`（默认 `nanobot`）、`TTS_DIR`、`STT_DIR`、`ASR_DIR`、`TTS_HOST`、`STT_HOST`、`SYSTEMD=auto|yes|no`。
+可用环境变量：`NANOBOT_PREFIX`、`NANOBOT_DATA_DIR`、`PM2_NS`（默认 `nanobot`）、`TTS_DIR`、`ASR_DIR`、`TTS_HOST`、`SYSTEMD=auto|yes|no`。
 
 安装后的 PM2 应用名：
 
@@ -171,7 +170,6 @@ bash install-voice.sh gateway uninstall  # 只移除自己的应用与单元
 |---|---|---|
 | 网关 | `nanobot-gateway` | `nanobot-gateway.service` |
 | TTS | `nanobot-tts` | `nanobot-tts.service` |
-| STT | `nanobot-stt` | `nanobot-stt.service` |
 | ASR | 非 PM2（容器 `qwen3-asr`） | docker `--restart` |
 
 注意：网关进入 PM2 后，日常用 `pm2 restart nanobot-gateway` 管理，不要再执行 `nbctl.sh start`（两者会争抢同一端口）。
@@ -235,19 +233,9 @@ TTS_HOST=0.0.0.0 pm2 restart nanobot-tts --update-env
 # 并在防火墙放行：firewall-cmd --permanent --add-port=8081/tcp && firewall-cmd --reload
 ```
 
-### 7.2 STT（CPU 转写，whisper.cpp）
+### 7.2 STT（CPU 转写，whisper.cpp）— 已退役
 
-```bash
-mkdir -p /opt/nanobot-stt
-tar -xzf nanobot-stt-linux-x64-v0.3.5.tar.gz -C /opt/nanobot-stt
-cd /opt/nanobot-stt
-BUNDLE_DIR=/opt/nanobot-stt/linux-x64 STT_NAME=nanobot-stt pm2 start ecosystem.stt.config.js   # PM2 名：nanobot-stt
-curl -X POST http://127.0.0.1:9090/audio/transcriptions \
-  -F file=@/tmp/sample.wav -F model=whisper-1 -F language=zh
-```
-
-- 纯 CPU，不占显存；在负载高的机器上较慢（实测 2.6 秒音频约 80 秒，可能超过网关 60 秒超时）。
-- 需要局域网访问时：`STT_HOST=0.0.0.0 pm2 restart nanobot-stt --update-env`。
+2026-12-16 起不再交付，语音转写统一使用 ASR（7.3）。现场如仍有旧版 STT，可用 `pm2 delete nanobot-stt` 停用。
 
 ### 7.3 ASR（GPU 语音识别，Qwen3-ASR + vLLM，推荐）
 
@@ -294,7 +282,7 @@ curl -s -X POST http://127.0.0.1:9100/v1/audio/transcriptions \
 }
 ```
 
-用 CPU STT 时：`apiBase` 改为 `http://localhost:9090`，`model` 改为 `whisper-large-v3`（或 `whisper-1`）。改完备份并重启网关：
+（CPU STT 已退役，不再提供该回退。）修改前先备份，改完重启网关：
 
 ```bash
 cp config.json config.json.bak-$(date +%Y%m%d-%H%M%S)
@@ -310,7 +298,7 @@ bash nbctl.sh restart
 3. `curl http://127.0.0.1:8765/webui/bootstrap` → 200 且返回 token。
 4. WebUI 能打开并建立会话。
 5. TTS：`/health` ok，短句合成返回 base64 WAV。
-6. STT 或 ASR：转写接口返回正确中文文本。
+6. ASR：转写接口返回正确中文文本。
 7. 网关转写：`transcription` 指向语音服务后，扩展语音输入得到文字。
 8. 扩展对接：options 中平台地址、网关地址、TTS 地址正确，点击播放能听到声音。
 
@@ -321,7 +309,6 @@ bash nbctl.sh restart
 | 耘智管家网关 HTTP | 18790 | `nbctl.sh` | — | — | 数秒 |
 | 耘智管家网关 WS / WebUI | 8765 | `nbctl.sh` | — | — | 数秒 |
 | TTS | 8081 | PM2 `nanobot-tts` | GPU1 | 约 6 GB | 约 50 秒 |
-| STT（CPU） | 9090 | PM2 `nanobot-stt` | — | — | 数秒 |
 | ASR | 9100 | 容器 `qwen3-asr` | GPU1 | 约 9 GB | 4–5 分钟 / 重启约 140 秒 |
 
 ## 10. 常见问题
@@ -338,13 +325,13 @@ bash nbctl.sh restart
 | TTS 进程 CPU 约 100% | PM2 按单核计，实测约 1.2 核（16 核的 ~7%）；MACA 运行时在 MPS 模式下的忙等轮询，属平台特性。容器化不能消除：ASR 容器内的 vLLM 引擎同样约 145% CPU |
 | TTS 进程内存约 11 GB | 宿主 RSS（权重暂存 + MACA 库 + torch 缓存），稳定不增长，不是泄漏 |
 | `mx-smi` 看不到 ASR 进程 | 用 `mx-smi --show-process` 看 `VLLM::EngineCor` 条目；容器进程在独立命名空间 |
-| 端口被占 | 用 `ss -ltnp` 过滤目标端口找到进程后停掉，或用 `ASR_PORT` / `STT_PORT` 等环境变量换端口 |
+| 端口被占 | 用 `ss -ltnp` 过滤目标端口找到进程后停掉，或用 `ASR_PORT` 等环境变量换端口 |
 
 ## 11. 停止、升级与回滚
 
 ```bash
 # 语音
-pm2 delete nanobot-tts nanobot-stt
+pm2 delete nanobot-tts
 /opt/nanobot-asr-linux-x64-metax-v0.4.2/start-asr.sh stop
 
 # 网关
@@ -364,7 +351,6 @@ bash nbctl.sh stop
 | 主程序 | `~/dct-ai`（示例）或 `/root/dct-ai` |
 | 数据/配置 | `~/.nanobot` 或 `<prefix>/data` |
 | TTS | `/opt/nanobot-tts-linux-x64-metax-v0.4.2` |
-| STT | `/opt/nanobot-stt` |
 | ASR | `/opt/nanobot-asr-linux-x64-metax-v0.4.2` |
 | ASR 模型 | `/data/models/Qwen3-ASR-0.6B` |
 | 浏览器扩展安装包 | `<交付目录>/dct-nanobot.zip` |
@@ -382,7 +368,6 @@ bash nbctl.sh stop
 
 - `packaging/INSTALL.zh-CN.md`：主包详细说明
 - `packaging/tts/INSTALL.metax.md`：TTS-Metax
-- `packaging/stt/INSTALL.md`：STT
 - `packaging/stt/metax/INSTALL.asr.md`：ASR
 - `packaging/README.md`：构建流程
 
@@ -391,7 +376,7 @@ bash nbctl.sh stop
 | 术语 | 含义 |
 |---|---|
 | TTS | 文本转语音（合成） |
-| STT | 语音转文本（本方案指 CPU whisper.cpp） |
+| STT | 语音转文本（CPU whisper.cpp，已退役） |
 | ASR | 自动语音识别（本方案指 GPU 上的 Qwen3-ASR） |
 | MACA | 沐曦 GPU 软件栈（对标 CUDA） |
 | KMD | 沐曦内核态驱动 |

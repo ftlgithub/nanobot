@@ -4,13 +4,15 @@
 
 本文件供编码代理（OpenCode / Codex / Claude 等）在目标主机上执行安装、验证与排障。执行原则：
 
+> 2026-12-16 起：CPU STT（whisper.cpp，v0.3.5）已退役，不再交付；语音转写统一使用 ASR-Metax v0.4.2。文中 STT 相关章节仅作历史参考。
+
 1. 先探测，后动作：每次安装前运行第 2 节的探测命令，已存在的组件不重复安装。
 2. 每个命令块都可直接执行；尖括号 `<...>` 为需要按环境替换的占位符。
 3. 每个阶段都有「成功判据」。判据不满足时停止并进入第 10 节的排障决策表，不要盲目重试。
 4. 不要修改与本次任务无关的服务（尤其是 GPU0 上的 vLLM 容器）。
 5. 需要用户决策时（端口冲突、GPU 余量不足、缺少模型或镜像），先停下询问，不要自行猜测。
 
-参考部署（已实测）：Kylin V11，主机 IP `192.168.12.26`（原 `.58`），主程序 `/root/dct-ai`，数据 `/root/dct-ai/data`，TTS `/opt/nanobot-tts-linux-x64-metax-v0.4.2`，STT `/opt/nanobot-stt`，ASR `/opt/nanobot-asr-linux-x64-metax-v0.4.2`。
+参考部署（已实测）：Kylin V11，主机 IP `192.168.12.26`（原 `.58`），主程序 `/root/dct-ai`，数据 `/root/dct-ai/data`，TTS `/opt/nanobot-tts-linux-x64-metax-v0.4.2`，ASR `/opt/nanobot-asr-linux-x64-metax-v0.4.2`。
 
 ## 1. 组件与端口
 
@@ -19,7 +21,6 @@
 | 耘智管家网关 HTTP | 18790 | `nbctl.sh` | — | 独立 Python |
 | 耘智管家网关 WS/WebUI | 8765 | `nbctl.sh` | — | 同上 |
 | TTS | 8081 | PM2 `nanobot-tts` | GPU1 | KMD 3.8.1、MACA（随包） |
-| STT | 9090 | PM2 `nanobot-stt` | — | glibc ≥ 2.17 |
 | ASR | 9100 | docker `qwen3-asr` | GPU1 | 厂商镜像、模型目录 |
 
 ## 2. 环境探测（必须先做）
@@ -30,7 +31,7 @@ grep -E "^(NAME|VERSION)=" /etc/os-release
 command -v mx-smi && mx-smi -L && mx-smi --show-memory | grep -E "GPU#|vis_vram usage"
 command -v docker && docker ps --format '{{.Names}} {{.Status}}'
 command -v pm2 && pm2 ls
-ss -ltnp 2>/dev/null | grep -E ':(18790|8765|8081|9090|9100)\b'
+ss -ltnp 2>/dev/null | grep -E ':(18790|8765|8081|9100)\b'
 df -h / /opt /data 2>/dev/null; free -g
 ```
 
@@ -38,8 +39,8 @@ df -h / /opt /data 2>/dev/null; free -g
 
 | 输出 | 含义 | 动作 |
 |---|---|---|
-| `x86_64` + glibc ≥ 2.17 | 主包/STT 可装 | 继续 |
-| glibc < 2.28 | TTS/ASR 不可装（torch manylinux_2_28） | 只装主包/STT，告知用户 |
+| `x86_64` + glibc ≥ 2.17 | 主包可装 | 继续 |
+| glibc < 2.28 | TTS/ASR 不可装（torch manylinux_2_28） | 只装主包，告知用户 |
 | 有 `mx-smi` 且有 2 张沐曦卡 | Metax 平台 | 用 Metax 版 TTS/ASR |
 | 有 NVIDIA 卡（`nvidia-smi`） | CUDA 平台 | 转 `packaging/tts/INSTALL.linux.md`，不要用 Metax 包 |
 | GPU1 `vis_vram usage` > 60% | 余量不足 | 询问用户或调低 `ASR_GPU_MEM`/`ASR_GPU` |
@@ -58,7 +59,6 @@ sha256sum -c SHA256SUMS        # Linux；macOS 用 shasum -a 256 -c
 | `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 主包 |
 | `nanobot-extras-v0.4.2.tar.gz` | extras |
 | `nanobot-tts-linux-x64-metax-v0.4.2.tar.gz` | TTS |
-| `nanobot-stt-linux-x64-v0.3.5.tar.gz` | STT |
 | `nanobot-asr-linux-x64-metax-v0.4.2.tar.gz` | ASR |
 | `dct-nanobot.zip` | 浏览器扩展（Chrome ≥ 116，未打包） |
 
@@ -71,9 +71,9 @@ sha256sum -c SHA256SUMS        # Linux；macOS 用 shasum -a 256 -c
 需要语音合成？                → 加 TTS
 需要语音输入（转文字）？
   ├─ 有沐曦卡、GPU1 余量 ≥20GB → 优先 ASR（快、准）
-  ├─ 无 GPU 或不想占显存     → STT（CPU，慢）
+  ├─ 无 GPU                   → 无法部署 ASR（CPU STT 已退役），先询问用户
   └─ 需要方言/多语种强识别   → ASR
-需要局域网访问语音端口？      → 设 TTS_HOST/STT_HOST=0.0.0.0 + 防火墙白名单
+需要局域网访问语音端口？      → 设 TTS_HOST=0.0.0.0 + 防火墙白名单
 主机是 NVIDIA？              → TTS 用 CUDA 版，ASR 用 NVIDIA ASR 方案（不在本手册）
 ```
 
@@ -116,13 +116,12 @@ bash nanobot-extras-v0.4.2/install-extras.sh ~/dct-ai ~/dct-ai/workspace --data-
 cd <交付目录>
 bash install-voice.sh gateway install
 bash install-voice.sh tts install
-bash install-voice.sh stt install
 bash install-voice.sh asr install
 bash install-voice.sh status
 bash install-voice.sh gateway uninstall
 ```
 
-成功判据：`pm2 ls` 只新增 `${PM2_NS:-nanobot}-gateway`（或对应 TTS/STT 名），其他应用状态不变；`curl http://127.0.0.1:18790/health` 返回 `ok`；`systemctl is-enabled nanobot-gateway.service` 为 `enabled`。
+成功判据：`pm2 ls` 只新增 `${PM2_NS:-nanobot}-gateway`（或对应 TTS 名），其他应用状态不变；`curl http://127.0.0.1:18790/health` 返回 `ok`；`systemctl is-enabled nanobot-gateway.service` 为 `enabled`。
 
 约束：
 
@@ -188,22 +187,13 @@ curl -s -X POST http://127.0.0.1:8081/v1/audio/speech \
 
 局域网访问（仅测试）：`TTS_HOST=0.0.0.0 pm2 restart nanobot-tts --update-env` + 防火墙白名单。接口无鉴权，测试后恢复。
 
-## 7. 安装 STT / ASR
+## 7. 安装 ASR
 
-### 7.1 STT（CPU）
+### 7.1 STT（CPU）— 已退役
 
-```bash
-mkdir -p /opt/nanobot-stt
-tar -xzf nanobot-stt-linux-x64-v0.3.5.tar.gz -C /opt/nanobot-stt
-cd /opt/nanobot-stt
-BUNDLE_DIR=/opt/nanobot-stt/linux-x64 pm2 start ecosystem.stt.config.js
-curl -s -X POST http://127.0.0.1:9090/audio/transcriptions \
-  -F file=@/tmp/sample.wav -F model=whisper-1 -F language=zh
-```
+CPU STT（whisper.cpp，v0.3.5）自 2026-12-16 起不再交付，语音转写统一使用 ASR（7.2）。旧安装可用 `pm2 delete nanobot-stt` 停用。
 
-成功判据：返回 `{"text":"..."}`。注意：负载高的主机上可能极慢（实测 2.6 s 音频约 80 s），会超过网关 60 s 超时；此时优先改用 ASR。可用 `STT_THREADS=<N>` 调整线程数。
-
-### 7.2 ASR（GPU，推荐）
+### 7.2 ASR（GPU）
 
 前置（需用户/环境已提供，代理不可自行下载 25 GB 镜像）：
 
@@ -245,7 +235,7 @@ curl -s -X POST http://127.0.0.1:9100/v1/audio/transcriptions \
 }
 ```
 
-CPU STT 版本：`apiBase` 为 `http://localhost:9090`，`model` 为 `whisper-large-v3`。
+
 
 步骤：备份 → 修改 → `python3 -m json.tool` 校验 → `nbctl.sh restart` → 第 9 节验收。
 
@@ -295,7 +285,7 @@ PY
 ## 11. 回滚
 
 ```bash
-pm2 delete nanobot-tts nanobot-stt
+pm2 delete nanobot-tts
 /opt/nanobot-asr-linux-x64-metax-v0.4.2/start-asr.sh stop
 bash <prefix>/nbctl.sh stop
 # 恢复上一次备份的 config.json 后重启
@@ -309,7 +299,7 @@ rm -rf /opt/nanobot-tts-linux-x64-metax-v0.4.2 /opt/nanobot-asr-linux-x64-metax-
 1. 不要升级 TTS 包内的 `transformers`（5.15.1 + `sitecustomize.py` 是验证过的组合）。
 2. 不要关闭 `MACA_MPS_MODE`（图捕获会挂死）。
 3. 不要动 GPU0 上的现有服务；语音组件固定 GPU1。
-4. 不要默认把无鉴权的 8081/9090/9100 暴露到局域网；需要时加防火墙白名单并在测试后恢复。
+4. 不要默认把无鉴权的 8081/9100 暴露到局域网；需要时加防火墙白名单并在测试后恢复。
 5. 不要用两个网关实例共享同一 workspace，也不要复用同一对端口。
 6. 不要把厂商镜像、模型权重打进交付包（体积与许可原因）。
 7. 修改任何 `config.json` 前必须备份并做 JSON 语法校验。
@@ -330,7 +320,6 @@ rm -rf /opt/nanobot-tts-linux-x64-metax-v0.4.2 /opt/nanobot-asr-linux-x64-metax-
 | speech-to-speech | 0.2.12 |
 | Qwen3-TTS | Qwen3-TTS-12Hz-1.7B-CustomVoice (bf16) |
 | Qwen3-ASR | Qwen3-ASR-0.6B |
-| whisper.cpp | v1.9.1，ggml-medium |
 
 ### 13.2 历史验收数据（Metax N260）
 
@@ -352,10 +341,9 @@ rm -rf /opt/nanobot-tts-linux-x64-metax-v0.4.2 /opt/nanobot-asr-linux-x64-metax-
 |---|---|
 | 主包说明 | `packaging/INSTALL.zh-CN.md` |
 | TTS-Metax | `packaging/tts/INSTALL.metax.md` |
-| STT | `packaging/stt/INSTALL.md` |
 | ASR | `packaging/stt/metax/INSTALL.asr.md` |
 | TTS 发版记录 | `packaging/tts/RELEASES.md` |
-| STT/ASR 发版记录 | `packaging/stt/RELEASES.md` |
+| ASR 发版记录 | `packaging/stt/RELEASES.md` |
 | 构建说明 | `packaging/README.md` |
 | 语音交付说明 | `packaging/build/voice-delivery-v0.4.2/语音交付说明.md` |
 | 浏览器扩展安装包 | `<交付目录>/dct-nanobot.zip` |

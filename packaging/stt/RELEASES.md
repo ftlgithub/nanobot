@@ -1,5 +1,7 @@
 # STT offline bundle releases
 
+> 2026-12-16: the CPU whisper bundles (v0.3.5 and earlier) are retired and no longer delivered. Speech-to-text ships as the Metax GPU ASR bundle (v0.4.2) above.
+
 ## v0.4.2 Linux x64 (Metax GPU ASR, 2026-12-15)
 
 Build script: `packaging/build-asr.sh` (any host with docker + the vendor image;

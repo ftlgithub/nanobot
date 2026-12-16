@@ -4,7 +4,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 适用版本 | 主包 v0.4.2、扩展 0.1.0、TTS-Metax v0.4.2、STT v0.3.5、ASR-Metax v0.4.2 |
+| 适用版本 | 主包 v0.4.2、扩展 0.1.0、TTS-Metax v0.4.2、ASR-Metax v0.4.2（CPU STT v0.3.5 已退役） |
 | 对应安装文档 | `INSTALL-STACK.zh-CN.md`（人工版）、`INSTALL-STACK.ai.md`（AI 版） |
 | 已实测环境 | Kylin V11 (Swan25)，192.168.12.26（原 .58），2 × MetaX N260 |
 | 更新日期 | 2026-12-16 |
@@ -112,7 +112,7 @@ WebUI 保存的其实就是 `<数据目录>/config.json` 中的 `providers` 与 
 
 ```text
 扩展录音 → 网关 WS transcribe_audio → transcription provider
-  → providers.siliconflow.apiBase（本机 ASR 9100 或 STT 9090）/audio/transcriptions
+  → providers.siliconflow.apiBase（本机 ASR 9100）/audio/transcriptions
 ```
 
 ### 5.2 配置（ASR 推荐）
@@ -133,7 +133,7 @@ WebUI 保存的其实就是 `<数据目录>/config.json` 中的 `providers` 与 
 }
 ```
 
-CPU STT 回退：`apiBase` 改为 `http://localhost:9090`，`model` 改为 `whisper-large-v3` 或 `whisper-1`。
+CPU STT（v0.3.5）已退役，不再提供该回退。
 
 要点：
 
@@ -182,7 +182,7 @@ firewall-cmd --permanent --add-port=8765/tcp --add-port=18790/tcp
 firewall-cmd --reload
 ```
 
-语音端口（8081/9090/9100）默认只绑 `127.0.0.1`；仅测试时开放，且建议限定来源网段：
+语音端口（8081/9100）默认只绑 `127.0.0.1`；仅测试时开放，且建议限定来源网段：
 
 ```bash
 TTS_HOST=0.0.0.0 pm2 restart nanobot-tts --update-env
@@ -229,7 +229,7 @@ firewall-cmd --reload
 - [ ] 转写 `api_base` 指向正确服务，语音输入能得到文字
 - [ ] `ss -ltnp` 中端口监听地址符合预期（回环或局域网）
 - [ ] 防火墙只放行必要端口
-- [ ] 主机重启后网关、TTS、STT、ASR 均自动恢复
+- [ ] 主机重启后网关、TTS、ASR 均自动恢复
 - [ ] 主机 IP 变化时已按 6.4 同步
 
 ## 9. 常见配置错误
@@ -242,7 +242,7 @@ firewall-cmd --reload
 | 模型无回复 | provider/base/key/模型名错误 | 对照 4.2，检查本地 vLLM 是否在跑 |
 | 语音输入无文字 | `apiBase` 为空或 `apiKey` 为空 | 按第 5 节补齐 |
 | 转写报 404 | `apiBase` 指向了错误路径 | 填到 `/v1`，或完整 `/audio/transcriptions` |
-| 转写超时 | CPU STT 太慢（60 秒超时） | 改用 GPU ASR 或更换 small 模型 |
+| 转写超时 | ASR 过载或显存不足 | 查 ASR 日志与 `mx-smi`，调低 `ASR_MAX_LEN` 或提高 `ASR_GPU_MEM` |
 | TTS 无声音 | `ttsServerUrl` 未指向实际 TTS | 改为 `http://<主机IP>:8081` |
 | TTS 报 `Unsupported languages: ['zh']` | 语言参数错误 | 改 `auto` 或 `chinese` |
 | `/health` 返回 503 | WS 频道未运行 | 查网关日志，确认 8765 端口 |
@@ -272,5 +272,4 @@ firewall-cmd --reload
 - `INSTALL-STACK.ai.md`：安装手册（AI 代理版）
 - `packaging/INSTALL.zh-CN.md`：耘智管家主包说明
 - `packaging/tts/INSTALL.metax.md`：TTS-Metax
-- `packaging/stt/INSTALL.md`：STT
 - `packaging/stt/metax/INSTALL.asr.md`：ASR
