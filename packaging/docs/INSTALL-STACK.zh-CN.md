@@ -1,0 +1,365 @@
+# nanobot 语音栈安装手册（人工版）
+
+## 1. 文档信息
+
+| 项 | 内容 |
+|---|---|
+| 适用版本 | 主包 v0.4.2、extras v0.4.2、TTS-Metax v0.4.2、STT v0.3.5、ASR-Metax v0.4.2 |
+| 已实测平台 | Kylin Linux Advanced Server V11 (Swan25)，x86_64，2 × MetaX N260（KMD 3.8.1） |
+| 理论支持平台 | 其他 x86_64 glibc 发行版：主包/STT 需 glibc ≥ 2.17；TTS/ASR（Metax）需 glibc ≥ 2.28 且具备沐曦卡与对应驱动，未实测 |
+| 不适用 | musl 发行版（Alpine）、Linux arm64、Windows |
+| 更新日期 | 2026-12-16 |
+
+本文覆盖四类组件：nanobot 主程序（网关 + WebUI + 扩展）、TTS（语音合成）、STT（CPU 语音转写）、ASR（GPU 语音识别，推荐）。NVIDIA CUDA 平台的 TTS 见 `packaging/tts/INSTALL.linux.md`，不在本文范围。
+
+## 2. 这套系统是什么
+
+```text
+┌──────────────┐   HTTP/WebSocket    ┌─────────────────────────────┐
+│ Chrome 扩展 / │ ──────────────────▶ │ nanobot 网关                 │
+│ WebUI        │   :8765 (WS)        │  HTTP :18790 / WS :8765      │
+└──────┬───────┘                     │  Agent 运行、会话、工具、记忆  │
+       │                             └──────────────┬──────────────┘
+       │ 直连语音端口（不经网关）                     │ OpenAI 兼容 /v1
+       │                                            ▼
+       │        ┌──────────────────┐        ┌──────────────────┐
+       ├──────▶ │ TTS  :8081 (GPU1) │        │ 本地/云端 LLM      │
+       ├──────▶ │ STT  :9090 (CPU)  │        │ (如 vLLM :33301)  │
+       └──────▶ │ ASR  :9100 (GPU1) │        └──────────────────┘
+                └──────────────────┘
+```
+
+- **必需**：nanobot 主包。
+- **可选**：TTS、STT、ASR 按需安装；ASR 与 STT 功能重叠，二选一即可（ASR 更快更准，STT 不占显存）。
+- 语音服务与网关解耦：扩展直接访问本机（或局域网）语音端口；网关只负责对话与语音转写请求的转发。
+
+## 3. 前置条件
+
+| 检查项 | 要求 |
+|---|---|
+| 操作系统 | Kylin V11 x86_64 已实测；其他 glibc x86_64 发行版见第 1 节 |
+| libc | `ldd --version`：主包/STT ≥ 2.17；TTS/ASR ≥ 2.28 |
+| 驱动 | 使用沐曦卡时：内核态驱动 KMD 3.8.1 系列；`mx-smi` 可用；`/dev/mxcd` 需 root 或 `video` 组 |
+| GPU | 语音服务固定用 GPU1（GPU0 通常已部署大模型）；安装前用 `mx-smi --show-memory` 确认 GPU1 余量 ≥ 20 GB |
+| 磁盘 | 主包解压约 1 GB；TTS 包 7.9 GB（解压约 13 GB）；STT 1.3 GB；ASR 45 MB + 模型 1.8 GB |
+| 内存 | TTS 常驻约 11 GB，ASR 容器约数 GB，建议 ≥ 32 GB |
+| 端口 | 18790、8765（网关）；8081、9090、9100（语音）需空闲 |
+| 工具 | `tar`、`curl`、`pm2`（宿主，TTS/STT 用）、`docker`（ASR 用） |
+| 网络 | 安装全程可离线；ASR 需提前准备模型与厂商镜像 |
+
+## 4. 交付物清单
+
+| 文件 | 说明 |
+|---|---|
+| `nanobot-offline-linux-x64-v0.4.2.tar.gz` | nanobot 主包 |
+| `nanobot-extras-v0.4.2.tar.gz` | 内部资产 extras（skill / CLI / MCP） |
+| `nanobot-tts-linux-x64-metax-v0.4.2.tar.gz` | TTS（Metax 版） |
+| `nanobot-stt-linux-x64-v0.3.5.tar.gz` | STT（CPU whisper.cpp） |
+| `nanobot-asr-linux-x64-metax-v0.4.2.tar.gz` | ASR（GPU，Qwen3-ASR） |
+| `dct-nanobot.zip` | 浏览器扩展（Chrome ≥ 116，未打包扩展） |
+| `SHA256SUMS` | 校验清单 |
+
+先校验再安装：
+
+```bash
+shasum -a 256 -c SHA256SUMS     # macOS
+sha256sum -c SHA256SUMS         # Linux
+```
+
+## 5. 安装顺序总览
+
+```text
+1. 校验交付物
+2. 安装 nanobot 主包（~2 分钟）
+3. （可选）安装 extras
+4. 写配置并启动网关
+5. （可选）安装语音组件：TTS → STT 或 ASR
+6. 把网关转写指向语音服务
+7. 验证清单
+8. 安装浏览器扩展并配置（gatewayHost / ttsServerUrl）
+```
+
+## 6. 安装 nanobot
+
+### 6.1 安装主包
+
+```bash
+tar -xzf nanobot-offline-linux-x64-v0.4.2.tar.gz -C /opt/
+bash /opt/nanobot-offline/install.sh ~/dct-ai
+export PATH="$HOME/dct-ai/bin:$PATH"
+nanobot --version      # 🐈 nanobot v0.4.2
+```
+
+安装目录就是第一个参数，可任意指定（`.58` 上用的是 `/root/dct-ai`）。注意程序目录与数据目录是分开的：数据目录默认 `~/.nanobot`；若希望数据也放在 `<prefix>/data`，用交互式安装指定，或启动时设 `NANOBOT_DATA_DIR=~/dct-ai/data`（`nbctl.sh` 会自动探测 `<prefix>/data`）。
+
+也可用交互式安装（会询问安装目录、数据目录、网关与 WS 端口）：
+
+```bash
+bash /opt/nanobot-offline/install-interactive.sh
+```
+
+安装脚本把包内独立 Python 与依赖装到目标目录，全程离线；失败会整体退出，不会留半截环境，删除目录重装即可。
+
+### 6.2 安装 extras（可选）
+
+```bash
+tar -xzf nanobot-extras-v0.4.2.tar.gz
+bash nanobot-extras-v0.4.2/install-extras.sh ~/dct-ai ~/dct-ai/workspace --data-dir ~/.nanobot
+```
+
+- 第二个参数是 workspace（skill 装到 `<workspace>/skills/`）；多实例场景务必显式传。
+- 使用非默认数据目录时必须加 `--data-dir`。
+- 脚本幂等，可重跑；改 `config.json` 前自动备份。
+- 某个 CLI 的 JS Bridge 需要 Node.js 18+，Node 不在 PATH 时用 `NODE_BIN` 指定。
+
+### 6.3 配置与启动
+
+最小配置 `~/.nanobot/config.json`：
+
+```json
+{
+  "gateway": {"host": "0.0.0.0", "port": 18790},
+  "channels": {"websocket": {"enabled": true, "host": "127.0.0.1", "port": 8765}}
+}
+```
+
+需要局域网访问时，把 `channels.websocket.host` 改成主机当前 IP（或 `0.0.0.0`），并在防火墙放行端口。
+
+模型二选一：云端 LLM 填 provider 与 key；本地模型填 OpenAI 兼容地址，例如：
+
+```json
+"providers": { "custom-local": { "apiBase": "http://localhost:33301/v1", "apiKey": null } },
+"modelPresets": { "local": { "model": "Qwen3.6-27B-W8A8", "provider": "custom-local" } }
+```
+
+启动与检查：
+
+```bash
+bash ~/dct-ai/nbctl.sh start
+bash ~/dct-ai/nbctl.sh status
+bash ~/dct-ai/nbctl.sh health
+curl http://127.0.0.1:18790/health      # ok
+```
+
+两个端口分工：**18790 管“机器”**（健康检查、网关启停），**8765 管“说话”**（WebUI、扩展、消息收发）。`/health` 返回 503 表示 WS 频道未运行，应查网关日志。
+
+### 6.4 安装浏览器扩展（桌面端，可选）
+
+扩展安装在**使用平台的电脑**上（Chrome 或 Edge，Chrome ≥ 116），不是服务器。安装包 `dct-nanobot.zip` 随本次交付一起提供（见第 4 节），为未打包扩展（manifest v3）。
+
+步骤：
+
+1. 解压到一个固定目录（**不要删除**，Chrome 直接从该目录加载）：
+
+```bash
+mkdir -p ~/dct-extension
+unzip -o <交付目录>/dct-nanobot.zip -d ~/dct-extension
+# 确认 ~/dct-extension/manifest.json 存在
+ls ~/dct-extension/manifest.json
+```
+
+2. 打开 `chrome://extensions`（Edge 为 `edge://extensions`），打开右上角「开发者模式」。
+3. 点「加载已解压的扩展程序」，选择 `~/dct-extension`（含 `manifest.json` 的那一层）。
+4. 点扩展的「详情」→「扩展程序选项」，填写：
+
+| 选项 | 示例 |
+|---|---|
+| 平台地址 | `http://192.168.12.42` |
+| 网关地址 | `192.168.12.26:8765` |
+| TTS 服务地址 | `http://192.168.12.26:8081` |
+
+5. 验证：打开平台页面，扩展面板能连上网关；点 TTS 播放能听到声音。
+
+更新扩展：把新的 `dct-nanobot.zip` 解压覆盖到同一目录，在 `chrome://extensions` 点该扩展的刷新按钮即可。
+
+## 7. 安装语音组件
+
+### 7.1 TTS（语音合成，Metax GPU）
+
+前置：KMD 3.8.1、GPU1 有余量。
+
+```bash
+tar -xzf nanobot-tts-linux-x64-metax-v0.4.2.tar.gz -C /opt/
+cd /opt/nanobot-tts-linux-x64-metax-v0.4.2
+pm2 start ecosystem.tts.config.js       # PM2 名：nanobot-tts
+pm2 logs nanobot-tts --lines 30
+```
+
+- 冷启动约 50 秒；日志出现 `CUDA graph captured!` 与 `Talker CUDA graph captured!` 后就绪。
+- 验证：`curl http://127.0.0.1:8081/health` → `{"status":"ok"}`。
+- 试合成（`language` 只能取 `auto`、`chinese`、`english` 等，**不要传 `zh`**）：
+
+```bash
+curl -s -X POST http://127.0.0.1:8081/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"input":"测试","stream":true,"language":"auto"}' -o /tmp/t.b64
+```
+
+- 默认只监听 `127.0.0.1`。需要局域网访问（如扩展在别的电脑上）时：
+
+```bash
+TTS_HOST=0.0.0.0 pm2 restart nanobot-tts --update-env
+# 并在防火墙放行：firewall-cmd --permanent --add-port=8081/tcp && firewall-cmd --reload
+```
+
+### 7.2 STT（CPU 转写，whisper.cpp）
+
+```bash
+mkdir -p /opt/nanobot-stt
+tar -xzf nanobot-stt-linux-x64-v0.3.5.tar.gz -C /opt/nanobot-stt
+cd /opt/nanobot-stt
+BUNDLE_DIR=/opt/nanobot-stt/linux-x64 pm2 start ecosystem.stt.config.js   # PM2 名：whisper-server
+curl -X POST http://127.0.0.1:9090/audio/transcriptions \
+  -F file=@/tmp/sample.wav -F model=whisper-1 -F language=zh
+```
+
+- 纯 CPU，不占显存；在负载高的机器上较慢（实测 2.6 秒音频约 80 秒，可能超过网关 60 秒超时）。
+- 需要局域网访问时：`STT_HOST=0.0.0.0 pm2 restart whisper-server --update-env`。
+
+### 7.3 ASR（GPU 语音识别，Qwen3-ASR + vLLM，推荐）
+
+前置（目标机需自行准备，交付包不含）：
+
+- 厂商镜像：`cr.metax-tech.com/public-ai-release/maca/vllm-metax:0.25.0-maca.ai3.8.2.108-torch2.10-py312-kylinv11-amd64`
+- 模型目录：`/data/models/Qwen3-ASR-0.6B`（含 `config.json` 与 `*.safetensors`）
+
+```bash
+tar -xzf nanobot-asr-linux-x64-metax-v0.4.2.tar.gz -C /opt/
+cd /opt/nanobot-asr-linux-x64-metax-v0.4.2
+./start-asr.sh start       # 首次约 4–5 分钟（torch.compile + 图捕获）
+./start-asr.sh status
+./start-asr.sh logs
+./start-asr.sh stop
+```
+
+- 容器名 `qwen3-asr`，宿主仅监听 `127.0.0.1:9100`，固定 GPU1，显存约 9 GB，`--restart unless-stopped`。
+- 验证：
+
+```bash
+curl -s http://127.0.0.1:9100/health
+curl -s -X POST http://127.0.0.1:9100/v1/audio/transcriptions \
+  -F "file=@/tmp/sample.wav;type=audio/wav" -F model=Qwen3-ASR-0.6B
+```
+
+- 实测：2.6 秒音频约 0.3–0.4 秒，28 秒音频约 0.8 秒。
+- 需要局域网访问时，自行改 `-p` 发布地址为 `0.0.0.0:9100` 并放行防火墙（接口无鉴权，测试完请收回）。
+
+### 7.4 把网关转写指向语音服务
+
+编辑实例的 `config.json`（`.58` 上为 `/root/dct-ai/data/config.json`），ASR 示例：
+
+```json
+"transcription": {
+  "enabled": true,
+  "provider": "siliconflow",
+  "model": "Qwen3-ASR-0.6B",
+  "maxDurationSec": 120,
+  "maxUploadMb": 25
+},
+"providers": {
+  "siliconflow": { "apiKey": "not-needed", "apiBase": "http://localhost:9100/v1" }
+}
+```
+
+用 CPU STT 时：`apiBase` 改为 `http://localhost:9090`，`model` 改为 `whisper-large-v3`（或 `whisper-1`）。改完备份并重启网关：
+
+```bash
+cp config.json config.json.bak-$(date +%Y%m%d-%H%M%S)
+bash nbctl.sh restart
+```
+
+## 8. 验证清单
+
+全部通过才算安装成功：
+
+1. `nanobot --version` 输出版本号。
+2. `curl http://127.0.0.1:18790/health` → `ok`。
+3. `curl http://127.0.0.1:8765/webui/bootstrap` → 200 且返回 token。
+4. WebUI 能打开并建立会话。
+5. TTS：`/health` ok，短句合成返回 base64 WAV。
+6. STT 或 ASR：转写接口返回正确中文文本。
+7. 网关转写：`transcription` 指向语音服务后，扩展语音输入得到文字。
+8. 扩展对接：options 中平台地址、网关地址、TTS 地址正确，点击播放能听到声音。
+
+## 9. 端口与资源一览
+
+| 服务 | 端口 | 进程管理 | GPU | 显存 | 启动耗时 |
+|---|---|---|---|---|---|
+| nanobot 网关 HTTP | 18790 | `nbctl.sh` | — | — | 数秒 |
+| nanobot 网关 WS / WebUI | 8765 | `nbctl.sh` | — | — | 数秒 |
+| TTS | 8081 | PM2 `nanobot-tts` | GPU1 | 约 6 GB | 约 50 秒 |
+| STT（CPU） | 9090 | PM2 `whisper-server` | — | — | 数秒 |
+| ASR | 9100 | 容器 `qwen3-asr` | GPU1 | 约 9 GB | 4–5 分钟 / 重启约 140 秒 |
+
+## 10. 常见问题
+
+| 现象 | 原因与处理 |
+|---|---|
+| TTS 启动很慢 / 日志停在 `Capturing CUDA graph for predictor...` | 缺少 `MACA_MPS_MODE=1` 会静默挂死；包里 PM2 配置已内置，勿删 |
+| 日志出现 `SoX could not be found!` | 无害告警，短文本合成不受影响 |
+| `Unsupported languages: ['zh']` | `language` 改为 `auto` 或 `chinese` |
+| `Dimension out of range (... got 2)` 或 `MimiConfig has no rope_theta` | transformers 版本不对；TTS 包已锁 5.15.1 并带 `sitecustomize.py` 补丁，勿升级 |
+| 9100 `/health` 不通但容器在运行 | 容器内 `vllm serve` 必须绑 `0.0.0.0`；`start-asr.sh` 已处理 |
+| ASR 启动报 `Invalid or unsupported audio file` | 容器缺 `soundfile`/`av`；`start-asr.sh` 从 wheelhouse 离线安装 |
+| 扩展连不上网关 | 检查 `gatewayHost` 是否为**当前**主机 IP:8765；主机 IP 变化后需同步修改 `channels.websocket.host` 与扩展选项 |
+| TTS 进程 CPU 约 100% | MACA 运行时在 MPS 模式下的忙等轮询，属平台特性；空闲时也占约 1 核 |
+| TTS 进程内存约 11 GB | 宿主 RSS（权重暂存 + MACA 库 + torch 缓存），稳定不增长，不是泄漏 |
+| `mx-smi` 看不到 ASR 进程 | 用 `mx-smi --show-process` 看 `VLLM::EngineCor` 条目；容器进程在独立命名空间 |
+| 端口被占 | 用 `ss -ltnp` 过滤目标端口找到进程后停掉，或用 `ASR_PORT` / `STT_PORT` 等环境变量换端口 |
+
+## 11. 停止、升级与回滚
+
+```bash
+# 语音
+pm2 delete nanobot-tts whisper-server
+/opt/nanobot-asr-linux-x64-metax-v0.4.2/start-asr.sh stop
+
+# 网关
+bash nbctl.sh stop
+```
+
+- 升级：解压新包到新目录，保留数据目录（`~/.nanobot` 或 `<prefix>/data`），启动新实例验证后再删旧目录。
+- 回滚：重新指向旧目录启动即可；语音服务回滚只需 `pm2 start` 旧目录的配置。
+- 完全卸载：删除程序目录与数据目录（自包含，无系统残留）。
+
+## 12. 附录
+
+### 12.1 常见路径
+
+| 内容 | 路径 |
+|---|---|
+| 主程序 | `~/dct-ai`（示例）或 `/root/dct-ai` |
+| 数据/配置 | `~/.nanobot` 或 `<prefix>/data` |
+| TTS | `/opt/nanobot-tts-linux-x64-metax-v0.4.2` |
+| STT | `/opt/nanobot-stt` |
+| ASR | `/opt/nanobot-asr-linux-x64-metax-v0.4.2` |
+| ASR 模型 | `/data/models/Qwen3-ASR-0.6B` |
+| 浏览器扩展安装包 | `<交付目录>/dct-nanobot.zip` |
+| 扩展解压目录（示例） | `~/dct-extension` |
+
+### 12.2 扩展选项
+
+| 选项 | 示例 |
+|---|---|
+| 平台地址 `donghuanUrls` | `http://192.168.12.42` |
+| 网关 `gatewayHost` | `192.168.12.26:8765` |
+| TTS `ttsServerUrl` | `http://192.168.12.26:8081` |
+
+### 12.3 相关文档
+
+- `packaging/INSTALL.zh-CN.md`：主包详细说明
+- `packaging/tts/INSTALL.metax.md`：TTS-Metax
+- `packaging/stt/INSTALL.md`：STT
+- `packaging/stt/metax/INSTALL.asr.md`：ASR
+- `packaging/README.md`：构建流程
+
+### 12.4 术语
+
+| 术语 | 含义 |
+|---|---|
+| TTS | 文本转语音（合成） |
+| STT | 语音转文本（本方案指 CPU whisper.cpp） |
+| ASR | 自动语音识别（本方案指 GPU 上的 Qwen3-ASR） |
+| MACA | 沐曦 GPU 软件栈（对标 CUDA） |
+| KMD | 沐曦内核态驱动 |
+| RTF | 实时率，合成/识别 1 秒音频所需时间，小于 1 为实时 |
