@@ -1,4 +1,4 @@
-# nanobot 语音栈安装手册（人工版）
+# 耘智管家语音栈安装手册（人工版）
 
 ## 1. 文档信息
 
@@ -10,13 +10,13 @@
 | 不适用 | musl 发行版（Alpine）、Linux arm64、Windows |
 | 更新日期 | 2026-12-16 |
 
-本文覆盖四类组件：nanobot 主程序（网关 + WebUI + 扩展）、TTS（语音合成）、STT（CPU 语音转写）、ASR（GPU 语音识别，推荐）。NVIDIA CUDA 平台的 TTS 见 `packaging/tts/INSTALL.linux.md`，不在本文范围。
+本文覆盖四类组件：耘智管家主程序（网关 + WebUI + 扩展）、TTS（语音合成）、STT（CPU 语音转写）、ASR（GPU 语音识别，推荐）。NVIDIA CUDA 平台的 TTS 见 `packaging/tts/INSTALL.linux.md`，不在本文范围。
 
 ## 2. 这套系统是什么
 
 ```text
 ┌──────────────┐   HTTP/WebSocket    ┌─────────────────────────────┐
-│ Chrome 扩展 / │ ──────────────────▶ │ nanobot 网关                 │
+│ Chrome 扩展 / │ ──────────────────▶ │ 耘智管家网关                │
 │ WebUI        │   :8765 (WS)        │  HTTP :18790 / WS :8765      │
 └──────┬───────┘                     │  Agent 运行、会话、工具、记忆  │
        │                             └──────────────┬──────────────┘
@@ -29,7 +29,7 @@
                 └──────────────────┘
 ```
 
-- **必需**：nanobot 主包。
+- **必需**：耘智管家主包。
 - **可选**：TTS、STT、ASR 按需安装；ASR 与 STT 功能重叠，二选一即可（ASR 更快更准，STT 不占显存）。
 - 语音服务与网关解耦：扩展直接访问本机（或局域网）语音端口；网关只负责对话与语音转写请求的转发。
 
@@ -51,7 +51,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| `nanobot-offline-linux-x64-v0.4.2.tar.gz` | nanobot 主包 |
+| `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 耘智管家主包 |
 | `nanobot-extras-v0.4.2.tar.gz` | 内部资产 extras（skill / CLI / MCP） |
 | `nanobot-tts-linux-x64-metax-v0.4.2.tar.gz` | TTS（Metax 版） |
 | `nanobot-stt-linux-x64-v0.3.5.tar.gz` | STT（CPU whisper.cpp） |
@@ -70,16 +70,17 @@ sha256sum -c SHA256SUMS         # Linux
 
 ```text
 1. 校验交付物
-2. 安装 nanobot 主包（~2 分钟）
+2. 安装耘智管家主包（~2 分钟）
 3. （可选）安装 extras
 4. 写配置并启动网关
 5. （可选）安装语音组件：TTS → STT 或 ASR
 6. 把网关转写指向语音服务
 7. 验证清单
 8. 安装浏览器扩展并配置（gatewayHost / ttsServerUrl）
+9. （可选）PM2 常驻：`install-voice.sh gateway/tts/stt install`
 ```
 
-## 6. 安装 nanobot
+## 6. 安装耘智管家
 
 ### 6.1 安装主包
 
@@ -143,7 +144,39 @@ curl http://127.0.0.1:18790/health      # ok
 
 两个端口分工：**18790 管“机器”**（健康检查、网关启停），**8765 管“说话”**（WebUI、扩展、消息收发）。`/health` 返回 503 表示 WS 频道未运行，应查网关日志。
 
-### 6.4 安装浏览器扩展（桌面端，可选）
+### 6.4 PM2 常驻（可选，与其他应用共存的主机推荐）
+
+目标主机上如果已有其他 PM2 应用（由别的安装脚本管理），用 `install-voice.sh` 把网关/TTS/STT 纳入 PM2 常驻。它遵循与 Node-RED 安装脚本相同的隔离原则：
+
+- 只启动、停止、删除**它自己创建的应用**（按应用名 + 脚本路径双重校验，同名外部应用直接拒绝）；
+- **绝不**执行 `pm2 save`、`pm2 resurrect`、`pm2 kill`、`pm2 delete all`、`pm2 update`、`pm2 startup`，不改动 `dump.pm2`；
+- 开机自启为每个应用单独建一个 systemd 单元（`nanobot-gateway.service` 等），开机时只执行 `pm2 start <配置文件> --only <应用名>`；
+- 不需要某个组件就不安装，互不影响。
+
+```bash
+cd <交付目录>
+bash install-voice.sh gateway install     # 网关进 PM2（会接管现有 nbctl 守护进程）
+bash install-voice.sh tts install         # TTS 进 PM2
+bash install-voice.sh stt install         # STT 进 PM2
+bash install-voice.sh asr install         # ASR（docker，非 PM2）
+bash install-voice.sh status             # PM2 列表 + 端口健康 + systemd 单元
+bash install-voice.sh gateway uninstall  # 只移除自己的应用与单元
+```
+
+可用环境变量：`NANOBOT_PREFIX`、`NANOBOT_DATA_DIR`、`PM2_NS`（默认 `nanobot`）、`TTS_DIR`、`STT_DIR`、`ASR_DIR`、`TTS_HOST`、`STT_HOST`、`SYSTEMD=auto|yes|no`。
+
+安装后的 PM2 应用名：
+
+| 组件 | PM2 应用名 | systemd 单元 |
+|---|---|---|
+| 网关 | `nanobot-gateway` | `nanobot-gateway.service` |
+| TTS | `nanobot-tts` | `nanobot-tts.service` |
+| STT | `nanobot-stt` | `nanobot-stt.service` |
+| ASR | 非 PM2（容器 `qwen3-asr`） | docker `--restart` |
+
+注意：网关进入 PM2 后，日常用 `pm2 restart nanobot-gateway` 管理，不要再执行 `nbctl.sh start`（两者会争抢同一端口）。
+
+### 6.5 安装浏览器扩展（桌面端，可选）
 
 扩展安装在**使用平台的电脑**上（Chrome 或 Edge，Chrome ≥ 116），不是服务器。安装包 `dct-nanobot.zip` 随本次交付一起提供（见第 4 节），为未打包扩展（manifest v3）。
 
@@ -208,13 +241,13 @@ TTS_HOST=0.0.0.0 pm2 restart nanobot-tts --update-env
 mkdir -p /opt/nanobot-stt
 tar -xzf nanobot-stt-linux-x64-v0.3.5.tar.gz -C /opt/nanobot-stt
 cd /opt/nanobot-stt
-BUNDLE_DIR=/opt/nanobot-stt/linux-x64 pm2 start ecosystem.stt.config.js   # PM2 名：whisper-server
+BUNDLE_DIR=/opt/nanobot-stt/linux-x64 STT_NAME=nanobot-stt pm2 start ecosystem.stt.config.js   # PM2 名：nanobot-stt
 curl -X POST http://127.0.0.1:9090/audio/transcriptions \
   -F file=@/tmp/sample.wav -F model=whisper-1 -F language=zh
 ```
 
 - 纯 CPU，不占显存；在负载高的机器上较慢（实测 2.6 秒音频约 80 秒，可能超过网关 60 秒超时）。
-- 需要局域网访问时：`STT_HOST=0.0.0.0 pm2 restart whisper-server --update-env`。
+- 需要局域网访问时：`STT_HOST=0.0.0.0 pm2 restart nanobot-stt --update-env`。
 
 ### 7.3 ASR（GPU 语音识别，Qwen3-ASR + vLLM，推荐）
 
@@ -285,10 +318,10 @@ bash nbctl.sh restart
 
 | 服务 | 端口 | 进程管理 | GPU | 显存 | 启动耗时 |
 |---|---|---|---|---|---|
-| nanobot 网关 HTTP | 18790 | `nbctl.sh` | — | — | 数秒 |
-| nanobot 网关 WS / WebUI | 8765 | `nbctl.sh` | — | — | 数秒 |
+| 耘智管家网关 HTTP | 18790 | `nbctl.sh` | — | — | 数秒 |
+| 耘智管家网关 WS / WebUI | 8765 | `nbctl.sh` | — | — | 数秒 |
 | TTS | 8081 | PM2 `nanobot-tts` | GPU1 | 约 6 GB | 约 50 秒 |
-| STT（CPU） | 9090 | PM2 `whisper-server` | — | — | 数秒 |
+| STT（CPU） | 9090 | PM2 `nanobot-stt` | — | — | 数秒 |
 | ASR | 9100 | 容器 `qwen3-asr` | GPU1 | 约 9 GB | 4–5 分钟 / 重启约 140 秒 |
 
 ## 10. 常见问题
@@ -302,7 +335,7 @@ bash nbctl.sh restart
 | 9100 `/health` 不通但容器在运行 | 容器内 `vllm serve` 必须绑 `0.0.0.0`；`start-asr.sh` 已处理 |
 | ASR 启动报 `Invalid or unsupported audio file` | 容器缺 `soundfile`/`av`；`start-asr.sh` 从 wheelhouse 离线安装 |
 | 扩展连不上网关 | 检查 `gatewayHost` 是否为**当前**主机 IP:8765；主机 IP 变化后需同步修改 `channels.websocket.host` 与扩展选项 |
-| TTS 进程 CPU 约 100% | MACA 运行时在 MPS 模式下的忙等轮询，属平台特性；空闲时也占约 1 核 |
+| TTS 进程 CPU 约 100% | PM2 按单核计，实测约 1.2 核（16 核的 ~7%）；MACA 运行时在 MPS 模式下的忙等轮询，属平台特性。容器化不能消除：ASR 容器内的 vLLM 引擎同样约 145% CPU |
 | TTS 进程内存约 11 GB | 宿主 RSS（权重暂存 + MACA 库 + torch 缓存），稳定不增长，不是泄漏 |
 | `mx-smi` 看不到 ASR 进程 | 用 `mx-smi --show-process` 看 `VLLM::EngineCor` 条目；容器进程在独立命名空间 |
 | 端口被占 | 用 `ss -ltnp` 过滤目标端口找到进程后停掉，或用 `ASR_PORT` / `STT_PORT` 等环境变量换端口 |
@@ -311,7 +344,7 @@ bash nbctl.sh restart
 
 ```bash
 # 语音
-pm2 delete nanobot-tts whisper-server
+pm2 delete nanobot-tts nanobot-stt
 /opt/nanobot-asr-linux-x64-metax-v0.4.2/start-asr.sh stop
 
 # 网关

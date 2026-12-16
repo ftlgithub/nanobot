@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" font-family="-apple-system, 'PingFang SC', 'Helvetica Neue', Arial, sans-serif">
+  <rect width="1200" height="720" fill="#f3f4f6"/>
+  <rect x="60" y="40" width="1080" height="640" rx="14" fill="#ffffff" stroke="#d1d5db"/>
+  <text x="100" y="92" font-size="26" font-weight="600" fill="#111827">设置</text>
+  <line x1="60" y1="116" x2="1140" y2="116" stroke="#e5e7eb"/>
+
+  <!-- left nav -->
+  <rect x="60" y="116" width="220" height="564" fill="#fafafa"/>
+  <g font-size="17" fill="#374151">
+    <rect x="76" y="140" width="188" height="40" rx="8" fill="#eef2ff"/>
+    <text x="100" y="166" fill="#4338ca" font-weight="600">模型</text>
+    <text x="100" y="213">通用</text>
+    <text x="100" y="258">渠道</text>
+    <text x="100" y="303">工具</text>
+    <text x="100" y="348">工作区</text>
+    <text x="100" y="393">关于</text>
+  </g>
+
+  <!-- form -->
+  <g font-size="17" fill="#111827">
+    <text x="330" y="168" font-weight="600" font-size="20">模型配置</text>
+    <text x="330" y="194" fill="#6b7280" font-size="14">选择供应商并填写模型端点。</text>
+
+    <text x="330" y="248">供应商</text>
+    <rect x="330" y="262" width="560" height="42" rx="8" fill="#ffffff" stroke="#9ca3af"/>
+    <text x="346" y="289" fill="#111827">custom-wank-triple-station</text>
+    <text x="860" y="289" fill="#6b7280">▾</text>
+
+    <text x="330" y="342">API Base</text>
+    <rect x="330" y="356" width="560" height="42" rx="8" fill="#ffffff" stroke="#9ca3af"/>
+    <text x="346" y="383" font-family="Menlo, monospace" font-size="15">http://localhost:33301/v1</text>
+
+    <text x="330" y="436">API Key</text>
+    <rect x="330" y="450" width="560" height="42" rx="8" fill="#ffffff" stroke="#9ca3af"/>
+    <text x="346" y="477" fill="#9ca3af">（本地服务可留空）</text>
+
+    <text x="330" y="530">模型</text>
+    <rect x="330" y="544" width="560" height="42" rx="8" fill="#ffffff" stroke="#9ca3af"/>
+    <text x="346" y="571">Qwen3.6-27B-W8A8</text>
+
+    <rect x="330" y="616" width="110" height="42" rx="8" fill="#4338ca"/>
+    <text x="362" y="643" fill="#ffffff" font-weight="600">保存</text>
+    <rect x="456" y="616" width="110" height="42" rx="8" fill="#ffffff" stroke="#9ca3af"/>
+    <text x="488" y="643">取消</text>
+  </g>
+
+  <!-- numbered callouts -->
+  <g font-size="18" font-weight="700" fill="#ffffff">
+    <circle cx="310" cy="283" r="15" fill="#dc2626"/><text x="304" y="289">1</text>
+    <circle cx="310" cy="377" r="15" fill="#dc2626"/><text x="304" y="383">2</text>
+    <circle cx="310" cy="471" r="15" fill="#dc2626"/><text x="304" y="477">3</text>
+    <circle cx="310" cy="565" r="15" fill="#dc2626"/><text x="304" y="571">4</text>
+    <circle cx="310" cy="637" r="15" fill="#dc2626"/><text x="304" y="643">5</text>
+  </g>
+  <text x="940" y="680" font-size="14" fill="#9ca3af">示意图：WebUI → 设置 → 模型</text>
+</svg>

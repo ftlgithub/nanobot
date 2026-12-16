@@ -51,7 +51,11 @@ Tarball lives under `packaging/build/tts/linux-x64-metax/` (git-ignored);
 ### Known caveats
 
 - `MACA_MPS_MODE=1` is mandatory: without it `torch.cuda.Stream()` hangs silently
-  before CUDA graph capture.
+  before CUDA graph capture. With it, the MACA runtime busy-waits on one thread
+  (about 1.2 cores, shown as 100 % in pm2 because that is per core). This is a
+  platform behaviour, not a TTS leak: the vLLM engines inside the ASR and LLM
+  containers busy-wait at 139–146 % as well, so running TTS in a container would
+  not remove it.
 - transformers must stay at 5.15.1 with the dynamic-cache shim; 5.16.1 hits a
   cache index error during generation, 5.17.0/5.18.0 fail loading (`MimiConfig`
   has no `rope_theta`), 4.57.3 lacks `standardize_rope_params`.

@@ -19,6 +19,7 @@
 | `tts/` | **TTS 语音合成包输入**：macOS / Linux CUDA / Linux Metax 依赖锁、PM2 配置、`RELEASES.md`、`INSTALL.md`／`INSTALL.linux.md`／`INSTALL.metax.md`、Metax 补丁 `sitecustomize.metax.py`、`PLAN.metax.md`／`SPIKE.metax.*.md`／`CHECKLIST.metax.md` | ✅ |
 | `stt/` | **STT 语音转写包输入**：`start-whisper.sh`、PM2 配置、`RELEASES.md`、`INSTALL.md`、`README.md`；`stt/metax/` 为 GPU ASR 交付输入（`start-asr.sh`、`INSTALL.asr.md`） | ✅ |
 | `build-asr.sh` | GPU ASR 组包（`./packaging/build-asr.sh`，Qwen3-ASR + vLLM，需 docker 与厂商镜像） | ✅ |
+| `install-voice.sh` | PM2 隔离安装器（网关/TTS/STT 常驻；只管理自己的应用，不碰其他 PM2 应用和 `dump.pm2`） | ✅ |
 | `build-tts.sh` | TTS 组包（`./packaging/build-tts.sh [macos\|linux\|metax]`） | ✅ |
 | `build-stt.sh` | STT 组包（`./packaging/build-stt.sh [macos\|linux\|all]`） | ✅ |
 | `build/` | 构建输出（tarball、wheelhouse、解包目录） | ❌（GB 级，git-ignored） |

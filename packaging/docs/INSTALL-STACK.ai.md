@@ -1,4 +1,4 @@
-# nanobot 语音栈安装手册（AI 代理版）
+# 耘智管家语音栈安装手册（AI 代理版）
 
 ## 0. 用途与约定
 
@@ -16,10 +16,10 @@
 
 | 组件 | 端口 | 管理方式 | GPU | 依赖 |
 |---|---|---|---|---|
-| nanobot 网关 HTTP | 18790 | `nbctl.sh` | — | 独立 Python |
-| nanobot 网关 WS/WebUI | 8765 | `nbctl.sh` | — | 同上 |
+| 耘智管家网关 HTTP | 18790 | `nbctl.sh` | — | 独立 Python |
+| 耘智管家网关 WS/WebUI | 8765 | `nbctl.sh` | — | 同上 |
 | TTS | 8081 | PM2 `nanobot-tts` | GPU1 | KMD 3.8.1、MACA（随包） |
-| STT | 9090 | PM2 `whisper-server` | — | glibc ≥ 2.17 |
+| STT | 9090 | PM2 `nanobot-stt` | — | glibc ≥ 2.17 |
 | ASR | 9100 | docker `qwen3-asr` | GPU1 | 厂商镜像、模型目录 |
 
 ## 2. 环境探测（必须先做）
@@ -77,7 +77,7 @@ sha256sum -c SHA256SUMS        # Linux；macOS 用 shasum -a 256 -c
 主机是 NVIDIA？              → TTS 用 CUDA 版，ASR 用 NVIDIA ASR 方案（不在本手册）
 ```
 
-## 5. 安装 nanobot 主包
+## 5. 安装耘智管家主包
 
 前置检查：端口 18790/8765 空闲；磁盘 ≥ 2 GB。
 
@@ -108,7 +108,29 @@ bash nanobot-extras-v0.4.2/install-extras.sh ~/dct-ai ~/dct-ai/workspace --data-
 
 约束：多实例时显式传 workspace 与 `--data-dir`；Node 不在 PATH 时设 `NODE_BIN`；不要用两个网关共享同一 workspace，也不要复用端口。
 
-### 5.3 浏览器扩展（可选，桌面端）
+### 5.3 PM2 常驻（隔离式，可选）
+
+宿主机已有其他 PM2 应用时，用 `install-voice.sh` 管理本栈应用。安全约束已内建：只操作自己的应用名（按 `pm_exec_path` 校验归属，同名外部应用直接失败退出）；禁止全局 PM2 命令；每个应用一个独立 systemd 单元，不碰 `dump.pm2`。
+
+```bash
+cd <交付目录>
+bash install-voice.sh gateway install
+bash install-voice.sh tts install
+bash install-voice.sh stt install
+bash install-voice.sh asr install
+bash install-voice.sh status
+bash install-voice.sh gateway uninstall
+```
+
+成功判据：`pm2 ls` 只新增 `${PM2_NS:-nanobot}-gateway`（或对应 TTS/STT 名），其他应用状态不变；`curl http://127.0.0.1:18790/health` 返回 `ok`；`systemctl is-enabled nanobot-gateway.service` 为 `enabled`。
+
+约束：
+
+- 网关进入 PM2 后，不要再运行 `nbctl.sh start`（端口冲突）；用 `pm2 restart nanobot-gateway`。
+- 脚本失败时的安全行为：发现同名非本栈应用 → 退出且不执行任何 `pm2 start/delete`。
+- `SYSTEMD=no` 可跳过开机单元（容器或非 systemd 环境）。
+
+### 5.4 浏览器扩展（可选，桌面端）
 
 位置：用户桌面 Chrome/Edge（Chrome ≥ 116），不在服务器上。安装包 `<交付目录>/dct-nanobot.zip`（随交付提供，manifest v3）。
 
@@ -273,7 +295,7 @@ PY
 ## 11. 回滚
 
 ```bash
-pm2 delete nanobot-tts whisper-server
+pm2 delete nanobot-tts nanobot-stt
 /opt/nanobot-asr-linux-x64-metax-v0.4.2/start-asr.sh stop
 bash <prefix>/nbctl.sh stop
 # 恢复上一次备份的 config.json 后重启
