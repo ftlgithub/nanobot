@@ -10,6 +10,8 @@
 | 不适用 | musl 发行版（Alpine）、Linux arm64、Windows |
 | 更新日期 | 2026-12-16 |
 
+> 建议先读 `OVERVIEW-STACK.zh-CN.md`，理清各组件的运行方式与 PM2/docker 的分工，再按本文安装。
+
 本文覆盖三类组件：耘智管家主程序（网关 + WebUI + 扩展）、TTS（语音合成）、ASR（GPU 语音识别）。CPU STT（whisper.cpp）自 2026-12-16 起退役，不再交付。NVIDIA CUDA 平台的 TTS 见 `packaging/tts/INSTALL.linux.md`，不在本文范围。
 
 > 2026-12-16 起：CPU STT（whisper.cpp，v0.3.5）已退役，不再交付；语音转写统一使用 ASR-Metax v0.4.2。文中 STT 相关章节仅作历史参考。

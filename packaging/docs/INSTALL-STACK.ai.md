@@ -2,7 +2,7 @@
 
 ## 0. 用途与约定
 
-本文件供编码代理（OpenCode / Codex / Claude 等）在目标主机上执行安装、验证与排障。执行原则：
+本文件供编码代理（OpenCode / Codex / Claude 等）在目标主机上执行安装、验证与排障。概念与运行方式先看 `OVERVIEW-STACK.zh-CN.md`。执行原则：
 
 > 2026-12-16 起：CPU STT（whisper.cpp，v0.3.5）已退役，不再交付；语音转写统一使用 ASR-Metax v0.4.2。文中 STT 相关章节仅作历史参考。
 
@@ -112,6 +112,14 @@ bash nanobot-extras-v0.4.2/install-extras.sh ~/dct-ai ~/dct-ai/workspace --data-
 
 宿主机已有其他 PM2 应用时，用 `install-voice.sh` 管理本栈应用。安全约束已内建：只操作自己的应用名（按 `pm_exec_path` 校验归属，同名外部应用直接失败退出）；禁止全局 PM2 命令；每个应用一个独立 systemd 单元，不碰 `dump.pm2`。
 
+前置（脚本不安装程序，只负责常驻、开机自启与隔离）：
+
+- 主包已安装：`<prefix>/python/bin/nanobot` 可执行；
+- 数据目录已有 `config.json`（脚本据此确定端口、workspace 与配置路径）；
+- TTS 包已解压到 `TTS_DIR`（默认 `/opt/nanobot-tts-linux-x64-metax-v0.4.2`）；
+- ASR 包已解压到 `ASR_DIR`（仅 `asr install` 需要）；
+- 18790/8765 未被其他程序占用；写 systemd 单元需 root 或 sudo。
+
 ```bash
 cd <交付目录>
 bash install-voice.sh gateway install
@@ -122,6 +130,8 @@ bash install-voice.sh gateway uninstall
 ```
 
 成功判据：`pm2 ls` 只新增 `${PM2_NS:-nanobot}-gateway`（或对应 TTS 名），其他应用状态不变；`curl http://127.0.0.1:18790/health` 返回 `ok`；`systemctl is-enabled nanobot-gateway.service` 为 `enabled`。
+
+注意：`asr install` 只是转发调用 `start-asr.sh start`，ASR 始终是 docker 容器（`qwen3-asr`），不进 PM2；`gateway install` 前网关不必在运行，若已在运行脚本会先停掉旧的 `nbctl` 守护进程再接管。
 
 约束：
 
