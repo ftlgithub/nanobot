@@ -2,7 +2,7 @@
 
 ## v0.4.2 Linux x64 (Metax/MACA, 2026-12-15)
 
-Build config commit: `feac39754`. Build script: `packaging/build-tts.sh metax`,
+Build config commit: `6fee32eb1`. Build script: `packaging/build-tts.sh metax`,
 run on the Metax host (needs docker + `mx-smi`; Python tarball and wheelhouse are
 cached under `packaging/build/tts/linux-x64-metax/`). Dependency lock:
 `requirements-linux-x64-metax.txt` (generated from `.in`/`.excludes` by `uv pip
@@ -12,7 +12,11 @@ loaded via `PYTHONPATH`).
 
 | Tarball | Size | SHA-256 |
 |---|---|---|
-| `nanobot-tts-linux-x64-metax-v0.4.2.tar.gz` | 7.9 GB | `6c4e84b859898a596c38d6140cbe717c52c3a7d281a269627ab02188f8bdc3be` |
+| `nanobot-tts-linux-x64-metax-v0.4.2.tar.gz` | 7.9 GB | `17feec17e382c9a4764a28a09a664f90bbb4dd4121fa6c9feef1937287e88b8d` |
+
+Recut on 2026-12-16 so the shipped PM2 config carries the optional LAN bind:
+`TTS_HOST=0.0.0.0` makes the service listen on all interfaces (default stays
+`127.0.0.1`). The earlier artifact `6c4e84b8…` is superseded.
 
 Tarball lives under `packaging/build/tts/linux-x64-metax/` (git-ignored);
 `SHA256SUMS` next to it. Contains:
@@ -56,8 +60,8 @@ Tarball lives under `packaging/build/tts/linux-x64-metax/` (git-ignored);
   messages on startup.
 - 24-hour `mx-smi dmon` observation completed on 2026-12-16: no sample at or
   above 85 °C (GPU0 max 82 °C, GPU1 max 73 °C), power peaks 216 W / 90 W against
-  the 248 W cap, GPU1 VRAM peak 59 %. Desktop browser-extension playback is
-  still pending a manual check on the host desktop.
+  the 248 W cap, GPU1 VRAM peak 59 %. Desktop browser-extension TTS playback and
+  STT transcription were confirmed working by the user on 2026-12-16.
 
 ## v0.3.5 macOS arm64 (rebuilt 2026-09-18)
 
