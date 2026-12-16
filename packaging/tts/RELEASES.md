@@ -54,8 +54,10 @@ Tarball lives under `packaging/build/tts/linux-x64-metax/` (git-ignored);
 - `language: "zh"` is rejected by the service; use `auto`/`chinese`.
 - Log shows harmless `SoX could not be found!` and `Maca compiler path not found!`
   messages on startup.
-- 24-hour `mx-smi dmon` observation and desktop browser-extension playback were
-  still pending when this record was written.
+- 24-hour `mx-smi dmon` observation completed on 2026-12-16: no sample at or
+  above 85 °C (GPU0 max 82 °C, GPU1 max 73 °C), power peaks 216 W / 90 W against
+  the 248 W cap, GPU1 VRAM peak 59 %. Desktop browser-extension playback is
+  still pending a manual check on the host desktop.
 
 ## v0.3.5 macOS arm64 (rebuilt 2026-09-18)
 
