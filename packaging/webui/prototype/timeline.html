@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>耘智管家 · 安装阶段（原型）</title>
+<style>
+  :root{
+    --bg:#f6f6f4; --card:#fff; --ink:#111827; --muted:#6b7280; --line:#e5e7eb;
+    --ok:#15803d; --okbg:#ecfdf3; --warn:#b45309; --warnbg:#fffbeb;
+    --err:#b91c1c; --errbg:#fef2f2; --info:#1d4ed8; --infobg:#eff6ff; --radius:12px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",Helvetica,Arial,sans-serif}
+  .topbar{position:sticky;top:0;z-index:5;background:rgba(246,246,244,.93);
+          backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .topbar-in{max-width:860px;margin:0 auto;padding:0 24px;height:56px;display:flex;align-items:center;gap:12px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:650}
+  .mark{width:26px;height:26px;border-radius:8px;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:14px;font-weight:700}
+  .host{margin-left:auto;color:var(--muted);font-size:12.5px}
+  .wrap{max-width:860px;margin:0 auto;padding:22px 24px 80px}
+  ol.feed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+  li.entry{display:grid;grid-template-columns:76px 10px minmax(0,1fr);gap:14px}
+  li.entry > div:nth-child(3){background:var(--card);border:1px solid var(--line);
+       border-radius:var(--radius);padding:16px 18px;min-width:0}
+  .stage{font-size:12.5px;font-weight:650;padding-top:15px;color:#374151;line-height:1.4}
+  .rail{position:relative}
+  .rail:before{content:"";position:absolute;left:4px;top:16px;bottom:-26px;width:1px;background:var(--line)}
+  li.entry:last-child .rail:before{display:none}
+  .dot{width:7px;height:7px;border-radius:50%;background:#c7cbd1;position:absolute;left:1px;top:20px}
+  .dot.ok{background:var(--ok)} .dot.run{background:var(--info)} .dot.err{background:var(--err)}
+  .kicker{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;margin-bottom:3px;flex-wrap:wrap}
+  .kicker b{color:var(--ink);font-weight:600}
+  .headline{font-size:15.5px;font-weight:650;margin:0 0 4px;letter-spacing:-.1px}
+  .body{margin:0;color:#374151;font-size:13.5px}
+  .body.dim{color:var(--muted)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:1px 9px;
+        font-size:11.5px;font-weight:600;white-space:nowrap}
+  .pill.ok{color:var(--ok);background:var(--okbg)}
+  .pill.warn{color:var(--warn);background:var(--warnbg)}
+  .pill.err{color:var(--err);background:var(--errbg)}
+  .pill.info{color:var(--info);background:var(--infobg)}
+  .pill.plain{color:var(--muted);background:#f3f4f6}
+  .note{margin-top:10px;background:#fffdf7;border:1px solid #f1e7cf;border-radius:8px;
+        padding:9px 12px;font-size:12.5px;color:#6b5a2e}
+  .note b{color:#8a6d1f}
+  .sublist{margin:9px 0 0;padding:0 0 0 14px;list-style:none;border-left:2px solid #eef0f2}
+  .sublist li{position:relative;padding:3px 0 3px 10px;color:#4b5563;font-size:12.5px}
+  .sublist li:before{content:"·";position:absolute;left:0;color:#9ca3af}
+  .form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  @media(max-width:640px){.form{grid-template-columns:1fr}}
+  .f{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  input[type=text],input[type=number],select{width:100%;border:1px solid var(--line);border-radius:8px;
+       padding:8px 10px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}
+  input:focus,select:focus{outline:2px solid #e5e7eb;border-color:#c7cad0}
+  .choice{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;
+          padding:12px 14px;margin-bottom:10px;cursor:pointer;background:#fff}
+  .choice:last-child{margin-bottom:0}
+  .choice:hover{border-color:#cfd2d7}
+  .choice input{margin-top:2px;accent-color:var(--ink)}
+  .choice .t{font-weight:600}
+  .choice .d{color:var(--muted);font-size:12.5px}
+  .choice .tag{margin-left:auto}
+  .check{display:flex;gap:9px;align-items:flex-start;font-size:13px;margin:6px 0}
+  .check input{margin-top:3px;accent-color:var(--ink)}
+  .check .d{color:var(--muted);font-size:12px}
+  .actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px;
+       font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn.ghost{color:var(--muted)}
+  .log{margin-top:10px;background:#0f1115;color:#d7dae0;border-radius:8px;padding:10px 12px;
+       font:11.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow:auto;max-height:110px}
+  .log .ok{color:#68d391}.log .dim{color:#8b93a1}.log .run{color:#93c5fd}
+  .bar{height:5px;background:#ececea;border-radius:999px;overflow:hidden;margin-top:10px}
+  .bar i{display:block;height:100%;width:58%;background:var(--ink);border-radius:999px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+  .kv{display:grid;grid-template-columns:120px 1fr auto;gap:8px 10px;align-items:center;padding:8px 0;border-top:1px dashed var(--line)}
+  .kv:first-of-type{border-top:0}
+  .kv .k{color:var(--muted);font-size:12.5px}
+  .kv .v{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;word-break:break-all}
+  .copy{border:1px solid var(--line);background:#fff;border-radius:6px;padding:2px 8px;font-size:11.5px;cursor:pointer}
+  pre{background:#fafaf8;border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow:auto;font-size:12px;margin:8px 0 0}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><span class="mark">耘</span>耘智管家 · 安装向导</div>
+    <div class="host">192.168.12.26 · Kylin V11</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <ol class="feed">
+
+    <!-- 1 环境检测 -->
+    <li class="entry">
+      <div class="stage">环境检测</div>
+      <div class="rail"><span class="dot ok"></span></div>
+      <div>
+        <div class="kicker"><b>只读检查</b> · 3 秒 · 不会修改任何文件</div>
+        <h2 class="headline">目标主机满足安装条件</h2>
+        <p class="body">Kylin V11 (Swan25) · x86_64 · glibc 2.38 · 2 × MXN260 · GPU1 可用约 26 GB · 磁盘 650 GB。</p>
+        <div class="chips">
+          <span class="pill ok">✔ 通过 9 项</span>
+          <span class="pill warn">⚠ 端口占用 4 项</span>
+          <span class="pill plain">whiptail 可用</span>
+        </div>
+        <ul class="sublist">
+          <li>18790 / 8765 由现有网关占用，安装时接管</li>
+          <li>8081 / 9100 由 TTS 与 ASR 容器占用，将复用</li>
+        </ul>
+      </div>
+    </li>
+
+    <!-- 2 组件选择 -->
+    <li class="entry">
+      <div class="stage">组件选择</div>
+      <div class="rail"><span class="dot run"></span></div>
+      <div>
+        <div class="kicker"><b>需要选择</b> · 不需要的组件不要勾选</div>
+        <h2 class="headline">选择安装内容</h2>
+        <label class="choice"><input type="checkbox" checked onchange="sync()"><span><span class="t">耘智管家主程序</span><br><span class="d">网关、WebUI、扩展对接 · 已安装将复用/升级</span></span><span class="tag pill info">必需</span></label>
+        <label class="choice"><input type="checkbox" onchange="sync()"><span><span class="t">extras</span><br><span class="d">内部 skill / CLI App / MCP · 约 6 MB</span></span></label>
+        <label class="choice"><input type="checkbox" checked onchange="sync()"><span><span class="t">TTS 语音合成</span><br><span class="d">Qwen3-TTS 1.7B · GPU1 · 约 13 GB 磁盘</span></span><span class="tag pill ok">✔ 可安装</span></label>
+        <label class="choice"><input type="checkbox" checked onchange="sync()"><span><span class="t">ASR 语音识别</span><br><span class="d">Qwen3-ASR-0.6B · vLLM · GPU1 · 需模型与镜像</span></span><span class="tag pill ok">✔ 可安装</span></label>
+        <div class="actions"><button class="btn primary">保存并继续</button></div>
+      </div>
+    </li>
+
+    <!-- 3 安装参数 -->
+    <li class="entry">
+      <div class="stage">安装参数</div>
+      <div class="rail"><span class="dot run"></span></div>
+      <div>
+        <div class="kicker"><b>需要填写</b> · 主程序与网关</div>
+        <h2 class="headline">安装目录、数据目录与端口</h2>
+        <div class="form">
+          <div><label class="f">安装目录</label><input type="text" value="/root/dct-ai"></div>
+          <div><label class="f">数据目录</label><input type="text" value="/root/dct-ai/data"></div>
+          <div><label class="f">网关端口</label><input type="number" value="18790"></div>
+          <div><label class="f">WS 端口</label><input type="number" value="8765"></div>
+        </div>
+        <div class="note">检测到已有 <code>config.json</code>，将复用现有配置；修改前会自动备份。</div>
+        <div class="actions"><button class="btn primary">保存并继续</button><button class="btn ghost">恢复默认</button></div>
+      </div>
+    </li>
+
+    <!-- 4 语音选项 -->
+    <li class="entry">
+      <div class="stage">语音选项</div>
+      <div class="rail"><span class="dot run"></span></div>
+      <div>
+        <div class="kicker"><b>需要填写</b> · TTS / ASR</div>
+        <h2 class="headline">语音组件运行方式</h2>
+        <div class="form">
+          <div><label class="f">TTS 绑定地址</label><select><option>127.0.0.1（仅本机）</option><option selected>0.0.0.0（局域网）</option></select></div>
+          <div><label class="f">常驻方式</label><select><option selected>PM2（隔离管理）</option><option>手工</option></select></div>
+          <div><label class="f">ASR GPU / 端口</label><input type="text" value="1 / 9100"></div>
+          <div><label class="f">局域网网关访问</label><select><option selected>保持现状</option><option>开放</option><option>关闭并还原</option></select></div>
+        </div>
+        <div class="note">局域网开放后接口无鉴权，仅建议在可信内网并配合防火墙白名单使用。</div>
+        <div class="actions"><button class="btn primary">保存并继续</button><button class="btn">上一步</button></div>
+      </div>
+    </li>
+
+    <!-- 5 摘要确认 -->
+    <li class="entry">
+      <div class="stage">摘要确认</div>
+      <div class="rail"><span class="dot"></span></div>
+      <div>
+        <div class="kicker"><b>待确认</b> · 执行前最后一步</div>
+        <h2 class="headline">将执行以下操作</h2>
+        <ul class="sublist" id="summary-list">
+          <li>安装主程序 → <code>/root/dct-ai</code>（18790 / 8765）</li>
+          <li>安装 TTS → <code>/opt/nanobot-tts-…</code>（8081，局域网）</li>
+          <li>安装 ASR → 容器 <code>qwen3-asr</code>（GPU1，9100）</li>
+          <li>PM2 常驻 → <code>nanobot-gateway</code>、<code>nanobot-tts</code></li>
+        </ul>
+        <div class="note">影响范围：仅新增/更新上述应用；不修改其他 PM2 应用与 <code>dump.pm2</code>。</div>
+        <div class="actions"><button class="btn primary">开始安装</button><button class="btn">返回修改</button></div>
+      </div>
+    </li>
+
+    <!-- 6 执行安装 -->
+    <li class="entry">
+      <div class="stage">执行安装</div>
+      <div class="rail"><span class="dot run"></span></div>
+      <div>
+        <div class="kicker"><b>进行中</b> · 已用 1 分 12 秒</div>
+        <h2 class="headline">正在启动 TTS 并等待健康检查</h2>
+        <div class="bar"><i></i></div>
+        <ul class="sublist">
+          <li>环境检测 <span class="pill ok">✔</span> · 主程序 <span class="pill ok">✔</span> · 网关 <span class="pill ok">✔</span></li>
+          <li>TTS <span class="pill info">进行中 46%</span> · ASR <span class="pill plain">等待</span></li>
+        </ul>
+        <div class="log"><span class="dim">[10:31:05]</span> <span class="run">==&gt; step tts start</span>
+<span class="dim">[10:31:05]</span> 启动 nanobot-tts（TTS，只操作该应用）
+<span class="dim">[10:31:32]</span> Loading Qwen3-TTS model: /opt/.../Qwen3-TTS-12Hz-1.7B-CustomVoice
+<span class="dim">[10:31:58]</span> Warming up predictor (3 runs)...
+<span class="dim">[10:32:04]</span> <span class="ok">CUDA graph captured!</span></div>
+        <div class="actions"><button class="btn">查看完整日志</button><button class="btn">跳过此项</button><button class="btn">中止</button></div>
+      </div>
+    </li>
+
+    <!-- 7 安装结果 -->
+    <li class="entry">
+      <div class="stage">安装结果</div>
+      <div class="rail"><span class="dot"></span></div>
+      <div>
+        <div class="kicker"><b>等待执行完成</b></div>
+        <h2 class="headline">完成后在这里给出地址与配置</h2>
+        <div class="kv"><span class="k">网关 / WebUI</span><span class="v">http://192.168.12.26:8765</span><button class="copy">复制</button></div>
+        <div class="kv"><span class="k">TTS</span><span class="v">http://192.168.12.26:8081</span><button class="copy">复制</button></div>
+        <div class="kv"><span class="k">ASR</span><span class="v">http://127.0.0.1:9100/v1/audio/transcriptions</span><button class="copy">复制</button></div>
+        <div class="kv"><span class="k">扩展 · 网关</span><span class="v">192.168.12.26:8765</span><button class="copy">复制</button></div>
+        <div class="kv"><span class="k">扩展 · TTS</span><span class="v">http://192.168.12.26:8081</span><button class="copy">复制</button></div>
+        <pre>"transcription": {"enabled": true, "provider": "siliconflow", "model": "Qwen3-ASR-0.6B"},
+"providers": {"siliconflow": {"apiKey": "not-needed", "apiBase": "http://localhost:9100/v1"}}</pre>
+        <div class="actions"><button class="btn">下载报告</button><button class="btn primary">完成</button></div>
+      </div>
+    </li>
+
+  </ol>
+</main>
+
+<script>
+  const COMPONENTS = [
+    "安装主程序 → /root/dct-ai（18790 / 8765）",
+    "安装 extras → workspace",
+    "安装 TTS → /opt/nanobot-tts-…（8081）",
+    "安装 ASR → 容器 qwen3-asr（GPU1，9100）",
+  ];
+  function sync() {
+    const checks = [...document.querySelectorAll(".choice input")];
+    const list = document.getElementById("summary-list");
+    const picked = checks.map((c, i) => c.checked ? COMPONENTS[i] : null).filter(Boolean);
+    list.innerHTML = picked.length
+      ? picked.map(t => `<li>${t}</li>`).join("")
+      : "<li>未选择任何组件</li>";
+  }
+  sync();
+</script>
+</body>
+</html>
