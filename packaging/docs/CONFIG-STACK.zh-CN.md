@@ -190,6 +190,14 @@ firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192
 firewall-cmd --reload
 ```
 
+### 6.2.1 远程扩展访问网关的注意点
+
+官方包的 `/webui/bootstrap` 默认只接受**本机回环**请求。扩展运行在另一台电脑时，取 token 会被拒绝（403 `bootstrap is localhost-only`）。当前 `.26` 部署能远程访问，是因为对已安装的 `nanobot/webui/http_utils.py` 做了本地策略补丁（旁边保留 `.bak` 可还原），并非官方包默认行为。
+
+建议：仅在可信内网、配合防火墙来源白名单时开放；如需正式做法，应在网关前放置带鉴权的反向代理，而不是直接放开 bootstrap。
+
+用安装向导时可用 `install-stack.sh --lan on` 显式开放（会先备份被修改的文件），`--lan off` 还原；不带该参数则保持现状。
+
 ### 6.3 代理
 
 内网部署一般不需要代理；如需设置，用 `network.proxy` 或环境变量，并确保 `NO_PROXY` 包含本机与内网地址（语音包已内置 `NO_PROXY=*`）。

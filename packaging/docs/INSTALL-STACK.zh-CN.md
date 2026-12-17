@@ -68,7 +68,51 @@ shasum -a 256 -c SHA256SUMS     # macOS
 sha256sum -c SHA256SUMS         # Linux
 ```
 
-## 5. 安装顺序总览
+体积差异说明：TTS 包约 8.4 GB，是自包含包（模型、MACA 用户态、torch、Python 都在内）；ASR 包只有 45 MB，是薄包（启动脚本 + 离线依赖），运行环境依赖主机已有的厂商 vLLM 镜像（约 25 GB）与 `/data/models/Qwen3-ASR-0.6B`（约 1.8 GB）。详见 `OVERVIEW-STACK.zh-CN.md` 第 8 节。
+
+## 5. 安装方式与顺序
+
+**优先使用 TUI 安装向导**：它会做环境检测、参数校验、摘要确认，并在结束时生成报告，比手工执行更简单、更不容易出错。
+
+### 5.1 TUI 安装向导（`install-stack.sh`）
+
+```bash
+cd <交付目录>
+./install-stack.sh
+```
+
+在交付根目录运行（`install-stack.sh` 位于根目录）：脚本会自动在 `main/`、`voice/` 中查找对应的安装包。
+
+向导流程：
+
+```text
+欢迎 → 环境检测（继续/重新检测/退出）
+     → 组件选择（主程序 / extras / TTS / ASR）
+     → 路径与端口（安装目录、数据目录、18790/8765）
+     → 语音选项（TTS 目录与绑定地址、ASR 目录/模型/GPU/端口、常驻方式、局域网开放）
+     → 摘要确认（开始安装 / 返回修改 / 退出）
+     → 执行（进度、失败可重试/跳过/查看日志/中止）
+     → 结果与报告
+```
+
+常用非交互用法（AI/自动化）：
+
+```bash
+./install-stack.sh --check                       # 只做环境检测
+./install-stack.sh --yes --components main,tts,asr --pm2 \
+  --lan on --platform-url http://192.168.12.42    # 全自动安装
+```
+
+常用参数：`--components`、`--pm2`、`--prefix`、`--data-dir`、`--gw-port`、`--ws-port`、`--tts-host`、`--asr-gpu`、`--asr-port`、`--lan on|off`、`--platform-url`、`--resident pm2|manual`、`--report-dir`。完整列表见 `./install-stack.sh --help` 或 `INSTALL-WIZARD.zh-CN.md`。
+
+说明：
+
+- 向导只编排本交付内的安装包，不下载模型或镜像；ASR 需要的厂商镜像与模型目录须提前准备。
+- 无 `whiptail` 时自动降级为纯文本问答，Ubuntu/Kylin 均可运行。
+- 不会触碰主机上其他 PM2 应用；`--lan on` 会显式开放局域网 bootstrap（无鉴权，需配合防火墙白名单）。
+- 结束后终端会给出报告路径（默认 `/tmp/install-report-<时间戳>.md`），内含服务地址、扩展配置值与转写配置片段。
+
+### 5.2 手工安装顺序（向导不可用时）
 
 ```text
 1. 校验交付物
@@ -156,7 +200,7 @@ curl http://127.0.0.1:18790/health      # ok
 - 不需要某个组件就不安装，互不影响。
 
 ```bash
-cd <交付目录>
+cd <交付目录>/voice
 bash install-voice.sh gateway install     # 网关进 PM2（会接管现有 nbctl 守护进程）
 bash install-voice.sh tts install         # TTS 进 PM2
 bash install-voice.sh asr install         # ASR（docker，非 PM2）
@@ -329,7 +373,25 @@ bash nbctl.sh restart
 | `mx-smi` 看不到 ASR 进程 | 用 `mx-smi --show-process` 看 `VLLM::EngineCor` 条目；容器进程在独立命名空间 |
 | 端口被占 | 用 `ss -ltnp` 过滤目标端口找到进程后停掉，或用 `ASR_PORT` 等环境变量换端口 |
 
-## 11. 停止、升级与回滚
+## 11. 停止、升级、卸载与回滚
+
+### 11.1 一键卸载（`uninstall-stack.sh`）
+
+```bash
+cd <交付目录>
+./uninstall-stack.sh                        # 交互：默认全选已安装组件，可取消勾选要保留的
+./uninstall-stack.sh --yes                  # 非交互：删除全部本栈服务，保留程序与数据
+./uninstall-stack.sh --yes --keep tts        # 保留 TTS
+./uninstall-stack.sh --yes --purge          # 同时删除程序文件
+./uninstall-stack.sh --yes --purge-data     # 同时删除数据（配置/会话/workspace，不可恢复）
+```
+
+- 默认删除全部已安装组件（网关、TTS、STT、ASR 容器），可在清单里取消勾选以保留。
+- 只操作本栈的应用、systemd 单元和 ASR 容器；同名但不属于本栈的 PM2 应用会被拒绝并保留。
+- 数据目录默认保留；只有显式 `--purge-data` 才删除。
+- 程序文件默认保留；`--purge` 才删除（若数据目录在安装目录内，会先保留安装目录）。
+
+### 11.2 手工停止
 
 ```bash
 # 语音

@@ -79,6 +79,26 @@ sha256sum -c SHA256SUMS        # Linux；macOS 用 shasum -a 256 -c
 
 ## 5. 安装耘智管家主包
 
+### 5.1 推荐入口：一键向导 `install-stack.sh`
+
+优先用向导编排安装（它内部调用下面的解压/安装步骤，并做检测、校验和报告）：
+
+```bash
+cd <交付目录>
+./install-stack.sh --check                       # 只检测，不改文件
+./install-stack.sh --yes --components main,tts,asr --pm2 \
+  --lan on --platform-url <平台URL>               # 全自动
+```
+
+成功判据：退出码 0；末行 `RESULT: components=... steps=... failed=0 report=<路径>`；报告含服务地址、扩展配置值与转写片段。
+
+- 交互模式直接运行 `./install-stack.sh`（无 whiptail 时自动纯文本）。
+- 在交付根目录运行（`install-stack.sh` 位于根目录）：脚本会在 `main/`、`voice/` 中查找安装包。
+- 向导不会下载模型/镜像；ASR 的厂商镜像与模型目录须提前就位。
+- 不带 `--lan` 时保持网关现有访问策略；`--lan on` 才会开放局域网 bootstrap（无鉴权，需防火墙白名单）。
+
+### 5.2 手工安装主包
+
 前置检查：端口 18790/8765 空闲；磁盘 ≥ 2 GB。
 
 ```bash
@@ -121,7 +141,7 @@ bash nanobot-extras-v0.4.2/install-extras.sh ~/dct-ai ~/dct-ai/workspace --data-
 - 18790/8765 未被其他程序占用；写 systemd 单元需 root 或 sudo。
 
 ```bash
-cd <交付目录>
+cd <交付目录>/voice
 bash install-voice.sh gateway install
 bash install-voice.sh tts install
 bash install-voice.sh asr install
@@ -293,6 +313,20 @@ PY
 | `pip download` 超时 | 镜像配置 | aliyun 慢 | 加 `-i https://pypi.org/simple --timeout 120 --retries 5` |
 
 ## 11. 回滚
+
+一键卸载（只操作本栈组件；同名外部应用拒绝）：
+
+```bash
+cd <交付目录>
+./uninstall-stack.sh --yes                 # 删除全部本栈服务，保留程序与数据
+./uninstall-stack.sh --yes --keep tts       # 保留 TTS
+./uninstall-stack.sh --yes --purge         # 同时删除程序文件
+./uninstall-stack.sh --yes --purge-data    # 同时删除数据（不可恢复）
+```
+
+成功判据：退出码 0；`pm2 ls` 中本栈应用消失、其他应用状态不变；报告中无失败项。
+
+手工回滚：
 
 ```bash
 pm2 delete nanobot-tts

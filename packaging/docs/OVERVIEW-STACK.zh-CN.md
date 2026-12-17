@@ -99,8 +99,33 @@ STT      已退役并删除
 
 一句话：**安装包负责“装程序”，`install-voice.sh` 负责“把网关和 TTS 安全地交给 PM2”，ASR 始终由 docker 自己管理。**
 
-## 8. 下一步
+## 8. 为什么 TTS 包 8.4 GB、ASR 包只有 45 MB
 
-- 安装：`INSTALL-STACK.zh-CN.md`（人工）或 `INSTALL-STACK.ai.md`（AI 代理）
+两个包体积差这么多，是因为**自包含程度不同**，不是功能多少。
+
+**TTS 包（8.4 GB）** 要在只有驱动的机器上独立跑起来，几乎带上了全部运行时：
+
+| 内容 | 约占用 |
+|---|---|
+| 模型权重（Qwen3-TTS 1.7B bf16） | 4.2 GB |
+| MACA 用户态（lib/lib64/mxgpu 运行库） | 约 2 GB（压缩后） |
+| torch / torchaudio / torio / torchgen | 约 1.4 GB |
+| Python 3.12 独立运行时 + 依赖 wheel | 约 0.6 GB |
+| 服务源码、PM2 配置、说明 | 很小 |
+
+**ASR 包（45 MB）** 只包含启动脚本、离线 wheelhouse（soundfile/av）和文档，真正的运行环境不在包里：
+
+| 依赖 | 在哪 |
+|---|---|
+| vLLM + MACA + torch | 主机上的厂商 docker 镜像（约 25 GB） |
+| Qwen3-ASR-0.6B 模型 | `/data/models/Qwen3-ASR-0.6B`（约 1.8 GB） |
+
+因此实际部署成本：ASR 约 `45 MB + 25 GB 镜像 + 1.8 GB 模型`（约 27 GB）；TTS 为 `8.4 GB`，但宿主必须已有沐曦驱动。
+
+设计原因：TTS 没有可用的公开 Metax 镜像，只能随包携带 MACA 用户态和 torch；ASR 直接使用厂商 vLLM 镜像，镜像里已有整套环境，重复打包没有意义，也避免再分发许可问题。
+
+## 9. 下一步
+
+- 安装：优先运行交付目录里的 `install-stack.sh` TUI 向导；细节见 `INSTALL-STACK.zh-CN.md`（人工）或 `INSTALL-STACK.ai.md`（AI 代理）
 - 配置：`CONFIG-STACK.zh-CN.md`（扩展选项、模型、转写接线、网络与 PM2）
 - 交付内容与校验：交付目录的 `语音交付说明.md`
