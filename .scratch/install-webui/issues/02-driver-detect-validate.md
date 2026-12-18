@@ -16,7 +16,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:** https://github.com/ftlgithub/nanobot/pull/3 head `b6b1594`（base `sync/v0.4.2`）
+**MR:** https://github.com/ftlgithub/nanobot/pull/3 head `fff2e584f`（base `sync/v0.4.2`）
 
 - [x] `--driver --action detect` 每行都是合法 JSON，首行 `hello`、末行 `end`；事件含检测项（id/label/value/state=ok|warn|blocked/reason，适用时 component）与组件可用性及原因。
 - [x] `--driver --action validate` 对允许列表字段返回 `{field,ok,reason}`；非法端口、网关与 WS 相同、不可写路径、缺 TTS/ASR 目录或模型、不可用镜像时，原因与 TUI 一致。
@@ -41,24 +41,24 @@
 
 ## 交接
 
-- 阶段：qa → merge
-- 结论：**PASS_WITH_RISK（full）6/6**，无 Blocker/P1；P3 见 `## QA Evidence`
-- head：`b6b1594`（验收期间 `git ls-remote refs/pull/3/head` 一致未动）
-- 门禁：PR #3 inline thread 4973864990（usage 未补 `--driver/--action`）需 Dev 回帖；本机 `gh` 未登录，thread 状态未独立核
-- 证据：`## QA Evidence`（独立探针 42/42；head 套件 79/0；base 55/0）
+- 阶段：dev → review（返工完成）
+- 结论：返工修复 PR #3 review thread `PRRT_kwDOTbCFTc7F-wxO`（usage 未补 `--driver/--action`）：`usage()` 已补两行，`--help` 可见；thread 已回帖并 resolve（回读 `isResolved=true`）
+- head：`fff2e584f`（相对 QA 的 `b6b1594` 仅 usage 文本补充，无运行时行为改动）
+- 测试：`bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0
+- 说明：`## QA Evidence` 记录的是 `b6b1594` 的 full 验收（6/6 PASS_WITH_RISK）；返工后 head 前进到 `fff2e584f`，其中 P3「`--help` 未记录 `--driver/--action`」已在本轮消除
 - 链接：https://github.com/ftlgithub/nanobot/pull/3 / spec `.scratch/install-webui/spec.md`
 
 ## Worker Report
 
-status: done
+status: done（usage 文本已补，thread 已 resolve）
 branch: feat/02-driver-detect-validate
 mr: https://github.com/ftlgithub/nanobot/pull/3
-tests: bash packaging/tests/install-stack.test.sh -> PASS=79 FAIL=0 (baseline 55, +24 new assertions)
-acceptance: all met - detect emits hello/items/components/end NDJSON with item states and component reasons; validate emits field events whose reasons match the TUI rules (ports, equal gateway ports, paths, TTS/ASR dirs and model, vendor image); driver sourced only with --driver (missing file exits 1); driver mode is non-interactive and writes nothing; shell tests read the shared golden sample; no new third-party dependency
-risks: protocol types plan/step/log/result are not emitted yet (tickets 03/04); whiptail screens remain un-pty-tested (pre-existing); the components charset rule is locale-sensitive (pre-existing, the fixture sample uses a non-letter)
+tests: bash packaging/tests/install-stack.test.sh -> PASS=79 FAIL=0（exit 0）
+acceptance: usage()「选项」在 --check 之后新增 --driver 与 --action 两行；`bash packaging/install-stack.sh --help` 可见；thread PRRT_kwDOTbCFTc7F-wxO 已回帖并 GraphQL resolve，回读 isResolved=true
+risks: 仅帮助文本变化，无运行时行为改动；分支上另有两条 .scratch 票面同步提交（非本 worker 产生，未改动）
 questions: none
-poteto: poteto-mode, architect, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
-design-delta: n/a (ticket Design is n/a)
+poteto: poteto-mode, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
+design-delta: n/a（本票 Design 为 n/a；仅 usage 文本补充，无设计项）
 
 ## QA Evidence
 
