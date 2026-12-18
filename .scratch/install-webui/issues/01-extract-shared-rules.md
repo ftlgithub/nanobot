@@ -10,8 +10,8 @@
 
 **模块:** `packaging/install-stack.sh`、`packaging/tests/install-stack.test.sh`
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/2 head `8e927d2`（base `sync/v0.4.2`）
@@ -38,7 +38,7 @@
 
 ## 交接
 
-- 阶段：qa → merge（2026-12-18）
+- 阶段：merge → done
 - 结论：**PASS_WITH_RISK (full) 5/5**，无 P0/P1/P2 缺陷；P3 遗留见 `## QA Evidence`
 - head：`8e927d2`（`git ls-remote` 复核 `refs/pull/2/head`，与票面一致）
 - 门禁：`bash packaging/tests/install-stack.test.sh` PASS=55 FAIL=0；base↔head 文本输出差分逐字节一致
@@ -81,3 +81,7 @@ design-delta: n/a (ticket Design is n/a)
   3. dev 套件对 `ui_step` 零覆盖（反证 C：删 done 事件 0 红），驱动适配器落地时建议补断言
   4. `gh` 未登录：PR #2 thread/CI 未独立核；head 已用 `git ls-remote` 复核
   5. `[a-z]` 字符范围受 locale 影响（components 规则），既有 `validate_args` 同样如此，非本 PR 引入
+
+## Outcome
+
+MR #2 merged by merge-butler at 4986a74c; tests: bash packaging/tests/install-stack.test.sh PASS=55 FAIL=0 (head 8e927d27e + main 复验 4986a74c)
