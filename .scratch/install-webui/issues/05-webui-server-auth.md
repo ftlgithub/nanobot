@@ -10,8 +10,11 @@
 
 **模块:** `packaging/webui/start-installer-webui.sh`、`packaging/webui/server/`、`packaging/webui/tests/`
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/05-webui-server-auth
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
