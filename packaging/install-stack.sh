@@ -214,6 +214,11 @@ ui_gauge() {
   esac
 }
 
+# ui_step <id> <state> [duration_ms]: step lifecycle event.
+# text and whiptail already show steps through ui_gauge, so this is a no-op
+# here; the driver adapter overrides it to emit structured step events.
+ui_step() { :; }
+
 # ---------------------------------------------------------------- arguments
 usage() {
   cat <<'EOF'
@@ -433,43 +438,86 @@ component_supported() {
   return 0
 }
 
-env_report() {
-  local lines=() mark
-  lines+=("操作系统：$OS_PRETTY")
-  lines+=("架构：${ARCH:-unknown}")
-  if [ "$MUSL" = 1 ]; then lines+=("✘ C 库：musl（不支持，仅支持 glibc）")
-  else lines+=("C 库：glibc ${GLIBC_VER:-unknown}（主包 ≥2.17，TTS/ASR ≥2.28）"); fi
-  if [ "$HAS_MX" = 1 ]; then
-    local gpu_mark=""
-    [ "$MX_FREE_GB" -ge 0 ] && [ "$MX_FREE_GB" -lt 20 ] && gpu_mark="⚠ "
-    lines+=("${gpu_mark}沐曦卡：${MX_GPU_COUNT} 张；GPU${ASR_GPU} 可用显存约 ${MX_FREE_GB} GB（ASR 建议 ≥20 GB）")
-    [ "$HAS_MXCD" = 1 ] && lines+=("/dev/mxcd：存在") || lines+=("⚠ /dev/mxcd：不存在（非 root 或驱动问题）")
+# Detection item model, filled by detect_items: one entry per item.
+ITEM_ID=()
+ITEM_LABEL=()
+ITEM_VALUE=()
+ITEM_STATE=()
+ITEM_REASON=()
+
+item_add() { # item_add <id> <label> <value> <state> [reason]
+  ITEM_ID+=("$1")
+  ITEM_LABEL+=("$2")
+  ITEM_VALUE+=("$3")
+  ITEM_STATE+=("$4")
+  ITEM_REASON+=("${5:-}")
+}
+
+# Shape the detected globals into the item model shared by every frontend.
+detect_items() {
+  ITEM_ID=(); ITEM_LABEL=(); ITEM_VALUE=(); ITEM_STATE=(); ITEM_REASON=()
+  item_add os "操作系统" "$OS_PRETTY" ok
+  item_add arch "架构" "${ARCH:-unknown}" ok
+  if [ "$MUSL" = 1 ]; then
+    item_add libc "C 库" "musl" blocked "不支持，仅支持 glibc"
   else
-    lines+=("沐曦卡：未检测到（仅可安装主程序）")
+    item_add libc "C 库" "glibc ${GLIBC_VER:-unknown}（主包 ≥2.17，TTS/ASR ≥2.28）" ok
   fi
-  local mem_mark="" mem_desc="unknown"
+  if [ "$HAS_MX" = 1 ]; then
+    local gpu_state=ok
+    [ "$MX_FREE_GB" -ge 0 ] && [ "$MX_FREE_GB" -lt 20 ] && gpu_state=warn
+    item_add gpu "沐曦卡" "${MX_GPU_COUNT} 张；GPU${ASR_GPU} 可用显存约 ${MX_FREE_GB} GB（ASR 建议 ≥20 GB）" "$gpu_state"
+    if [ "$HAS_MXCD" = 1 ]; then
+      item_add mxcd "/dev/mxcd" "存在" ok
+    else
+      item_add mxcd "/dev/mxcd" "不存在（非 root 或驱动问题）" warn
+    fi
+  else
+    item_add gpu "沐曦卡" "未检测到（仅可安装主程序）" ok
+  fi
+  local mem_state=ok mem_desc="unknown"
   if [ "$MEM_TOTAL_GB" -ge 0 ]; then
     mem_desc="${MEM_TOTAL_GB} GB（可用 ${MEM_AVAIL_GB} GB；建议 ≥32 GB）"
-    [ "$MEM_TOTAL_GB" -lt 32 ] && mem_mark="⚠ "
+    [ "$MEM_TOTAL_GB" -lt 32 ] && mem_state=warn
   fi
-  lines+=("${mem_mark}内存：${mem_desc}")
-  lines+=("磁盘：/ 可用 ${DISK_FREE_GB} GB")
+  item_add memory "内存" "$mem_desc" "$mem_state"
+  item_add disk "磁盘" "/ 可用 ${DISK_FREE_GB} GB" ok
   if [ -n "$PORT_BUSY" ]; then
-    lines+=("⚠ 端口被占用：${PORT_BUSY}（可用端口参数更换）")
+    item_add ports "端口被占用" "${PORT_BUSY}（可用端口参数更换）" warn
     local bp owner
     for bp in $PORT_BUSY; do
       owner="$(port_owner "$bp" | sed 's/^ *//' | cut -c1-120)"
-      [ -n "$owner" ] && lines+=("  $bp: $owner")
+      [ -n "$owner" ] && item_add port-owner "$bp" "$owner" warn
     done
   else
-    lines+=("端口：${GW_PORT}/${WS_PORT}/${TTS_PORT}/9100 空闲")
+    item_add ports "端口" "${GW_PORT}/${WS_PORT}/${TTS_PORT}/9100 空闲" ok
   fi
-  lines+=("工具：pm2=$([ "$HAS_PM2" = 1 ] && echo 有 || echo 无) docker=$([ "$HAS_DOCKER" = 1 ] && echo 有 || echo 无) whiptail=$([ "$HAS_WHIPTAIL" = 1 ] && echo 有 || echo 无)")
+  item_add tools "工具" "pm2=$([ "$HAS_PM2" = 1 ] && echo 有 || echo 无) docker=$([ "$HAS_DOCKER" = 1 ] && echo 有 || echo 无) whiptail=$([ "$HAS_WHIPTAIL" = 1 ] && echo 有 || echo 无)" ok
+}
+
+# Text renderer for the item model. detect_items runs first because callers
+# may edit globals it reads (ASR_GPU, ports) after detect_env.
+env_report() {
+  detect_items
+  local i line
+  for i in "${!ITEM_ID[@]}"; do
+    case "${ITEM_ID[$i]}" in
+      port-owner) printf '  %s: %s\n' "${ITEM_LABEL[$i]}" "${ITEM_VALUE[$i]}"; continue ;;
+    esac
+    case "${ITEM_STATE[$i]}" in
+      blocked)
+        line="✘ ${ITEM_LABEL[$i]}：${ITEM_VALUE[$i]}"
+        [ -n "${ITEM_REASON[$i]}" ] && line+="（${ITEM_REASON[$i]}）" ;;
+      warn) line="⚠ ${ITEM_LABEL[$i]}：${ITEM_VALUE[$i]}" ;;
+      *) line="${ITEM_LABEL[$i]}：${ITEM_VALUE[$i]}" ;;
+    esac
+    printf '%s\n' "$line"
+  done
   local c
   for c in main extras tts asr; do
-    if component_supported "$c"; then lines+=("组件 ${c}：✔ 可安装"); else lines+=("组件 ${c}：✘ $UNSUPPORTED_REASON"); fi
+    if component_supported "$c"; then printf '组件 %s：✔ 可安装\n' "$c"
+    else printf '组件 %s：✘ %s\n' "$c" "$UNSUPPORTED_REASON"; fi
   done
-  printf '%s\n' "${lines[@]}"
 }
 
 component_blocked() {
@@ -523,20 +571,106 @@ noninteractive_or_no_tty() {
   [ "$NONINTERACTIVE" = 1 ] || [ ! -t 0 ]
 }
 
+FIELD_REASON=""
+
+# check_field <field> <value>: rule for one form field, shared by the TUI
+# prompts and the driver's validate action. Returns 0 when valid, else 1
+# with the reason in FIELD_REASON.
+check_field() {
+  local field="$1" value="$2" other owner
+  FIELD_REASON=""
+  case "$field" in
+    prefix|data_dir|tts_dir|asr_dir|asr_model_dir)
+      if ! dir_ok "$value"; then
+        case "$field" in
+          prefix) FIELD_REASON="安装目录 不可写或不存在：${value}" ;;
+          data_dir) FIELD_REASON="数据目录 不可写或不存在：${value}" ;;
+          tts_dir) FIELD_REASON="TTS 目录 不可写或不存在：${value}" ;;
+          asr_dir) FIELD_REASON="ASR 目录 不可写或不存在：${value}" ;;
+          asr_model_dir) FIELD_REASON="ASR 模型目录 不可写或不存在：${value}" ;;
+        esac
+        return 1
+      fi
+      case "$field" in
+        tts_dir) [ -f "$value/ecosystem.tts.config.js" ] || { FIELD_REASON="目录缺少 ecosystem.tts.config.js：${value}"; return 1; } ;;
+        asr_dir) [ -x "$value/start-asr.sh" ] || { FIELD_REASON="目录缺少 start-asr.sh：${value}"; return 1; } ;;
+        asr_model_dir) { [ -f "$value/config.json" ] && ls "$value"/*.safetensors >/dev/null 2>&1; } \
+          || { FIELD_REASON="模型目录需含 config.json 与 *.safetensors：${value}"; return 1; } ;;
+      esac
+      ;;
+    gw_port|ws_port)
+      if [ "$field" = "gw_port" ]; then other="$WS_PORT"; else other="$GW_PORT"; fi
+      if ! is_port "$value"; then FIELD_REASON="无效端口：${value}"; return 1; fi
+      if [ "$value" = "$other" ]; then FIELD_REASON="不能与另一个网关端口相同"; return 1; fi
+      if port_in_use "$value" && ! port_owned_by_gateway "$value"; then
+        owner="$(port_owner "$value" | sed 's/^ *//' | cut -c1-100)"
+        FIELD_REASON="端口 ${value} 被占用：${owner}"
+        return 1
+      fi
+      ;;
+    tts_port)
+      if ! is_port "$value"; then FIELD_REASON="无效 TTS 端口：${value}"; return 1; fi
+      if port_in_use "$value" && ! pm2_owns nanobot-tts "$TTS_DIR"; then
+        FIELD_REASON="TTS 端口 ${value} 被占用：$(port_owner "$value" | sed 's/^ *//' | cut -c1-90)"
+        return 1
+      fi
+      ;;
+    tts_host)
+      case "$value" in
+        127.0.0.1|0.0.0.0|localhost) ;;
+        *) FIELD_REASON="无效的 TTS 绑定地址：${value}"; return 1 ;;
+      esac
+      ;;
+    asr_gpu)
+      case "$value" in ''|*[!0-9]*) FIELD_REASON="无效 GPU 编号：${value}"; return 1 ;; esac
+      if [ "$MX_GPU_COUNT" -gt 0 ] && [ "$value" -ge "$MX_GPU_COUNT" ]; then
+        FIELD_REASON="GPU 编号超出范围（共 ${MX_GPU_COUNT} 张）"
+        return 1
+      fi
+      ;;
+    asr_port)
+      if ! is_port "$value" || { port_in_use "$value" && ! port_owner "$value" | grep -q "docker-proxy"; }; then
+        FIELD_REASON="ASR 端口不可用：${value}（占用：$(port_owner "$value" | cut -c1-80)）"
+        return 1
+      fi
+      ;;
+    resident_mode)
+      case "$value" in ''|pm2|manual) ;; *) FIELD_REASON="无效的常驻方式：${value}（pm2|manual）"; return 1 ;; esac
+      ;;
+    lan_mode)
+      case "$value" in ask|on|off|none) ;; *) FIELD_REASON="无效的局域网选项：${value}（on|off）"; return 1 ;; esac
+      ;;
+    components)
+      case "$value" in *[!a-z,]*|'') FIELD_REASON="无效的组件列表：${value}"; return 1 ;; esac
+      ;;
+    *)
+      FIELD_REASON="未知字段：${field}"
+      return 1
+      ;;
+  esac
+  return 0
+}
+
+# Field name of a form variable: PREFIX -> prefix, ASR_MODEL_DIR -> asr_model_dir.
+field_of() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+
 prompt_path() {
   local varname="$1"
   local label="$2"
   local cur="${!varname}"
-  local v
+  local v field
+  field="$(field_of "$varname")"
   while :; do
     v="$(ui_inputbox "$label" "请输入${label}" "$cur")"
     v="$(expand_path "${v:-$cur}")"
     if dir_ok "$v"; then
       [ -f "$v/config.json" ] && say "检测到已有配置，将复用/升级：${v}/config.json"
+    fi
+    if check_field "$field" "$v"; then
       printf -v "$varname" '%s' "$v"
       return 0
     fi
-    say "${label} 不可写或不存在：${v}"
+    say "$FIELD_REASON"
     noninteractive_or_no_tty && return 1
     cur="$v"
   done
@@ -547,32 +681,23 @@ port_owned_by_gateway() { port_owner "$1" | grep -q "nanobot-gateway"; }
 prompt_port() {
   local varname="$1"
   local label="$2"
-  local other="$3"
   local cur="${!varname}"
-  local v owner
+  local v field
+  field="$(field_of "$varname")"
   while :; do
     v="$(ui_inputbox "$label" "请输入${label}" "$cur")"
     v="${v:-$cur}"
-    if ! is_port "$v"; then
-      say "无效端口：${v}"
-    elif [ "$v" = "$other" ]; then
-      say "不能与另一个网关端口相同"
-    elif port_in_use "$v" && ! port_owned_by_gateway "$v"; then
-      owner="$(port_owner "$v" | sed 's/^ *//' | cut -c1-100)"
-      say "端口 ${v} 被占用：${owner}"
-    else
+    if check_field "$field" "$v"; then
       port_in_use "$v" && say "端口 ${v} 由现有网关占用，安装时将接管"
       printf -v "$varname" '%s' "$v"
       return 0
     fi
+    say "$FIELD_REASON"
     noninteractive_or_no_tty && return 1
     cur="$v"
   done
 }
 
-tts_dir_ok() { [ -f "$TTS_DIR/ecosystem.tts.config.js" ]; }
-asr_dir_ok() { [ -x "$ASR_DIR/start-asr.sh" ]; }
-asr_model_ok() { [ -f "$ASR_MODEL_DIR/config.json" ] && ls "$ASR_MODEL_DIR"/*.safetensors >/dev/null 2>&1; }
 metax_image_ok() { command -v docker >/dev/null 2>&1 && docker image inspect "$METAX_IMAGE" >/dev/null 2>&1; }
 
 screen_paths() {
@@ -580,8 +705,8 @@ screen_paths() {
   prompt_path PREFIX "安装目录" || return 1
   if selected main; then
     prompt_path DATA_DIR "数据目录" || return 1
-    prompt_port GW_PORT "网关端口" "$WS_PORT" || return 1
-    prompt_port WS_PORT "WS 端口" "$GW_PORT" || return 1
+    prompt_port GW_PORT "网关端口" || return 1
+    prompt_port WS_PORT "WS 端口" || return 1
   fi
   return 0
 }
@@ -589,39 +714,25 @@ screen_paths() {
 screen_voice() {
   local v choice
   if selected tts; then
-    while ! tts_dir_ok; do
+    while ! check_field tts_dir "$TTS_DIR"; do
       prompt_path TTS_DIR "TTS 目录" || return 1
-      tts_dir_ok || { say "目录缺少 ecosystem.tts.config.js：${TTS_DIR}"; noninteractive_or_no_tty && return 1; }
     done
     v="$(ui_inputbox "TTS 端口" "请输入 TTS 端口" "$TTS_PORT")"
     v="${v:-$TTS_PORT}"
-    if ! is_port "$v"; then
-      say "无效 TTS 端口：${v}"
-      return 1
-    fi
-    if port_in_use "$v" && ! pm2_owns nanobot-tts "$TTS_DIR"; then
-      say "TTS 端口 ${v} 被占用：$(port_owner "$v" | sed 's/^ *//' | cut -c1-90)"
-      return 1
-    fi
+    check_field tts_port "$v" || { say "$FIELD_REASON"; return 1; }
     TTS_PORT="$v"
   fi
   if selected asr; then
-    while ! asr_dir_ok; do
+    while ! check_field asr_dir "$ASR_DIR"; do
       prompt_path ASR_DIR "ASR 目录" || return 1
-      asr_dir_ok || { say "目录缺少 start-asr.sh：${ASR_DIR}"; noninteractive_or_no_tty && return 1; }
     done
-    while ! asr_model_ok; do
+    while ! check_field asr_model_dir "$ASR_MODEL_DIR"; do
       prompt_path ASR_MODEL_DIR "ASR 模型目录" || return 1
-      asr_model_ok || { say "模型目录需含 config.json 与 *.safetensors：${ASR_MODEL_DIR}"; noninteractive_or_no_tty && return 1; }
     done
     v="$(ui_inputbox "ASR GPU" "请输入 GPU 编号" "$ASR_GPU")"
-    case "$v" in ''|*[!0-9]*) say "无效 GPU 编号：${v}"; return 1 ;; esac
-    [ "$MX_GPU_COUNT" -gt 0 ] && [ "$v" -ge "$MX_GPU_COUNT" ] && { say "GPU 编号超出范围（共 ${MX_GPU_COUNT} 张）"; return 1; }
+    check_field asr_gpu "$v" || { say "$FIELD_REASON"; return 1; }
     ASR_GPU="$v"
-    if ! is_port "$ASR_PORT" || { port_in_use "$ASR_PORT" && ! port_owner "$ASR_PORT" | grep -q "docker-proxy"; }; then
-      say "ASR 端口不可用：${ASR_PORT}（占用：$(port_owner "$ASR_PORT" | cut -c1-80)）"
-      return 1
-    fi
+    check_field asr_port "$ASR_PORT" || { say "$FIELD_REASON"; return 1; }
     if ! metax_image_ok; then
       ui_msgbox "缺少厂商镜像" "未找到镜像：
 ${METAX_IMAGE}
@@ -1032,7 +1143,7 @@ handle_step_failure() {
       retry) return 0 ;;
       skip) return 1 ;;
       log) ui_textfile "日志" "$LOG_FILE" ;;
-      *) exit "$EXIT_FAIL" ;;
+      *) ui_step "$name" aborted; exit "$EXIT_FAIL" ;;
     esac
   done
 }
@@ -1041,28 +1152,36 @@ run_steps() {
   build_steps
   local n=${#STEPS[@]} i name percent failed=0
   STATUS=()
-  for ((i = 0; i < n; i++)); do STATUS[$i]="pending"; done
+  for ((i = 0; i < n; i++)); do
+    STATUS[$i]="pending"
+    ui_step "${STEPS[$i]}" pending
+  done
   say "开始执行 ${n} 个步骤"
   for ((i = 0; i < n; i++)); do
     name="${STEPS[$i]}"
     percent=$((i * 100 / n))
     if "detect_${name}"; then
       STATUS[$i]="skipped"
+      ui_step "$name" already_ready
       ui_gauge "$percent" "已就绪，跳过：${name}"
       continue
     fi
     while :; do
       ui_gauge "$percent" "执行：${name}"
+      ui_step "$name" running
       log "==== step ${name} start"
       if "run_${name}" >> "$LOG_FILE" 2>&1; then
         STATUS[$i]="done"
+        ui_step "$name" done
         say "✔ ${name}"
         break
       fi
       log "==== step ${name} failed"
       say "✘ ${name}"
+      ui_step "$name" failed
       if handle_step_failure "$name"; then continue; fi
       STATUS[$i]="failed"
+      ui_step "$name" skipped
       failed=1
       break
     done
