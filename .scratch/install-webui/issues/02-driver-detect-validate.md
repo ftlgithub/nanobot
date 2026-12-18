@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/02-driver-detect-validate
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/3 head `fff2e584f`（base `sync/v0.4.2`）
@@ -41,7 +41,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - 结论：**PASS_WITH_RISK（full）6/6**，无 Blocker/P1；P3 见 `## QA Evidence`
 - head：`fff2e584f`（验收期间 `git ls-remote refs/pull/3/head` 一致未动；相对上轮 `b6b1594` 仅 `usage()` +2 行，代码零运行时改动）
 - 门禁：PR #3 review thread 1 条已 resolve（GraphQL `isResolved=true`，未解决 0）；`--help` 已补 `--driver/--action` 两行（独立确认）
@@ -84,3 +84,7 @@ design-delta: n/a（本票 Design 为 n/a；仅 usage 文本补充，无设计�
 - 已关闭上轮 P3：`--help` 已补记 `--driver/--action`（fff2e584f 独立核对）；PR #3 review thread 已用 GH API 独立核为 0 未解决。
 
 - 2026-12-18 dev 补记：分支已 rebase 到最新 base（origin/sync/v0.4.2），丢弃两张互相抵消的「票面取 main 版」提交，只保留代码提交；新 head `afb6f78`（PR #3 已 force-push，install-stack 测试 79/0）。内容等价，QA 请按新 head 复验。
+
+## Outcome
+
+PR #3 merged by merge-butler at 19f15cdff; tests: bash packaging/tests/install-stack.test.sh PASS=79 FAIL=0 (head afb6f78ab, merge commit 19f15cdff)
