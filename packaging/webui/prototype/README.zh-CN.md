@@ -4,19 +4,19 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | 原型已定稿方向，**采用哪套原型待定**（index 六屏表单 / timeline 阶段时间线） |
+| 状态 | **已定：采用 index 六屏分步表单原型**（2026-12-18）；timeline 仅保留作参考 |
 | 日期 | 2026-12-18 |
 | 交互稿 | `packaging/docs/INSTALL-WEBUI-WIZARD.zh-CN.md` |
 | 原型文件 | `packaging/webui/prototype/index.html`、`timeline.html` |
 | 截图 | `packaging/webui/prototype/screens/` |
-| 后端 | 复用 `install-stack.sh --yes` / `--uninstall --yes`，不复制安装逻辑 |
+| 后端 | 复用 `install-stack.sh`（驱动协议：`--driver --action detect/validate/install/uninstall`），不复制安装逻辑 |
 
 ## 1. 两套原型
 
 | 原型 | 形态 | 适合 |
 |---|---|---|
-| `index.html` | 六屏分步表单（步骤条 + 表单 + 右侧摘要） | 安装器主流程，逐屏校验清晰 |
-| `timeline.html` | 单页阶段时间线（阶段名 + 卡片 + 内联输入） | 一屏总览、执行过程与结果回顾 |
+| `index.html` | 六屏分步表单（步骤条 + 表单 + 右侧摘要） | **已采用**：安装器主流程，逐屏校验清晰 |
+| `timeline.html` | 单页阶段时间线（阶段名 + 卡片 + 内联输入） | 未采用，仅作参考 |
 
 两套内容一致，只是组织方式不同。共同设计语言如下。
 
@@ -112,7 +112,7 @@
 
 ## 6. 实施建议
 
-1. 先定采用哪套原型，再按 `INSTALL-WEBUI-WIZARD.zh-CN.md` 的页面清单实现。
+1. 已确定采用 `index.html` 六屏表单原型，按 `INSTALL-WEBUI-WIZARD.zh-CN.md` 的页面清单实现。
 2. 前端保持零依赖、离线资源；后端用系统 `python3` 标准库。
 3. 所有安装动作只调用 `install-stack.sh`，Web 端不复制安装逻辑。
 4. 开发完成后在 Kylin 主机用独立端口验证，确认不影响其他 PM2 应用。
