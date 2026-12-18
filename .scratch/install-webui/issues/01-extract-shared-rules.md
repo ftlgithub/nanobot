@@ -10,8 +10,8 @@
 
 **模块:** `packaging/install-stack.sh`、`packaging/tests/install-stack.test.sh`
 
-> 🟡
-**Status:** in-progress
+> 🟣
+**Status:** in-review
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/2 head `8e927d2`（base `sync/v0.4.2`）
