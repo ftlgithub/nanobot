@@ -167,3 +167,12 @@ mixed
 **Prior art**：`packaging/tests/install-stack.test.sh` 的黑盒桩 harness；仓库 `cli/*.test.ts` 的 `node --test` 用法。
 
 **手工验收**：在 Kylin 主机用独立端口跑完整安装与卸载，确认不影响其他 PM2 应用，并对照原型逐屏检查视觉。
+
+## 交接记录（2026-12-18）
+
+- feature-slug: `install-webui`
+- spec: `.scratch/install-webui/spec.md`
+- 票：`.scratch/install-webui/issues/`（9 张，全部 `ready-for-agent`）
+- 就绪（无阻塞）：01
+- 依赖：02 ← 01；03 ← 02；04 ← 03；05 ← 02；06 ← 05；07 ← 03 + 06；08 ← 04 + 07；09 ← 07 + 08
+- 建议 frontier：01 → 02 → 03 / 05 并行 → 04 / 06 → 07 → 08 → 09
