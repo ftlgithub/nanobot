@@ -92,7 +92,7 @@ install-stack.sh --version
   [ ] TTS 开放局域网（TTS_HOST=0.0.0.0）
 ```
 
-规则：未装主包时主程序强制勾选；选了 TTS/ASR 但 glibc <2.28 时置灰并说明原因。
+规则：组件均可选（主程序与 TTS/ASR 可分机部署）；选了 TTS/ASR 但 glibc <2.28 时置灰并说明原因。
 
 ### 屏幕 3：路径与端口
 
@@ -114,6 +114,7 @@ install-stack.sh --version
 | ASR 模型目录 | `/data/models/Qwen3-ASR-0.6B` | 必须含 `config.json` 与 `*.safetensors` |
 | ASR GPU / 端口 | 1 / 9100 | 端口空闲 |
 | 常驻方式 | PM2（推荐共享主机）或手工 | PM2 需 pm2 与 root/sudo |
+| TTS 端口 | `8081` | 被其他程序占用时可改 |
 | TTS 绑定地址 | `127.0.0.1` | 需要局域网时选 `0.0.0.0` |
 | 局域网网关访问 | 保持现状 | 「开放」会允许非回环 peer 取 bootstrap（无鉴权，需防火墙白名单）；「关闭并还原」恢复仅本机 |
 

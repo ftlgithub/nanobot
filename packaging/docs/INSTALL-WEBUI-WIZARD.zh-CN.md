@@ -72,7 +72,7 @@ cd nanobot-delivery-v0.4.2
 
 - 复选项：主程序、extras、TTS、ASR。
 - 不可用组件置灰并显示原因（如 glibc < 2.28、无沐曦卡、无 docker）。
-- 未检测到已安装主程序时，主程序强制勾选且不可取消。
+- 各组件均可选：主程序、TTS、ASR 可分别部署在不同主机（如 AI 主机只装 TTS/ASR，应用服务器只装主程序）。
 - 每个组件右侧显示简短说明与预计磁盘占用。
 - 底部：`[上一步] [下一步]`。
 
@@ -95,6 +95,7 @@ cd nanobot-delivery-v0.4.2
 | 输入 | 默认 | 说明 |
 |---|---|---|
 | TTS 目录 | `/opt/nanobot-tts-linux-x64-metax-v0.4.2` | 校验 `ecosystem.tts.config.js` |
+| TTS 端口 | `8081` | 1–65535；被占用且不属于本栈时阻止 |
 | TTS 绑定 | `127.0.0.1` | 单选：仅本机 / 局域网（0.0.0.0） |
 | ASR 目录 | `/opt/nanobot-asr-linux-x64-metax-v0.4.2` | 校验 `start-asr.sh` |
 | ASR 模型目录 | `/data/models/Qwen3-ASR-0.6B` | 校验 `config.json` 与 `*.safetensors` |

@@ -32,7 +32,7 @@
                 └──────────────────┘
 ```
 
-- **必需**：耘智管家主包。
+- **主程序**：通常部署在应用服务器；AI 主机可只装 TTS/ASR（主程序可选）。
 - **可选**：TTS、ASR 按需安装。
 - 语音服务与网关解耦：扩展直接访问本机（或局域网）语音端口；网关只负责对话与语音转写请求的转发。
 
@@ -46,7 +46,7 @@
 | GPU | 语音服务固定用 GPU1（GPU0 通常已部署大模型）；安装前用 `mx-smi --show-memory` 确认 GPU1 余量 ≥ 20 GB |
 | 磁盘 | 主包解压约 1 GB；TTS 包 7.9 GB（解压约 13 GB）；ASR 45 MB + 模型 1.8 GB |
 | 内存 | TTS 常驻约 11 GB，ASR 容器约数 GB，建议 ≥ 32 GB |
-| 端口 | 18790、8765（网关）；8081、9100（语音）需空闲 |
+| 端口 | 18790、8765（网关）；TTS（默认 8081，可用 `TTS_PORT` 覆盖）、9100（ASR）需空闲 |
 | 工具 | `tar`、`curl`、`pm2`（宿主，TTS 用）、`docker`（ASR 用） |
 | 网络 | 安装全程可离线；ASR 需提前准备模型与厂商镜像 |
 
@@ -208,7 +208,7 @@ bash install-voice.sh status             # PM2 列表 + 端口健康 + systemd �
 bash install-voice.sh gateway uninstall  # 只移除自己的应用与单元
 ```
 
-可用环境变量：`NANOBOT_PREFIX`、`NANOBOT_DATA_DIR`、`PM2_NS`（默认 `nanobot`）、`TTS_DIR`、`ASR_DIR`、`TTS_HOST`、`SYSTEMD=auto|yes|no`。
+可用环境变量：`NANOBOT_PREFIX`、`NANOBOT_DATA_DIR`、`PM2_NS`（默认 `nanobot`）、`TTS_DIR`、`ASR_DIR`、`TTS_HOST`、`TTS_PORT`、`SYSTEMD=auto|yes|no`。
 
 安装后的 PM2 应用名：
 
@@ -272,10 +272,11 @@ curl -s -X POST http://127.0.0.1:8081/v1/audio/speech \
   -d '{"input":"测试","stream":true,"language":"auto"}' -o /tmp/t.b64
 ```
 
+- 端口默认 8081，若被其他程序占用，用 `TTS_PORT=<端口>` 启动（扩展里的 TTS 地址也要改成同一端口）。
 - 默认只监听 `127.0.0.1`。需要局域网访问（如扩展在别的电脑上）时：
 
 ```bash
-TTS_HOST=0.0.0.0 pm2 restart nanobot-tts --update-env
+TTS_HOST=0.0.0.0 TTS_PORT=8081 pm2 restart nanobot-tts --update-env
 # 并在防火墙放行：firewall-cmd --permanent --add-port=8081/tcp && firewall-cmd --reload
 ```
 
@@ -354,7 +355,7 @@ bash nbctl.sh restart
 |---|---|---|---|---|---|
 | 耘智管家网关 HTTP | 18790 | `nbctl.sh` | — | — | 数秒 |
 | 耘智管家网关 WS / WebUI | 8765 | `nbctl.sh` | — | — | 数秒 |
-| TTS | 8081 | PM2 `nanobot-tts` | GPU1 | 约 6 GB | 约 50 秒 |
+| TTS | 8081（`TTS_PORT`） | PM2 `nanobot-tts` | GPU1 | 约 6 GB | 约 50 秒 |
 | ASR | 9100 | 容器 `qwen3-asr` | GPU1 | 约 9 GB | 4–5 分钟 / 重启约 140 秒 |
 
 ## 10. 常见问题

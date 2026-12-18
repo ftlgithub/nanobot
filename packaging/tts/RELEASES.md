@@ -12,9 +12,10 @@ loaded via `PYTHONPATH`).
 
 | Tarball | Size | SHA-256 |
 |---|---|---|
-| `nanobot-tts-linux-x64-metax-v0.4.2.tar.gz` | 7.9 GB | `17feec17e382c9a4764a28a09a664f90bbb4dd4121fa6c9feef1937287e88b8d` |
+| `nanobot-tts-linux-x64-metax-v0.4.2.tar.gz` | 7.9 GB | `3bb7771214885397b9841af2b33e90e0b4410822ae95524c1b127f063800a17b` |
 
-Recut on 2026-12-16 so the shipped PM2 config carries the optional LAN bind:
+Recut on 2026-12-18 so the shipped PM2 config carries the optional TTS port
+(`TTS_PORT`, default 8081) as well as the 2026-12-16 LAN bind:
 `TTS_HOST=0.0.0.0` makes the service listen on all interfaces (default stays
 `127.0.0.1`). The earlier artifact `6c4e84b8…` is superseded.
 

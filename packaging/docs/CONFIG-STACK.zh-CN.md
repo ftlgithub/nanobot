@@ -37,7 +37,7 @@
 |---|---|---|---|
 | 动环系统地址 | 扩展注入内容的平台页面地址（可多行，每行一个） | 完整 URL，含 `http://` | `http://192.168.12.42` |
 | 耘智管家网关地址 | 耘智管家网关的 WebSocket 地址 | `主机:端口`，**不带协议** | `192.168.12.26:8765` |
-| 语音合成地址（TTS） | TTS 服务地址 | 完整 URL | `http://192.168.12.26:8081` |
+| 语音合成地址（TTS） | TTS 服务地址 | 完整 URL | `http://192.168.12.26:8081`（端口与 `TTS_PORT` 一致） |
 | 客户端标识 | 扩展在网关侧的 client id | 字母/数字/短横线 | `dct-extension`（默认） |
 | 语言 | 扩展界面语言 | 下拉选择 | 跟随系统 |
 | 主题 | 扩展主题 | 下拉选择 | 跟随系统 |
@@ -263,7 +263,7 @@ firewall-cmd --reload
 |---|---|---|
 | `donghuanUrls` | 扩展选项 | `http://192.168.12.42` |
 | `gatewayHost` | 扩展选项 | `192.168.12.26:8765` |
-| `ttsServerUrl` | 扩展选项 | `http://192.168.12.26:8081` |
+| `ttsServerUrl` | 扩展选项 | `http://192.168.12.26:8081`（按 TTS_PORT） |
 | `clientId` | 扩展选项 | `dct-extension` |
 | `providers.<name>.apiBase` | config.json / WebUI | `http://localhost:33301/v1` |
 | `modelPresets.<name>.model` | config.json / WebUI | `Qwen3.6-27B-W8A8` |

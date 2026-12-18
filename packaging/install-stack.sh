@@ -33,6 +33,7 @@ WS_PORT=8765
 TTS_HOST="127.0.0.1"
 ASR_GPU=1
 ASR_PORT=9100
+TTS_PORT="${TTS_PORT:-8081}"
 REPORT_DIR=""
 LAN_MODE="ask"         # ask | on | off | none
 PLATFORM_URL=""
@@ -236,6 +237,7 @@ usage() {
   --tts-host ADDR       TTS 绑定地址（默认 127.0.0.1，可 0.0.0.0）
   --asr-gpu N           ASR 使用的 GPU（默认 1）
   --asr-port N          ASR 端口（默认 9100）
+  --tts-port N          TTS 端口（默认 8081）
   --tts-dir DIR         TTS 安装目录
   --asr-dir DIR         ASR 安装目录
   --asr-model-dir DIR   ASR 模型目录
@@ -282,6 +284,7 @@ parse_args() {
       --tts-host) need_value "$@"; TTS_HOST="$2"; shift ;;
       --asr-gpu) need_value "$@"; ASR_GPU="$2"; shift ;;
       --asr-port) need_value "$@"; ASR_PORT="$2"; shift ;;
+      --tts-port) need_value "$@"; TTS_PORT="$2"; shift ;;
       --tts-dir) need_value "$@"; TTS_DIR="$2"; shift ;;
       --asr-dir) need_value "$@"; ASR_DIR="$2"; shift ;;
       --asr-model-dir) need_value "$@"; ASR_MODEL_DIR="$2"; shift ;;
@@ -383,7 +386,7 @@ detect_env() {
 
   PORT_BUSY=""
   local p
-  for p in "$GW_PORT" "$WS_PORT" 8081 9100; do
+  for p in "$GW_PORT" "$WS_PORT" "$TTS_PORT" 9100; do
     if port_in_use "$p"; then PORT_BUSY+="$p "; fi
   done
 }
@@ -459,7 +462,7 @@ env_report() {
       [ -n "$owner" ] && lines+=("  $bp: $owner")
     done
   else
-    lines+=("端口：${GW_PORT}/${WS_PORT}/8081/9100 空闲")
+    lines+=("端口：${GW_PORT}/${WS_PORT}/${TTS_PORT}/9100 空闲")
   fi
   lines+=("工具：pm2=$([ "$HAS_PM2" = 1 ] && echo 有 || echo 无) docker=$([ "$HAS_DOCKER" = 1 ] && echo 有 || echo 无) whiptail=$([ "$HAS_WHIPTAIL" = 1 ] && echo 有 || echo 无)")
   local c
@@ -590,6 +593,17 @@ screen_voice() {
       prompt_path TTS_DIR "TTS 目录" || return 1
       tts_dir_ok || { say "目录缺少 ecosystem.tts.config.js：${TTS_DIR}"; noninteractive_or_no_tty && return 1; }
     done
+    v="$(ui_inputbox "TTS 端口" "请输入 TTS 端口" "$TTS_PORT")"
+    v="${v:-$TTS_PORT}"
+    if ! is_port "$v"; then
+      say "无效 TTS 端口：${v}"
+      return 1
+    fi
+    if port_in_use "$v" && ! pm2_owns nanobot-tts "$TTS_DIR"; then
+      say "TTS 端口 ${v} 被占用：$(port_owner "$v" | sed 's/^ *//' | cut -c1-90)"
+      return 1
+    fi
+    TTS_PORT="$v"
   fi
   if selected asr; then
     while ! asr_dir_ok; do
@@ -664,7 +678,7 @@ build_plan() {
   fi
   selected extras && PLAN_ITEMS+=("安装 extras → ${PREFIX}/workspace")
   if selected tts; then
-    PLAN_ITEMS+=("安装 TTS → ${TTS_DIR}（端口 8081，$([ "$TTS_HOST" = "0.0.0.0" ] && echo 局域网 || echo 仅本机)）")
+    PLAN_ITEMS+=("安装 TTS → ${TTS_DIR}（端口 ${TTS_PORT}，$([ "$TTS_HOST" = "0.0.0.0" ] && echo 局域网 || echo 仅本机)）")
   fi
   selected asr && PLAN_ITEMS+=("安装 ASR → 容器 qwen3-asr（GPU${ASR_GPU}，端口 ${ASR_PORT}）")
   if [ "$RESIDENT_MODE" = "pm2" ] && { selected main || selected tts; }; then
@@ -854,10 +868,10 @@ run_gateway() {
 # ---- tts
 tts_listens_on() {
   local want="$1"
-  ss -ltn 2>/dev/null | awk 'NR>1{print $4}' | grep -qE "^${want}:8081$"
+  ss -ltn 2>/dev/null | awk 'NR>1{print $4}' | grep -qE "^${want}:${TTS_PORT}$"
 }
 detect_tts() {
-  curl -s -m 2 -o /dev/null "http://127.0.0.1:8081/health" || return 1
+  curl -s -m 2 -o /dev/null "http://127.0.0.1:${TTS_PORT}/health" || return 1
   if [ "$TTS_HOST" = "0.0.0.0" ]; then tts_listens_on 0.0.0.0 || return 1; fi
   if command -v pm2 >/dev/null 2>&1; then pm2_owns nanobot-tts "$TTS_DIR" || return 1; fi
   return 0
@@ -868,11 +882,11 @@ run_tts() {
     local iv="$SCRIPT_DIR/install-voice.sh"
     [ -x "$iv" ] || iv="$(find_delivery_file 'install-voice.sh' || true)"
     [ -n "$iv" ] && [ -f "$iv" ] || { say "缺少 install-voice.sh"; return 1; }
-    TTS_HOST="$TTS_HOST" TTS_DIR="$TTS_DIR" bash "$iv" tts install
+    TTS_HOST="$TTS_HOST" TTS_PORT="$TTS_PORT" TTS_DIR="$TTS_DIR" bash "$iv" tts install
   else
-    ( cd "$TTS_DIR" && TTS_HOST="$TTS_HOST" pm2 start ecosystem.tts.config.js --only nanobot-tts )
+    ( cd "$TTS_DIR" && TTS_HOST="$TTS_HOST" TTS_PORT="$TTS_PORT" pm2 start ecosystem.tts.config.js --only nanobot-tts )
   fi
-  wait_http "http://127.0.0.1:8081/health" 200 180
+  wait_http "http://127.0.0.1:${TTS_PORT}/health" 200 180
 }
 
 # ---- asr
@@ -1095,7 +1109,7 @@ write_report() {
       echo "- 网关/WebUI：http://$(host_ip):${WS_PORT}"
       echo "- 网关健康检查：http://127.0.0.1:${GW_PORT}/health"
     fi
-    selected tts && echo "- TTS：http://$(host_ip):8081"
+    selected tts && echo "- TTS：http://$(host_ip):${TTS_PORT}"
     selected asr && echo "- ASR：http://127.0.0.1:${ASR_PORT}/v1/audio/transcriptions"
     echo
     echo "## 浏览器扩展选项"
@@ -1104,7 +1118,7 @@ write_report() {
     echo "|---|---|"
     echo "| 平台地址 | ${PLATFORM_URL:-<填写动环平台地址>} |"
     echo "| 网关地址 | $(host_ip):${WS_PORT} |"
-    echo "| 语音合成地址 | http://$(host_ip):8081 |"
+    echo "| 语音合成地址 | http://$(host_ip):${TTS_PORT} |"
     echo "| 客户端标识 | dct-extension |"
     echo
     echo "## 网关转写配置片段"
@@ -1349,29 +1363,8 @@ screen_select() {
     esac
   done
   [ -n "$SELECTED" ] || { say "没有选择任何可安装的组件"; return "$EXIT_FAIL"; }
-  case " $SELECTED " in
-    *" main "*) ;;
-    *)
-      if ! main_installed; then
-        SELECTED="main $SELECTED"
-        say "未检测到已安装的主程序，已强制加入 main"
-      fi ;;
-  esac
   say "已选择：$SELECTED"
   return 0
-}
-
-main_installed() {
-  local p
-  # An explicit --prefix defines the instance under management.
-  if [ -n "$PREFIX" ]; then
-    [ -x "$PREFIX/python/bin/nanobot" ]
-    return
-  fi
-  for p in "$HOME/dct-ai" "$HOME/nanobot-offline" /root/dct-ai /opt/dct-ai /opt/nanobot-offline; do
-    [ -x "$p/python/bin/nanobot" ] && return 0
-  done
-  return 1
 }
 
 screen_check() {

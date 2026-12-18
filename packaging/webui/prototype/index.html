@@ -50,7 +50,11 @@
   .choice .t{font-weight:600}
   .choice .d{color:var(--muted);font-size:12.5px}
   .choice .tag{margin-left:auto}
+  .choice.disabled{opacity:.55;cursor:not-allowed;background:#fafafa}
+  .choice.disabled:hover{border-color:var(--line)}
+  .choice .why{display:block;color:var(--err);font-size:12px;margin-top:2px}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .grid .full,.form .full{grid-column:1/-1}
   @media(max-width:640px){.grid{grid-template-columns:1fr}}
   label.f{display:block;font-size:12.5px;color:var(--muted);margin-bottom:5px}
   input[type=text],input[type=number],select{width:100%;border:1px solid var(--line);border-radius:9px;
@@ -123,10 +127,10 @@
       <h1>选择安装内容</h1>
       <p class="lede">不需要的组件不要勾选，互不影响。</p>
       <div class="card">
-        <label class="choice"><input type="checkbox" checked onchange="sync()"><span><span class="t">耘智管家主程序</span><br><span class="d">网关、WebUI、扩展对接 · 已安装将复用/升级</span></span><span class="tag pill info">必需</span></label>
-        <label class="choice"><input type="checkbox" onchange="sync()"><span><span class="t">extras</span><br><span class="d">内部 skill / CLI App / MCP · 约 6 MB</span></span></label>
-        <label class="choice"><input type="checkbox" checked onchange="sync()"><span><span class="t">TTS 语音合成</span><br><span class="d">Qwen3-TTS 1.7B · GPU1 · 约 13 GB 磁盘</span></span><span class="tag pill ok">✔ 可安装</span></label>
-        <label class="choice"><input type="checkbox" checked onchange="sync()"><span><span class="t">ASR 语音识别</span><br><span class="d">Qwen3-ASR-0.6B · vLLM · GPU1 · 需模型与镜像</span></span><span class="tag pill ok">✔ 可安装</span></label>
+        <label class="choice"><input type="checkbox" checked onchange="syncAll()"><span><span class="t">耘智管家主程序</span><br><span class="d">网关、WebUI、扩展对接 · 已安装将复用/升级</span></span></label>
+        <label class="choice"><input type="checkbox" onchange="syncAll()"><span><span class="t">extras</span><br><span class="d">内部 skill / CLI App / MCP · 约 6 MB</span></span></label>
+        <label class="choice"><input type="checkbox" checked onchange="syncAll()"><span><span class="t">TTS 语音合成</span><br><span class="d">Qwen3-TTS 1.7B · GPU1 · 约 13 GB 磁盘</span></span><span class="tag pill ok">✔ 可安装</span></label>
+        <label class="choice disabled"><input type="checkbox" disabled><span><span class="t">ASR 语音识别</span><br><span class="d">Qwen3-ASR-0.6B · vLLM · GPU1</span><span class="why">✘ 不可安装：未检测到厂商镜像或模型目录</span></span><span class="tag pill err">✘ 不可安装</span></label>
       </div>
       <div class="actions"><button class="btn" onclick="go('detect')">上一步</button><button class="btn primary" onclick="go('params')">下一步</button></div>
     </div>
@@ -138,21 +142,22 @@
       <div class="card">
         <h2>主程序</h2>
         <div class="grid">
-          <div><label class="f">安装目录</label><input type="text" value="/root/dct-ai"></div>
-          <div><label class="f">数据目录</label><input type="text" value="/root/dct-ai/data"></div>
-          <div><label class="f">网关端口</label><input type="number" value="18790"></div>
-          <div><label class="f">WS 端口</label><input type="number" value="8765"></div>
+          <div><label class="f">安装目录</label><input type="text" id="in-prefix" value="/root/dct-ai"></div>
+          <div><label class="f">数据目录</label><input type="text" id="in-data" value="/root/dct-ai/data"></div>
+          <div><label class="f">网关端口</label><input type="number" id="in-gw" value="18790"></div>
+          <div><label class="f">WS 端口</label><input type="number" id="in-ws" value="8765"></div>
         </div>
       </div>
       <div class="card">
         <h2>语音</h2>
         <div class="grid">
-          <div><label class="f">TTS 目录</label><input type="text" value="/opt/nanobot-tts-linux-x64-metax-v0.4.2"></div>
-          <div><label class="f">TTS 绑定</label><select><option>127.0.0.1（仅本机）</option><option selected>0.0.0.0（局域网）</option></select></div>
+          <div class="full"><label class="f">TTS 目录</label><input type="text" value="/opt/nanobot-tts-linux-x64-metax-v0.4.2"></div>
+          <div><label class="f">TTS 绑定</label><select id="in-tts-host"><option value="127.0.0.1">127.0.0.1（仅本机）</option><option value="0.0.0.0" selected>0.0.0.0（局域网）</option></select></div>
+          <div><label class="f">TTS 端口</label><input type="number" id="in-tts-port" value="8081"></div>
           <div><label class="f">ASR 模型目录</label><input type="text" value="/data/models/Qwen3-ASR-0.6B"></div>
           <div><label class="f">ASR GPU / 端口</label><input type="text" value="1 / 9100"></div>
-          <div><label class="f">常驻方式</label><select><option selected>PM2（隔离管理）</option><option>手工</option></select></div>
-          <div><label class="f">局域网网关访问</label><select><option selected>保持现状</option><option>开放</option><option>关闭并还原</option></select></div>
+          <div><label class="f">常驻方式</label><select id="in-resident"><option value="PM2（隔离）" selected>PM2（隔离管理）</option><option value="手工">手工</option></select></div>
+          <div><label class="f">局域网网关访问</label><select id="in-lan-gw"><option selected>保持现状</option><option>开放</option><option>关闭并还原</option></select></div>
         </div>
         <p class="hint">提示：局域网开放后接口无鉴权，仅建议在可信内网并配合防火墙白名单使用。</p>
       </div>
@@ -213,7 +218,6 @@
       </div>
       <div class="card">
         <h2>浏览器扩展选项</h2>
-        <div class="kv"><span class="k">平台地址</span><span class="v">http://192.168.12.42</span><button class="copy">复制</button></div>
         <div class="kv"><span class="k">网关地址</span><span class="v">192.168.12.26:8765</span><button class="copy">复制</button></div>
         <div class="kv"><span class="k">语音合成地址</span><span class="v">http://192.168.12.26:8081</span><button class="copy">复制</button></div>
         <div class="kv"><span class="k">客户端标识</span><span class="v">dct-extension</span><button class="copy">复制</button></div>
@@ -231,11 +235,11 @@
     <div class="card">
       <h2>当前摘要</h2>
       <ul class="sum" style="list-style:none;padding:0;margin:0">
-        <li><span>组件</span><span id="sum-comp">主程序、TTS、ASR</span></li>
-        <li><span>安装目录</span><span><code>/root/dct-ai</code></span></li>
-        <li><span>端口</span><span>18790 / 8765 / 8081 / 9100</span></li>
-        <li><span>常驻</span><span>PM2（隔离）</span></li>
-        <li><span>局域网</span><span>TTS 开放 · 网关保持现状</span></li>
+        <li><span>组件</span><span id="sum-comp">主程序、TTS</span></li>
+        <li><span>安装目录</span><span id="sum-prefix"><code>/root/dct-ai</code></span></li>
+        <li><span>端口</span><span id="sum-ports">18790 / 8765 / 8081</span></li>
+        <li><span>常驻</span><span id="sum-resident">PM2（隔离）</span></li>
+        <li><span>局域网</span><span id="sum-lan">TTS 开放 · 网关保持现状</span></li>
       </ul>
       <div class="note">只操作本栈应用，不影响主机上其他 PM2 应用。</div>
     </div>
@@ -262,13 +266,25 @@
     document.querySelectorAll("#steps button").forEach(b => b.classList.toggle("on", b.dataset.id === id));
     window.scrollTo({top: 0});
   }
-  function sync() {
+  function syncAll() {
+    const val = id => (document.getElementById(id) || {}).value || "";
     const checks = [...document.querySelectorAll("#s-select input")];
     const names = ["主程序", "extras", "TTS", "ASR"];
     const picked = checks.map((c, i) => c.checked ? names[i] : null).filter(Boolean);
     document.getElementById("sum-comp").textContent = picked.length ? picked.join("、") : "未选择";
+    document.getElementById("sum-prefix").textContent = val("in-prefix") || "-";
+    const ports = [val("in-gw"), val("in-ws")];
+    if (picked.includes("TTS")) ports.push(val("in-tts-port") || "8081");
+    if (picked.includes("ASR")) ports.push("9100");
+    document.getElementById("sum-ports").textContent = ports.filter(Boolean).join(" / ") || "-";
+    document.getElementById("sum-resident").textContent = val("in-resident") || "-";
+    const tts = val("in-tts-host") === "0.0.0.0" ? "TTS 开放" : "TTS 仅本机";
+    document.getElementById("sum-lan").textContent = tts + " · 网关" + (val("in-lan-gw") || "保持现状");
   }
   go("detect");
+  document.querySelectorAll("#s-select input, #s-params input, #s-params select")
+    .forEach(el => { el.addEventListener("input", syncAll); el.addEventListener("change", syncAll); });
+  syncAll();
 </script>
 </body>
 </html>

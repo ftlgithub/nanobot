@@ -20,7 +20,7 @@
 |---|---|---|---|---|
 | 耘智管家网关 HTTP | 18790 | `nbctl.sh` | — | 独立 Python |
 | 耘智管家网关 WS/WebUI | 8765 | `nbctl.sh` | — | 同上 |
-| TTS | 8081 | PM2 `nanobot-tts` | GPU1 | KMD 3.8.1、MACA（随包） |
+| TTS | 8081（`TTS_PORT`） | PM2 `nanobot-tts` | GPU1 | KMD 3.8.1、MACA（随包） |
 | ASR | 9100 | docker `qwen3-asr` | GPU1 | 厂商镜像、模型目录 |
 
 ## 2. 环境探测（必须先做）
@@ -213,9 +213,11 @@ curl -s -X POST http://127.0.0.1:8081/v1/audio/speech \
 
 成功判据：`/health` 为 `{"status":"ok"}`；日志有 `CUDA graph captured!` 与 `Talker CUDA graph captured!`；`/tmp/tts.b64` 非空（多行 base64 WAV）。
 
+TTS 端口可用 `TTS_PORT` 覆盖（默认 8081）；扩展的 TTS 地址必须使用同一端口。
+
 必须保留的环境变量：`MACA_MPS_MODE=1`、`MACA_VISIBLE_DEVICES=1`、`CUDA_VISIBLE_DEVICES=1`、`PYTHONPATH=<pkg>/service`、`MACA_PATH`、`LD_LIBRARY_PATH`（含 `maca/lib`、`maca/lib64`、`maca/mxgpu_lib`）。缺少 `MACA_MPS_MODE` 时图捕获会静默挂死（CPU 100%、GPU 0%、无报错）。
 
-局域网访问（仅测试）：`TTS_HOST=0.0.0.0 pm2 restart nanobot-tts --update-env` + 防火墙白名单。接口无鉴权，测试后恢复。
+局域网访问（仅测试）：`TTS_HOST=0.0.0.0 TTS_PORT=8081 pm2 restart nanobot-tts --update-env` + 防火墙白名单。接口无鉴权，测试后恢复。
 
 ## 7. 安装 ASR
 

@@ -259,13 +259,14 @@ tts_install() {
   [ -f "$eco" ] || die "未找到 ${eco}（用 TTS_DIR 指定）"
   guard_own_app "$TTS_NAME" "$TTS_DIR"
   info "启动 ${TTS_NAME}（TTS，只操作该应用）"
-  ( cd "$TTS_DIR" && TTS_NAME="$TTS_NAME" TTS_HOST="${TTS_HOST:-}" pm2 start "$eco" --only "$TTS_NAME" >/dev/null )
+  ( cd "$TTS_DIR" && TTS_NAME="$TTS_NAME" TTS_HOST="${TTS_HOST:-}" TTS_PORT="$TTS_PORT" \
+      pm2 start "$eco" --only "$TTS_NAME" >/dev/null )
   if can_systemd; then
-    write_unit "$TTS_NAME" "$eco" "$TTS_NAME" "TTS_NAME=${TTS_NAME}" "TTS_HOST=${TTS_HOST:-127.0.0.1}"
+    write_unit "$TTS_NAME" "$eco" "$TTS_NAME" "TTS_NAME=${TTS_NAME}" "TTS_HOST=${TTS_HOST:-127.0.0.1}" "TTS_PORT=${TTS_PORT}"
   else
     warn "跳过 systemd 开机自启"
   fi
-  info "完成：curl http://127.0.0.1:8081/health"
+  info "完成：curl http://127.0.0.1:${TTS_PORT}/health"
 }
 
 # ---------------------------------------------------------------- stt
@@ -335,7 +336,7 @@ show_status() {
   # The WS channel may bind to a specific interface, not loopback.
   ws_host="$(hostname -I 2>/dev/null | awk '{print $1}')"
   ws_host="${ws_host:-127.0.0.1}"
-  for p in "$GW_PORT" "$WS_PORT" 8081 9090 9100; do
+  for p in "$GW_PORT" "$WS_PORT" "$TTS_PORT" 9090 9100; do
     local host=127.0.0.1
     case "$p" in
       "$WS_PORT") path=/webui/bootstrap; host="$ws_host" ;;
