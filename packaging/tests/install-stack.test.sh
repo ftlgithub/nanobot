@@ -312,6 +312,49 @@ check "purge exits 0"          '[ "$(run_wiz --uninstall --yes --purge --prefix 
 check "tts dir purged"         '[ ! -d "$CASE/tts" ]'
 check "prefix kept with data"  '[ -d "$CASE/prefix" ] && grep -q "未选择删除数据" "$OUT"'
 
+# 15. detection text: env_report is one renderer over the detection item model
+reset_case detect
+export FAKE_GPUS=2 FAKE_GPU_FREE_GB=26 FAKE_MEM_GB=125 FAKE_DISK_GB=650
+check "check mode exits 0"     '[ "$(run_wiz --check --components main)" = 0 ]'
+check "detect os line"         'grep -q "^操作系统：" "$OUT"'
+check "detect arch line"       'grep -Fqx "架构：x86_64" "$OUT"'
+check "detect libc line"       'grep -Fqx "C 库：glibc 2.38（主包 ≥2.17，TTS/ASR ≥2.28）" "$OUT"'
+check "detect gpu line"        'grep -Fqx "沐曦卡：2 张；GPU1 可用显存约 26 GB（ASR 建议 ≥20 GB）" "$OUT"'
+check "detect memory line"     'grep -qE "^内存：125 GB（可用 [0-9]+ GB；建议 ≥32 GB）$" "$OUT"'
+check "detect disk line"       'grep -Fqx "磁盘：/ 可用 650 GB" "$OUT"'
+check "detect ports line"      'grep -Fqx "端口：18790/8765/8081/9100 空闲" "$OUT"'
+check "detect tools line"      'grep -qE "^工具：pm2=有 docker=有 whiptail=(有|无)$" "$OUT"'
+check "detect component lines" 'grep -Fqx "组件 main：✔ 可安装" "$OUT" && grep -Fqx "组件 tts：✔ 可安装" "$OUT" && grep -Fqx "组件 asr：✔ 可安装" "$OUT"'
+
+# 16. detection warnings: low memory, low GPU memory, busy port with owner
+reset_case detect-warn
+export FAKE_GPUS=2 FAKE_GPU_FREE_GB=10 FAKE_MEM_GB=16 FAKE_DISK_GB=50
+printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("other",pid=1,fd=3))\n' > "$CASE/ss.txt"
+export FAKE_SS_FILE="$CASE/ss.txt"
+check "warn check exits 0"     '[ "$(run_wiz --check --components main)" = 0 ]'
+check "warn gpu line"          'grep -Fqx "⚠ 沐曦卡：2 张；GPU1 可用显存约 10 GB（ASR 建议 ≥20 GB）" "$OUT"'
+check "warn memory line"       'grep -qE "^⚠ 内存：16 GB（可用 [0-9]+ GB；建议 ≥32 GB）$" "$OUT"'
+check "warn port line"         'grep -Fqx "⚠ 端口被占用：18790 （可用端口参数更换）" "$OUT"'
+check "warn port owner"        'grep -Fqx "  18790: LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:((\"other\",pid=1,fd=3))" "$OUT"'
+
+# 17. field rules: bad path, tts dir/port and asr gpu stop the prompt path
+reset_case fields
+touch "$CASE/blocker"
+check "bad prefix exits 1"     '[ "$(run_wiz --yes --components main --prefix "$CASE/blocker/x" --data-dir "$CASE/data")" = 1 ] && grep -q "安装目录 不可写或不存在：$CASE/blocker/x" "$OUT"'
+mkdir -p "$CASE/tts"
+check "tts dir rule"           '[ "$(run_wiz --yes --components tts --tts-dir "$CASE/tts" --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ] && grep -q "目录缺少 ecosystem.tts.config.js：$CASE/tts" "$OUT"'
+touch "$CASE/tts/ecosystem.tts.config.js"
+check "tts port rule"          '[ "$(run_wiz --yes --components tts --tts-dir "$CASE/tts" --tts-port 0 --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ] && grep -q "无效 TTS 端口：0" "$OUT"'
+mkdir -p "$CASE/asr" "$CASE/model"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/asr/start-asr.sh"; chmod +x "$CASE/asr/start-asr.sh"
+echo '{}' > "$CASE/model/config.json"; : > "$CASE/model/a.safetensors"
+check "asr gpu rule"           '[ "$(run_wiz --yes --components asr --asr-dir "$CASE/asr" --asr-model-dir "$CASE/model" --asr-gpu 5 --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ] && grep -q "GPU 编号超出范围（共 2 张）" "$OUT"'
+
+# 18. asr port rule: a foreign owner on the ASR port stops the prompt path
+printf 'LISTEN 0 100 0.0.0.0:9100 0.0.0.0:* users:(("other",pid=1,fd=3))\n' > "$CASE/ss.txt"
+export FAKE_SS_FILE="$CASE/ss.txt"
+check "asr port rule"          '[ "$(run_wiz --yes --components asr --asr-dir "$CASE/asr" --asr-model-dir "$CASE/model" --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ] && grep -q "ASR 端口不可用：9100" "$OUT"'
+
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"
