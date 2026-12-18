@@ -16,7 +16,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/3 head `b6b1594`（base `sync/v0.4.2`）
 
 - [ ] `--driver --action detect` 每行都是合法 JSON，首行 `hello`、末行 `end`；事件含检测项（id/label/value/state=ok|warn|blocked/reason，适用时 component）与组件可用性及原因。
 - [ ] `--driver --action validate` 对允许列表字段返回 `{field,ok,reason}`；非法端口、网关与 WS 相同、不可写路径、缺 TTS/ASR 目录或模型、不可用镜像时，原因与 TUI 一致。
@@ -31,3 +31,24 @@
 
 - 执行安装/卸载（03、04）。
 - WebUI 服务（05）。
+
+## 交接
+
+- 阶段：worker done → in-review（MONITOR 收口）
+- 结论：四件交付物已推送 `feat/02-driver-detect-validate`；全套 `bash packaging/tests/install-stack.test.sh` PASS=79 FAIL=0（基线 55，+24 条断言）
+- head：`b6b1594`（`git ls-remote` 复核 `refs/pull/3/head`，与分支 head 一致）
+- MR：PR #3（base `sync/v0.4.2`）
+- 给 review-butler：NDJSON 协议 hello/items/components/field/end；driver 仅 `--driver` 时 source、模式只读非交互；风险见 Worker Report `risks:`
+- 链接：https://github.com/ftlgithub/nanobot/pull/3 / spec `.scratch/install-webui/spec.md`
+
+## Worker Report
+
+status: done
+branch: feat/02-driver-detect-validate
+mr: https://github.com/ftlgithub/nanobot/pull/3
+tests: bash packaging/tests/install-stack.test.sh -> PASS=79 FAIL=0 (baseline 55, +24 new assertions)
+acceptance: all met - detect emits hello/items/components/end NDJSON with item states and component reasons; validate emits field events whose reasons match the TUI rules (ports, equal gateway ports, paths, TTS/ASR dirs and model, vendor image); driver sourced only with --driver (missing file exits 1); driver mode is non-interactive and writes nothing; shell tests read the shared golden sample; no new third-party dependency
+risks: protocol types plan/step/log/result are not emitted yet (tickets 03/04); whiptail screens remain un-pty-tested (pre-existing); the components charset rule is locale-sensitive (pre-existing, the fixture sample uses a non-letter)
+questions: none
+poteto: poteto-mode, architect, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
+design-delta: n/a (ticket Design is n/a)
