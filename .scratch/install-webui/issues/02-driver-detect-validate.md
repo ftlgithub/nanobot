@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/02-driver-detect-validate
 
-> ✅
-**Status:** review-approved
+> 🚀
+**Status:** ready-to-merge
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/3 head `fff2e584f`（base `sync/v0.4.2`）
@@ -41,12 +41,11 @@
 
 ## 交接
 
-- 阶段：dev → review（返工完成）→ qa
-- 结论：APPROVE（建议）——上轮唯一建议修（usage 未补 `--driver`/`--action`）已在 `fff2e584f` 修复；thread `PRRT_kwDOTbCFTc7F-wxO` 已回帖并 resolve（GraphQL 回读 `isResolved=true`）
-- head：`fff2e584f`（相对上轮评审 `b6b1594` 仅 `usage()` +2 行，无运行时行为改动；review `6406994306` @ `fff2e584f`）
-- 独立验证：隔离 worktree `fff2e584f` 跑 `bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0；`bash packaging/install-stack.sh --help` 输出含 `--driver` 与 `--action` 两行
-- 票面：PR 分支带 `.scratch/install-webui/issues/02-driver-detect-validate.md`（与 main 唯一冲突文件），票面取 main 版、由 merge-butler 归一；代码 4 文件均在票面模块内
-- QA: full（非测试 2 文件 160 行 > T0）
+- 阶段：qa → merge
+- 结论：**PASS_WITH_RISK（full）6/6**，无 Blocker/P1；P3 见 `## QA Evidence`
+- head：`fff2e584f`（验收期间 `git ls-remote refs/pull/3/head` 一致未动；相对上轮 `b6b1594` 仅 `usage()` +2 行，代码零运行时改动）
+- 门禁：PR #3 review thread 1 条已 resolve（GraphQL `isResolved=true`，未解决 0）；`--help` 已补 `--driver/--action` 两行（独立确认）
+- 证据：`## QA Evidence`（独立探针 42/42；head 套件 79/0；base 55/0）
 - 链接：https://github.com/ftlgithub/nanobot/pull/3 / spec `.scratch/install-webui/spec.md`
 
 ## Worker Report
@@ -63,7 +62,7 @@ design-delta: n/a（本票 Design 为 n/a；仅 usage 文本补充，无设计�
 
 ## QA Evidence
 
-- run 1797577018 · head b6b1594 · 2026-12-18 15:29
+- run 1797582608 · head fff2e584f · 2026-12-18 16:45
 - **结论：** PASS_WITH_RISK
 - **范围：** full
 
@@ -71,15 +70,15 @@ design-delta: n/a（本票 Design 为 n/a；仅 usage 文本补充，无设计�
 |---|---|---|---|
 | 1 | detect NDJSON：逐行合法 JSON、hello 首/end 尾、items/components 字段与状态 | ✅ | 独立探针 P1：全行可解析、信封/键集/state 枚举/blocked 必有 reason；hello 与金样本逐字节相同、end `rc:0`；stderr 空；含制表符/引号的 port-owner 值转义后回读一致 |
 | 2 | validate 字段事件 + 原因与 TUI 一致 | ✅ | 独立探针 P2：prefix/data_dir/gw_port(占用)/asr_port(占用)/tts_dir/tts_port/tts_host/asr_dir/asr_model_dir/asr_gpu 共 10 项 driver 原因与 TUI 输出逐字相同；gw==ws 与字段规则一致；metax 缺镜像与 TUI msgbox 同图同指引 |
-| 3 | 仅 `--driver` 下 source；非驱动模式输出/退出码不变 | ✅ | 毒化 driver 文件：`--version`/`--check` 不触发、`--driver` 触发（对照）；base 532a3c2 vs head 的 `--version/--help/--check/非法 prefix` stdout+stderr+rc 逐字节相同 |
+| 3 | 仅 `--driver` 下 source；非驱动模式输出/退出码不变 | ✅ | 毒化 driver 文件：`--version`/`--check` 不触发、`--driver` 触发（对照）；base 532a3c2 vs head 的 `--version/--check/非法 prefix` stdout+stderr+rc 逐字节相同；`--help` 仅新增 `--driver`/`--action` 两行（`help-diff.log`） |
 | 4 | 隐含非交互：不读 TTY、不弹 whiptail、不写安装文件 | ✅ | pty 无输入下 detect/validate 均 10s 内正常退出；whiptail 桩零调用；fresh HOME/TMPDIR/cwd 跑后无任何新文件 |
 | 5 | shell 测试读共享金样本，不自洽 | ✅ | 删金样本一行（os item）后套件立刻红；head 套件独立复跑 PASS=79 FAIL=0，base PASS=55 FAIL=0（+24 新断言） |
-| 6 | 不新增第三方依赖 | ✅ | diff 仅 4 个申报文件；driver 只用 bash 内建 + coreutils `tr`（PATH 无 jq/python 仍跑通） |
+| 6 | 不新增第三方依赖 | ✅ | diff（除票面）仅 4 个申报文件；driver 只用 bash 内建 + coreutils `tr`（PATH 无 jq/python 仍跑通） |
 
-**证据：** `/Users/ftl/.orca/bots/qa-butler/evidence/qa-iw02-b6b1594/`（`qa-iw02-probe.sh` + `probe.log` 42/42、`head-suite.log` 79/0、`base-suite.log` 55/0、`brief.txt`、`pr3-b6b1594.diff`）
+**证据：** `/Users/ftl/.orca/bots/qa-butler/evidence/qa-iw02-fff2e584/`（`qa-iw02-probe.sh` + `probe.log` 42/42、`head-suite.log` 79/0、`base-suite.log` 55/0、`help-diff.log`、`delta-b6b1594-fff2e584.diff`、`brief.txt`、`pr-meta.json`、`pr-threads.json`、`remote-check.log`）
 
 **遗留风险：**
 - P3：detect 的 items 从不带 `component`；金样本里的 `metax-image`（component=asr）行无法由 shell 侧产生，该样例不可达（Review Digest 已列「已知未覆盖」）。
-- P3：`--help` 未记录 `--driver/--action`（独立确认；对应 PR inline 4973864990，merge 前需 Dev 回帖）。
-- P3：本机 `gh` 未登录，PR #3 未解决 thread 数未独立核（head 经 ls-remote 一致未动）。
+- P3：PR #3 `mergeable=CONFLICTING`，唯一冲突文件为 `.scratch/install-webui/issues/02-driver-detect-validate.md`（票面，分支侧仍是旧版），代码 4 文件无冲突，票面由 merge-butler 归一（Dev 交接已确认）。
 - INFO：端口非法/相同端口时 CLI 层 `validate_args` 文案与字段层 `check_field` 不同（既有分层，非本 PR 引入；driver 与字段层一致）。whiptail 交互路径未 pty 实测（既有）。
+- 已关闭上轮 P3：`--help` 已补记 `--driver/--action`（fff2e584f 独立核对）；PR #3 review thread 已用 GH API 独立核为 0 未解决。
