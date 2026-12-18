@@ -11,6 +11,8 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WIZ="$REPO/packaging/install-stack.sh"
 [ -f "$WIZ" ] || { echo "missing $WIZ"; exit 1; }
+FIXTURE="$REPO/packaging/webui/tests/fixtures/protocol-v1.jsonl"
+[ -f "$FIXTURE" ] || { echo "missing $FIXTURE"; exit 1; }
 
 T="$(mktemp -d /tmp/istack-test-XXXXXX)"
 trap '[ -n "${KEEP:-}" ] && echo "kept: $T" || rm -rf "$T"' EXIT
@@ -178,6 +180,13 @@ reset_case() {
 
 run_wiz() { # run_wiz <args...>
   ( cd "$DLV" && bash "$WIZ" "$@" < /dev/null > "$OUT" 2>&1 )
+  local rc=$?
+  echo "$rc" > "$CASE/rc"
+  echo "$rc"
+}
+
+run_driver() {
+  ( cd "$DLV" && bash "$WIZ" "$@" < /dev/null > "$OUT" 2> "$CASE/err" )
   local rc=$?
   echo "$rc" > "$CASE/rc"
   echo "$rc"
@@ -355,6 +364,206 @@ printf 'LISTEN 0 100 0.0.0.0:9100 0.0.0.0:* users:(("other",pid=1,fd=3))\n' > "$
 export FAKE_SS_FILE="$CASE/ss.txt"
 check "asr port rule"          '[ "$(run_wiz --yes --components asr --asr-dir "$CASE/asr" --asr-model-dir "$CASE/model" --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ] && grep -q "ASR 端口不可用：9100" "$OUT"'
 
+PROTO="$T/protocol_check.py"
+cat > "$PROTO" <<'PY'
+import json, sys
+
+mode, fixture, *paths = sys.argv[1:]
+golden = [line.rstrip("\n") for line in open(fixture, encoding="utf-8") if line.strip()]
+events = [json.loads(line) for line in golden]
+by_type = {}
+for event in events:
+    by_type.setdefault(event["type"], []).append(event)
+
+def required(kind):
+    return set.intersection(*(set(e) for e in by_type[kind]))
+
+def allowed(kind):
+    return set.union(*(set(e) for e in by_type[kind]))
+
+errors = []
+def fail(message):
+    errors.append(message)
+
+def load(path):
+    rows = []
+    for number, line in enumerate(open(path, encoding="utf-8"), 1):
+        line = line.rstrip("\n")
+        if not line:
+            continue
+        try:
+            rows.append((number, line, json.loads(line)))
+        except ValueError as exc:
+            fail("%s:%d not JSON (%s): %r" % (path, number, exc, line))
+    return rows
+
+def envelope(event, where):
+    if event.get("v") != 1:
+        fail("%s: v != 1: %r" % (where, event))
+    kind = event.get("type")
+    if kind not in by_type:
+        fail("%s: unknown type %r" % (where, kind))
+        return None
+    keys = set(event)
+    if not required(kind) <= keys:
+        fail("%s: %s missing keys %s" % (where, kind, sorted(required(kind) - keys)))
+    if not keys <= allowed(kind):
+        fail("%s: %s unknown keys %s" % (where, kind, sorted(keys - allowed(kind))))
+    return kind
+
+def boundaries(rows):
+    if not rows:
+        fail("no events")
+        return False
+    if rows[0][2].get("type") != "hello":
+        fail("first event is %r, not hello" % rows[0][2].get("type"))
+    if rows[-1][2].get("type") != "end":
+        fail("last event is %r, not end" % rows[-1][2].get("type"))
+    return True
+
+if mode == "detect":
+    for path in paths:
+        rows = load(path)
+        if not boundaries(rows):
+            continue
+        states = {e["state"] for e in by_type["items"] if "state" in e}
+        components = {e["component"] for e in by_type["items"] if "component" in e}
+        item_ids = {e["id"] for e in by_type["items"]}
+        for number, raw, event in rows:
+            where = "%s:%d" % (path, number)
+            kind = envelope(event, where)
+            if kind == "items":
+                if event["state"] not in states:
+                    fail("%s: item state %r not in golden %s" % (where, event["state"], sorted(states)))
+                if event["state"] == "blocked" and not event["reason"]:
+                    fail("%s: blocked item without reason" % where)
+                if "component" in event and event["component"] not in components:
+                    fail("%s: item component %r not in golden %s" % (where, event["component"], sorted(components)))
+                if event["id"] not in item_ids:
+                    fail("%s: item id %r not in golden %s" % (where, event["id"], sorted(item_ids)))
+            elif kind == "components":
+                if not isinstance(event["ok"], bool):
+                    fail("%s: components ok is not boolean" % where)
+                if not event["ok"] and not event["reason"]:
+                    fail("%s: unsupported component without reason" % where)
+            elif kind == "end" and event["rc"] != 0:
+                fail("%s: detect end rc %r != 0" % (where, event["rc"]))
+        got = sorted(e["id"] for e in (row[2] for row in rows) if e.get("type") == "components")
+        want = sorted({e["id"] for e in by_type["components"]})
+        if got != want:
+            fail("%s: component ids %s != golden %s" % (path, got, want))
+
+elif mode == "validate":
+    golden_lines = set(golden)
+    for path in paths:
+        rows = load(path)
+        if not boundaries(rows):
+            continue
+        failed = 0
+        for number, raw, event in rows:
+            where = "%s:%d" % (path, number)
+            if raw not in golden_lines:
+                fail("%s: line not in golden sample: %r" % (where, raw))
+            kind = envelope(event, where)
+            if kind == "field" and not event["ok"]:
+                failed += 1
+            elif kind == "end":
+                want = 1 if failed else 0
+                if event["rc"] != want:
+                    fail("%s: end rc %r but %d failed fields (want %d)" % (where, event["rc"], failed, want))
+
+elif mode == "coverage":
+    seen = set()
+    for path in paths:
+        for number, raw, event in load(path):
+            if event.get("type") == "field" and not event["ok"]:
+                seen.add((event["field"], event["reason"]))
+    for field, reason in sorted({(e["field"], e["reason"]) for e in by_type["field"] if not e["ok"]} - seen):
+        fail("golden field failure never produced: %r %r" % (field, reason))
+
+else:
+    fail("unknown mode %r" % mode)
+
+for message in errors:
+    print("protocol: " + message)
+sys.exit(1 if errors else 0)
+PY
+: > "$T/validate-all.out"
+
+mkdir -p "$DLV/driver-tts" "$DLV/driver-asr" "$DLV/driver-model" \
+         "$DLV/driver-tts-ok" "$DLV/driver-asr-ok" "$DLV/driver-model-ok"
+: > "$DLV/driver-blocker"
+: > "$DLV/driver-tts-ok/ecosystem.tts.config.js"
+printf '#!/bin/bash\nexit 0\n' > "$DLV/driver-asr-ok/start-asr.sh"; chmod +x "$DLV/driver-asr-ok/start-asr.sh"
+echo '{}' > "$DLV/driver-model-ok/config.json"; : > "$DLV/driver-model-ok/a.safetensors"
+
+reset_case driver-detect
+export TMPDIR="$CASE/tmp"; mkdir -p "$TMPDIR"
+check "driver detect exits 0"       '[ "$(run_driver --driver --action detect)" = 0 ]'
+check "driver detect writes nothing" '[ -z "$(ls -A "$TMPDIR")" ] && [ -z "$(ls -A "$CASE/home")" ]'
+check "driver detect no stderr"     '[ ! -s "$CASE/err" ]'
+check "driver detect protocol ok"   'python3 "$PROTO" detect "$FIXTURE" "$OUT"'
+check "driver detect hello first"   '[ "$(head -1 "$OUT")" = "$(head -1 "$FIXTURE")" ]'
+check "driver detect end last"      'tail -1 "$OUT" | grep -qF "\"type\":\"end\""'
+
+reset_case driver-detect-ports
+printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("other",pid=1,fd=3))\n' > "$CASE/ss.txt"
+export FAKE_SS_FILE="$CASE/ss.txt"
+check "driver detect busy port protocol" '[ "$(run_driver --driver --action detect)" = 0 ] && python3 "$PROTO" detect "$FIXTURE" "$OUT"'
+check "driver detect port owner golden"  'golden="$(grep -F "\"id\":\"port-owner\"" "$FIXTURE")"; grep -Fqx "$golden" "$OUT"'
+
+reset_case driver-validate
+export TMPDIR="$CASE/tmp"; mkdir -p "$TMPDIR"
+check "driver validate default exits 0" '[ "$(run_driver --driver --action validate)" = 0 ]'
+check "driver validate writes nothing"  '[ -z "$(ls -A "$TMPDIR")" ] && [ -z "$(ls -A "$CASE/home")" ]'
+check "driver validate protocol ok"     'python3 "$PROTO" validate "$FIXTURE" "$OUT"'
+cat "$OUT" >> "$T/validate-all.out"
+
+reset_case driver-validate-ok
+check "driver validate all ok exits 0" '[ "$(run_driver --driver --action validate --components main,tts,asr --tts-dir driver-tts-ok --asr-dir driver-asr-ok --asr-model-dir driver-model-ok --asr-gpu 1 --tts-host 127.0.0.1 --resident pm2 --lan on)" = 0 ] && python3 "$PROTO" validate "$FIXTURE" "$OUT"'
+cat "$OUT" >> "$T/validate-all.out"
+
+reset_case driver-validate-paths
+check "driver validate bad paths exits 1" '[ "$(run_driver --driver --action validate --prefix driver-blocker)" = 1 ] && python3 "$PROTO" validate "$FIXTURE" "$OUT"'
+cat "$OUT" >> "$T/validate-all.out"
+
+reset_case driver-validate-ports
+check "driver validate bad port exits 1"   '[ "$(run_driver --driver --action validate --gw-port 0)" = 1 ] && python3 "$PROTO" validate "$FIXTURE" "$OUT"'
+cat "$OUT" >> "$T/validate-all.out"
+check "driver validate equal ports exits 1" '[ "$(run_driver --driver --action validate --gw-port 8765 --ws-port 8765)" = 1 ] && python3 "$PROTO" validate "$FIXTURE" "$OUT"'
+cat "$OUT" >> "$T/validate-all.out"
+
+reset_case driver-validate-tts
+check "driver validate bad tts exits 1" '[ "$(run_driver --driver --action validate --components tts --tts-dir driver-tts --tts-port 0 --tts-host 8.8.8.8)" = 1 ] && python3 "$PROTO" validate "$FIXTURE" "$OUT"'
+cat "$OUT" >> "$T/validate-all.out"
+
+reset_case driver-validate-asr
+export NANOBOT_METAX_IMAGE=fake/image:1 FAKE_DOCKER_IMAGE=0
+check "driver validate bad asr exits 1" '[ "$(run_driver --driver --action validate --components asr --asr-dir driver-asr --asr-model-dir driver-model --asr-gpu 5 --asr-port 0)" = 1 ] && python3 "$PROTO" validate "$FIXTURE" "$OUT"'
+cat "$OUT" >> "$T/validate-all.out"
+unset NANOBOT_METAX_IMAGE
+
+reset_case driver-validate-enums
+check "driver validate bad enums exits 1" '[ "$(run_driver --driver --action validate --resident bad --lan maybe --components main!)" = 1 ] && python3 "$PROTO" validate "$FIXTURE" "$OUT"'
+cat "$OUT" >> "$T/validate-all.out"
+
+check "driver validate covers golden failures" 'python3 "$PROTO" coverage "$FIXTURE" "$T/validate-all.out"'
+
+export TMPDIR="$T/tmp"
+
+reset_case driver-required
+mkdir -p "$CASE/alone"
+cp "$WIZ" "$CASE/alone/install-stack.sh"
+( cd "$DLV" && bash "$CASE/alone/install-stack.sh" --driver --action detect ) < /dev/null > "$OUT" 2>&1
+rc=$?
+check "driver file missing exits 1"      '[ "$rc" = 1 ] && grep -q "缺少驱动文件" "$OUT"'
+( cd "$DLV" && bash "$CASE/alone/install-stack.sh" --version ) > "$OUT" 2>&1
+check "standalone copy runs without driver" 'grep -q "install-stack 0.1.0" "$OUT"'
+
+reset_case driver-off
+check "non-driver check has no protocol" '[ "$(run_wiz --check --components main)" = 0 ] && ! grep -qF "\"type\":\"hello\"" "$OUT"'
+check "--action requires --driver"       '[ "$(run_wiz --action detect)" = 2 ]'
+check "--driver requires an action"      '[ "$(run_driver --driver)" = 2 ] && grep -q "需要 --action" "$CASE/err"'
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"

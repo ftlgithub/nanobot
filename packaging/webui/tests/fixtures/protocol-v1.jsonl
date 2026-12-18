@@ -1,0 +1,50 @@
+{"v":1,"type":"hello","action":"detect"}
+{"v":1,"type":"items","id":"os","label":"操作系统","value":"Kylin Linux Advanced Server V11 (Swan25)","state":"ok","reason":""}
+{"v":1,"type":"items","id":"arch","label":"架构","value":"x86_64","state":"ok","reason":""}
+{"v":1,"type":"items","id":"libc","label":"C 库","value":"musl","state":"blocked","reason":"不支持，仅支持 glibc"}
+{"v":1,"type":"items","id":"gpu","label":"沐曦卡","value":"2 张；GPU1 可用显存约 10 GB（ASR 建议 ≥20 GB）","state":"warn","reason":""}
+{"v":1,"type":"items","id":"mxcd","label":"/dev/mxcd","value":"不存在（非 root 或驱动问题）","state":"warn","reason":""}
+{"v":1,"type":"items","id":"memory","label":"内存","value":"16 GB（可用 5 GB；建议 ≥32 GB）","state":"warn","reason":""}
+{"v":1,"type":"items","id":"disk","label":"磁盘","value":"/ 可用 650 GB","state":"ok","reason":""}
+{"v":1,"type":"items","id":"ports","label":"端口被占用","value":"18790 （可用端口参数更换）","state":"warn","reason":""}
+{"v":1,"type":"items","id":"port-owner","label":"18790","value":"LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:((\"other\",pid=1,fd=3))","state":"warn","reason":""}
+{"v":1,"type":"items","id":"tools","label":"工具","value":"pm2=有 docker=有 whiptail=无","state":"ok","reason":""}
+{"v":1,"type":"items","id":"metax-image","label":"厂商镜像","value":"cr.metax-tech.com/public-ai-release/maca/vllm-metax:0.25.0","state":"blocked","reason":"未找到镜像","component":"asr"}
+{"v":1,"type":"components","id":"main","ok":true,"reason":""}
+{"v":1,"type":"components","id":"extras","ok":true,"reason":""}
+{"v":1,"type":"components","id":"tts","ok":true,"reason":""}
+{"v":1,"type":"components","id":"asr","ok":false,"reason":"ASR 需要 docker"}
+{"v":1,"type":"end","rc":0}
+{"v":1,"type":"hello","action":"validate"}
+{"v":1,"type":"field","field":"prefix","ok":true,"reason":""}
+{"v":1,"type":"field","field":"prefix","ok":false,"reason":"安装目录 不可写或不存在：driver-blocker"}
+{"v":1,"type":"field","field":"data_dir","ok":true,"reason":""}
+{"v":1,"type":"field","field":"data_dir","ok":false,"reason":"数据目录 不可写或不存在：driver-blocker/data"}
+{"v":1,"type":"field","field":"gw_port","ok":true,"reason":""}
+{"v":1,"type":"field","field":"gw_port","ok":false,"reason":"无效端口：0"}
+{"v":1,"type":"field","field":"gw_port","ok":false,"reason":"不能与另一个网关端口相同"}
+{"v":1,"type":"field","field":"ws_port","ok":true,"reason":""}
+{"v":1,"type":"field","field":"ws_port","ok":false,"reason":"不能与另一个网关端口相同"}
+{"v":1,"type":"field","field":"tts_dir","ok":true,"reason":""}
+{"v":1,"type":"field","field":"tts_dir","ok":false,"reason":"目录缺少 ecosystem.tts.config.js：driver-tts"}
+{"v":1,"type":"field","field":"tts_port","ok":true,"reason":""}
+{"v":1,"type":"field","field":"tts_port","ok":false,"reason":"无效 TTS 端口：0"}
+{"v":1,"type":"field","field":"tts_host","ok":true,"reason":""}
+{"v":1,"type":"field","field":"tts_host","ok":false,"reason":"无效的 TTS 绑定地址：8.8.8.8"}
+{"v":1,"type":"field","field":"asr_dir","ok":true,"reason":""}
+{"v":1,"type":"field","field":"asr_dir","ok":false,"reason":"目录缺少 start-asr.sh：driver-asr"}
+{"v":1,"type":"field","field":"asr_model_dir","ok":true,"reason":""}
+{"v":1,"type":"field","field":"asr_model_dir","ok":false,"reason":"模型目录需含 config.json 与 *.safetensors：driver-model"}
+{"v":1,"type":"field","field":"asr_gpu","ok":true,"reason":""}
+{"v":1,"type":"field","field":"asr_gpu","ok":false,"reason":"GPU 编号超出范围（共 2 张）"}
+{"v":1,"type":"field","field":"asr_port","ok":true,"reason":""}
+{"v":1,"type":"field","field":"asr_port","ok":false,"reason":"ASR 端口不可用：0（占用：）"}
+{"v":1,"type":"field","field":"metax_image","ok":true,"reason":""}
+{"v":1,"type":"field","field":"metax_image","ok":false,"reason":"未找到镜像：fake/image:1；请从厂商仓库拉取或离线导入，参考 ASR 安装说明。"}
+{"v":1,"type":"field","field":"resident_mode","ok":true,"reason":""}
+{"v":1,"type":"field","field":"resident_mode","ok":false,"reason":"无效的常驻方式：bad（pm2|manual）"}
+{"v":1,"type":"field","field":"lan_mode","ok":true,"reason":""}
+{"v":1,"type":"field","field":"lan_mode","ok":false,"reason":"无效的局域网选项：maybe（on|off）"}
+{"v":1,"type":"field","field":"components","ok":true,"reason":""}
+{"v":1,"type":"field","field":"components","ok":false,"reason":"无效的组件列表：main!"}
+{"v":1,"type":"end","rc":1}

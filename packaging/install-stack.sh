@@ -16,6 +16,8 @@ EXIT_USAGE=2
 
 # ---------------------------------------------------------------- defaults
 MODE="install"          # install | uninstall | check | version | help
+DRIVER=0                # 1 = NDJSON driver mode (install-stack-driver.sh)
+DRIVER_ACTION=""        # detect | validate | install | uninstall
 NONINTERACTIVE=0
 KEEP_LIST=""
 PURGE=0
@@ -279,6 +281,8 @@ parse_args() {
       --version) MODE="version" ;;
       --help|-h) MODE="help" ;;
       --check) MODE="check" ;;
+      --driver) DRIVER=1; NONINTERACTIVE=1 ;;
+      --action) need_value "$@"; DRIVER_ACTION="$2"; shift ;;
       --yes) NONINTERACTIVE=1 ;;
       --pm2) USE_PM2=1; RESIDENT_MODE="pm2" ;;
       --components) need_value "$@"; COMPONENTS="$2"; shift ;;
@@ -305,7 +309,11 @@ parse_args() {
     esac
     shift
   done
-  validate_args
+  # 驱动模式自带字段级校验（validate）与协议错误，不做 CLI 级校验。
+  if [ "$DRIVER" != 1 ]; then
+    [ -z "$DRIVER_ACTION" ] || usage_error "--action 只能与 --driver 一起使用"
+    validate_args
+  fi
 }
 
 is_port() {
@@ -633,6 +641,9 @@ check_field() {
         FIELD_REASON="ASR 端口不可用：${value}（占用：$(port_owner "$value" | cut -c1-80)）"
         return 1
       fi
+      ;;
+    metax_image)
+      metax_image_ok || { FIELD_REASON="未找到镜像：${METAX_IMAGE}；请从厂商仓库拉取或离线导入，参考 ASR 安装说明。"; return 1; }
       ;;
     resident_mode)
       case "$value" in ''|pm2|manual) ;; *) FIELD_REASON="无效的常驻方式：${value}（pm2|manual）"; return 1 ;; esac
@@ -1544,6 +1555,19 @@ main() {
     version) printf 'install-stack %s\n' "$WIZARD_VERSION"; exit "$EXIT_OK" ;;
     help) usage; exit "$EXIT_OK" ;;
   esac
+
+  if [ "$DRIVER" = 1 ]; then
+    local driver_file="$SCRIPT_DIR/install-stack-driver.sh"
+    if [ ! -f "$driver_file" ]; then
+      printf 'install-stack: 缺少驱动文件：%s（--driver 需与 install-stack.sh 同级部署）\n' "$driver_file" >&2
+      exit "$EXIT_FAIL"
+    fi
+    # shellcheck disable=SC1090
+    . "$driver_file"
+    local driver_rc=0
+    driver_main || driver_rc=$?
+    exit "$driver_rc"
+  fi
 
   init_log
   log "install-stack $WIZARD_VERSION argv=$*"
