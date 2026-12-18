@@ -146,7 +146,7 @@ mixed
 - **错误与边界**：token 无效/过期、已有任务（只读）、服务已退出、后端失败（重试/跳过/中止）、断线重连、缺少 Python 3 时启动器明确报错。
 - **兼容性**：Kylin V11 / Ubuntu x86_64，系统自带 `python3`；完全离线可运行。
 - **架构命中**：required —— 需要把字段规则与组件规则从交互循环提成共用函数，并给脚本加机器接口与新模块边界；即使不改脚本也要在 Python 复制规则，退化更重。
-  - ADR: `docs/adr/0001-install-stack-ndjson-driver.md`、`docs/adr/0002-installer-webui-auth-trust-boundary.md`（均 Proposed，待 owner 接受）
+  - ADR: `docs/adr/0001-install-stack-ndjson-driver.md`、`docs/adr/0002-installer-webui-auth-trust-boundary.md`（均 Accepted，2026-12-18）
 
 ## Testing Decisions
 

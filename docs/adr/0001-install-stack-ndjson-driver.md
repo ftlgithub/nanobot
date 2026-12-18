@@ -1,6 +1,6 @@
 # 0001 install-stack.sh 通过 `--driver` NDJSON 模式暴露机器接口
 
-- 状态：Proposed（2026-12-18）
+- 状态：Accepted（2026-12-18，owner 接受）
 - 日期：2026-12-18
 - 范围：`packaging/install-stack.sh`、`packaging/install-stack-driver.sh`、`packaging/webui/server/`
 

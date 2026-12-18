@@ -1,6 +1,6 @@
 # 0002 安装器 WebUI 的信任边界：一次性 token + 内存会话，不做 TLS 与账号
 
-- 状态：Proposed（2026-12-18）
+- 状态：Accepted（2026-12-18，owner 接受）
 - 日期：2026-12-18
 - 范围：`packaging/webui/server/auth.py`、`http.py`、`state.py`、`packaging/webui/start-installer-webui.sh`
 

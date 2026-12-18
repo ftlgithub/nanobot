@@ -1,7 +1,7 @@
 # install-webui 架构说明
 
 - 日期：2026-12-18
-- 状态：Proposed（驱动与鉴权两条结论见 `docs/adr/0001`、`docs/adr/0002`，接受由 owner 决定）
+- 状态：Accepted（2026-12-18，owner 接受；驱动与鉴权两条结论见 `docs/adr/0001`、`docs/adr/0002`）
 - 输入：`.scratch/install-webui/spec.md`（@4d71e198f）、`packaging/install-stack.sh`、`packaging/docs/INSTALL-WEBUI-WIZARD.zh-CN.md`、`packaging/webui/prototype/index.html`、`.scratch/install-wizard/spec.md`
 
 ## 现状图
