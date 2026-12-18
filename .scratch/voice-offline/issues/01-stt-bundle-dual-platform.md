@@ -4,7 +4,8 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+> 🟠
+**Status:** needs-spec-rework
 
 - [ ] macOS：whisper.cpp 二进制（与现运行 1.9.1 同款或兼容版）+ `ggml-medium.bin` + 以 `--port 9090 --inference-path /audio/transcriptions` 启动
 - [ ] Linux：对应平台预编译二进制 + 同一模型文件（跨平台通用）
