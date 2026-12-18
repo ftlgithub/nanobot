@@ -4,7 +4,8 @@
 
 **Blocked by:** None — 与 01 可并行
 
-**Status:** ready-for-agent
+> 🟠
+**Status:** needs-spec-rework
 
 - [ ] 服务源码取自 `chrome-extension/tts-server/` 现状（含 `main.py` + helper 模块）
 - [ ] 运行环境重建为 standalone Python + wheels（conda 1.7GB 不可直接搬；与主包同款做法）
