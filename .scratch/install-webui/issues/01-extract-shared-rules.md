@@ -10,8 +10,8 @@
 
 **模块:** `packaging/install-stack.sh`、`packaging/tests/install-stack.test.sh`
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/2 head `8e927d2`（base `sync/v0.4.2`）
@@ -29,11 +29,17 @@
 - 驱动协议本身（02 起）。
 - 任何 WebUI 代码或新依赖。
 
+## Review Digest
+- 改动面：packaging/install-stack.sh（detect_items/check_field/ui_step 提取，prompt_path/prompt_port/screen_voice/run_steps 改调）、packaging/tests/install-stack.test.sh（+20 断言）；2 文件 +222 −60
+- 风险点：检测文本渲染等价性、字段规则与 validate_args 同口径、ui_step 事件终态
+- 建议先测：`--check` 文本输出与旧版一致（已差分 3 场景逐字节相同）；交互模式非法输入可重试、非交互下退出 1
+- 已知未覆盖：whiptail 交互未 pty 实测；check_field 14 字段中 9 个无失败路径用例
+- QA 建议：full（非测试文件 239 行 > T0 的 30 行）
+
 ## 交接
 
-- 阶段：dev → review
-- 结论：完成。worker 自报 `bash packaging/tests/install-stack.test.sh` PASS=55 FAIL=0（基线 35，+20 新断言）；`detect_items` 产出检测项模型、`env_report` 只渲染它；`check_field` 覆盖 14 个字段，`prompt_path`/`prompt_port`/`screen_voice` 改调它；`ui_step` 在 text/whiptail 下空实现，`run_steps` 每次迁移都发事件。
-- PR #2 head `8e927d2`（OPEN/MERGEABLE/CLEAN，base `sync/v0.4.2`）。注意：PR diff 里含只存在于内部 gitlab 的票面/spec 提交（origin 的 sync 分支落后），评审请只看 `packaging/` 下的代码改动。
-- 风险（worker 记录）：`validate_args` 保留独立 CLI 校验（exit 2 契约、不做端口占用检查）；whiptail 交互屏沿用原代码路径，未做 pty 实测。
-- poteto: poteto-mode, deslop, refactoring, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units
-- design-delta: n/a（票面 Design 为 n/a）
+- 阶段：review → qa
+- 结论：APPROVE（建议），无 Blocker。head `8e927d2`；`bash packaging/tests/install-stack.test.sh` PASS=55 FAIL=0；`--check` 文本输出 base↔head 三场景逐字节一致；3 条非阻塞观察见 PR review（ui_step 终态语义、env_report 自检测、check_field 用例覆盖）。
+- PR #2 head `8e927d2`（OPEN/MERGEABLE/CLEAN，base `sync/v0.4.2`）；review 已发（COMMENTED，无 inline、无未 resolve 线程）；分支相对 base 仅 1 提交、2 文件。
+- 风险：whiptail 交互屏未 pty 实测（worker 记录）；`validate_args` 保留独立 CLI 校验。
+- QA: full
