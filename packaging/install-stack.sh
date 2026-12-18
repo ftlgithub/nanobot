@@ -235,6 +235,8 @@ usage() {
 选项：
   --yes                 全部使用默认值或显式参数，不再询问
   --check               只做环境检测并退出
+  --driver              进入 NDJSON 驱动模式（隐含非交互，仅 detect/validate）
+  --action detect|validate  --driver 模式的动作
   --components LIST     main,extras,tts,asr（逗号分隔，默认 main）
   --pm2                 网关/TTS 交给 PM2 常驻（install-voice.sh）
   --prefix DIR          主程序安装目录
