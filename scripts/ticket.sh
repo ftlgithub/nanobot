@@ -974,7 +974,7 @@ PY
 }
 
 local_status_port() {
-  local node port project key lock snapshot vals line idx claimed heartbeat
+  local node port project key lock snapshot vals line idx claimed heartbeat held_session
   local scan working target write_keys allowed probe age
   node="$(lower "$NODE")"
   node="${node%-butler}"
@@ -1017,8 +1017,18 @@ EOF
         ;;
     esac
     age=$(( $(date +%s) - heartbeat ))
-    [ "$age" -lt "$SCAN_CLAIM_TTL" ] ||
-      die "快照过期：heartbeat 距今 ${age}s ≥ TTL ${SCAN_CLAIM_TTL}s；本轮已被回收，停止，让下一轮接手"
+    if [ "$age" -ge "$SCAN_CLAIM_TTL" ]; then
+      # 与 scan-claim 的 renew/round 同口径（owner 2026-12-18）：租约过期但锁内 session
+      # 就是调用者本人 → 放行；查活是主判据，不靠 session 记得续租。旧锁（无 session 文件）
+      # 或他人 session 维持 fail-closed。
+      held_session=""
+      [ -f "$lock/session" ] && held_session="$(tr -d '[:space:]' < "$lock/session" 2>/dev/null || true)"
+      if [ -n "${ORCA_AGENT_SESSION_ID:-}" ] && [ "$held_session" = "$ORCA_AGENT_SESSION_ID" ]; then
+        printf 'note：租约已过期 %ss，持有人 session %s 本人写票\n' "$age" "$held_session" >&2
+      else
+        die "快照过期：heartbeat 距今 ${age}s ≥ TTL ${SCAN_CLAIM_TTL}s；本轮已被回收，停止，让下一轮接手"
+      fi
+    fi
     [ -n "$target" ] ||
       die "端口 ${port} 不属于节点 ${node}：快照 write 只有 ${write_keys:-（空）}；不写票"
     [ "$target" != "done" ] ||
