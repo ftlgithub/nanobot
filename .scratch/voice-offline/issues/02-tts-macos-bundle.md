@@ -4,8 +4,8 @@
 
 **Blocked by:** None — 与 01 可并行
 
-> 🟠
-**Status:** needs-spec-rework
+> ❓
+**Status:** needs-decision
 
 - [ ] 服务源码取自 `chrome-extension/tts-server/` 现状（含 `main.py` + helper 模块）
 - [ ] 运行环境重建为 standalone Python + wheels（conda 1.7GB 不可直接搬；与主包同款做法）
@@ -13,3 +13,11 @@
 - [ ] PM2 配置（沿用现有 `tts-server` 管理方式）
 - [ ] 本机验证：POST `/v1/audio/speech` 返回可播放音频（时长/采样率正常，非空文件）
 - [ ] 组包脚本 + sha256；包内附 `BUILD-INFO.txt`（来源 commit/日期）
+
+## 交接
+
+- 阶段：spec → human
+- 结论：转 `needs-decision`。退回原因：票面无 `## 交接` 段（提交 `db19ac5bc` 仅改状态，提交说明为「Design 门禁：票与 spec 无 Surface/Design」）；票面与 `.scratch/voice-offline/spec.md` 均无 `**Surface:**` / `**Design:**`。
+- 分诊：验收条目可观测（服务源码落在包内、standalone 运行环境、指定 MLX 模型、PM2 配置、本机 POST `/v1/audio/speech` 返回可播放音频、组包脚本产 sha256 + `BUILD-INFO.txt`）、`Blocked by: None` 正确（与 01 可并行）、范围为单一 TTS macOS 包交付，不属可自动补的三类；票面无 `## Owner 裁定` 段，不适用「已裁定待 Spec 补产物」例外。
+- 需要谁定：请 owner 在票面写 `## Owner 裁定`，裁定本票 Surface（建议 `backend`）与 Design（`backend` → `n/a`；`ui` → 指定已冻结设计产物 `<path> @ <sha>` 并批准）。
+- 后续：裁定后由 Spec 补票面与 `.scratch/voice-offline/spec.md` 的 Surface/Design 章节，过 Design 门禁后回 `ready-for-agent`。
