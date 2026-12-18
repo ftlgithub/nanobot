@@ -1,10 +1,11 @@
 ---
 title: "nanobot × A2UI 集成"
-tracker: local (.scratch/a2ui-integration)
-labels: [ready-for-agent]
+tracker: local (.scratch/archive/a2ui-integration)
+labels: [archived]
 feature: a2ui-integration
 date: 2026-08-02
-status: ready-for-agent
+status: archived
+archived: 2026-12-18 (owner decision on item 65: 不再推进 A2UI)
 ---
 
 # 需求报告：nanobot × A2UI 集成
