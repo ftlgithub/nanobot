@@ -1,5 +1,3 @@
-> source: orca-bots 仓 handoff.md（票契约正文 §2）@ v2.4；本文件是消费副本，契约以源为准。
-
 # Spec → Dev → Review → QA 交接规范（SOP）
 
 | 项 | 值 |
