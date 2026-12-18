@@ -10,8 +10,9 @@
 
 **模块:** `packaging/install-stack.sh`、`packaging/tests/install-stack.test.sh`
 
-> 🔵
-**Status:** ready-for-agent
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
