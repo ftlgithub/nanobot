@@ -72,8 +72,10 @@ mixed
 
 ## Design
 
-- 待 PROTOTYPE：以 `packaging/webui/prototype/index.html` 为基准写 `.scratch/install-webui/prototype/design-delta.md`，补齐原型未画的卸载六屏与模式切换，交 owner 签字后填 `approved by <name> on <date> @ <sha>`。
-- 已确定的视觉基准：六屏表单（步骤条 + 表单 + 右侧摘要）、浅暖灰背景、白卡片、黑主按钮、状态胶囊、深色日志面板；卸载页只能复用这套形态，不新增视觉语言。
+- existing：`design_delta: .scratch/install-webui/prototype/design-delta.md @ e9fd636`
+- 卸载原型：`.scratch/install-webui/prototype/uninstall.html @ e9fd636`
+- 安装基准：`packaging/webui/prototype/index.html @ d0368b176`（已采纳，不改）
+- `approved by ftl on 2026-12-18 @ e9fd636`
 
 ## Test Plan
 
