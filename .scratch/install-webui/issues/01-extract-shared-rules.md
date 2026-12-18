@@ -43,3 +43,16 @@
 - PR #2 head `8e927d2`（OPEN/MERGEABLE/CLEAN，base `sync/v0.4.2`）；review 已发（COMMENTED，无 inline、无未 resolve 线程）；分支相对 base 仅 1 提交、2 文件。
 - 风险：whiptail 交互屏未 pty 实测（worker 记录）；`validate_args` 保留独立 CLI 校验。
 - QA: full
+
+## Worker Report
+
+（2026-12-18 由 git 历史 `0ceffd748` 的交接补回，原文九行）
+status: done
+branch: feat/01-extract-shared-rules
+mr: https://github.com/ftlgithub/nanobot/pull/2
+tests: bash packaging/tests/install-stack.test.sh -> PASS=55 FAIL=0 (baseline 35, +20 new assertions)
+acceptance: all met - detect_items fills the item model and env_report is only its text renderer; check_field covers all 14 fields and prompt_path/prompt_port/screen_voice call it; ui_step is a no-op for text/whiptail and run_steps emits every transition
+risks: validate_args keeps separate CLI checks on purpose (exit 2 contract, no port-occupancy check); interactive whiptail screens ride unchanged code paths, not a pty run
+questions: none
+poteto: poteto-mode, deslop, refactoring, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units
+design-delta: n/a (ticket Design is n/a)
