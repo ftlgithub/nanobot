@@ -10,8 +10,11 @@
 
 **模块:** `packaging/install-stack.sh`、`packaging/install-stack-driver.sh`、`packaging/tests/install-stack.test.sh`、`packaging/webui/tests/fixtures/protocol-v1.jsonl`
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/02-driver-detect-validate
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
