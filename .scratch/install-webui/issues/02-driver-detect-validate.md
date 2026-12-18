@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/02-driver-detect-validate
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/3 head `fff2e584f`（base `sync/v0.4.2`）
@@ -33,19 +33,20 @@
 - WebUI 服务（05）。
 
 ## Review Digest
-- 改动面：`packaging/install-stack.sh`（--driver/--action 解析、驱动 source、check_field metax_image）、`packaging/install-stack-driver.sh`（新，detect/validate NDJSON）、`packaging/tests/install-stack.test.sh`（+24 断言）、`packaging/webui/tests/fixtures/protocol-v1.jsonl`（新金样本）；4 文件 +419 −1
-- 风险点：NDJSON 编码（引号/控制字符）、字段原因与 TUI 一致性、驱动模式只读且非交互
-- 建议先测：driver detect/validate 的 stdout 纯协议、`$HOME`/`$TMPDIR` 无写入、非驱动模式回归
-- 已知未覆盖：items 的 component 实际永不产生（金样本有 `metax-image` 行）；whiptail 交互未 pty 实测（既有）
+- 改动面：`packaging/install-stack.sh`（usage 补 `--driver`/`--action` 两行；`b6b1594→fff2e584f` 仅 +2 行）、`packaging/install-stack-driver.sh`（新 135 行）、`packaging/tests/install-stack.test.sh`（+24 断言）、`packaging/webui/tests/fixtures/protocol-v1.jsonl`（新金样本）；4 文件 +421 −1
+- 风险点：本轮仅帮助文本变更，无运行时行为改动；NDJSON 编码 / 字段原因一致性 / 只读非交互已在上轮 full 验证
+- 建议先测：`--help` 可见 `--driver`/`--action`；driver detect/validate 协议与失败原因
+- 已知未覆盖：items 永不产生 `component`（金样本有 `metax-image` 行）；whiptail 交互未 pty 实测（既有）
 - QA 建议：full（非测试文件 2 个 160 行 > T0 的 30 行）
 
 ## 交接
 
-- 阶段：dev → review（返工完成）
-- 结论：返工修复 PR #3 review thread `PRRT_kwDOTbCFTc7F-wxO`（usage 未补 `--driver/--action`）：`usage()` 已补两行，`--help` 可见；thread 已回帖并 resolve（回读 `isResolved=true`）
-- head：`fff2e584f`（相对 QA 的 `b6b1594` 仅 usage 文本补充，无运行时行为改动）
-- 测试：`bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0
-- 说明：`## QA Evidence` 记录的是 `b6b1594` 的 full 验收（6/6 PASS_WITH_RISK）；返工后 head 前进到 `fff2e584f`，其中 P3「`--help` 未记录 `--driver/--action`」已在本轮消除
+- 阶段：dev → review（返工完成）→ qa
+- 结论：APPROVE（建议）——上轮唯一建议修（usage 未补 `--driver`/`--action`）已在 `fff2e584f` 修复；thread `PRRT_kwDOTbCFTc7F-wxO` 已回帖并 resolve（GraphQL 回读 `isResolved=true`）
+- head：`fff2e584f`（相对上轮评审 `b6b1594` 仅 `usage()` +2 行，无运行时行为改动；review `6406994306` @ `fff2e584f`）
+- 独立验证：隔离 worktree `fff2e584f` 跑 `bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0；`bash packaging/install-stack.sh --help` 输出含 `--driver` 与 `--action` 两行
+- 票面：PR 分支带 `.scratch/install-webui/issues/02-driver-detect-validate.md`（与 main 唯一冲突文件），票面取 main 版、由 merge-butler 归一；代码 4 文件均在票面模块内
+- QA: full（非测试 2 文件 160 行 > T0）
 - 链接：https://github.com/ftlgithub/nanobot/pull/3 / spec `.scratch/install-webui/spec.md`
 
 ## Worker Report
