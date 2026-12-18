@@ -82,3 +82,5 @@ design-delta: n/a（本票 Design 为 n/a；仅 usage 文本补充，无设计�
 - P3：PR #3 `mergeable=CONFLICTING`，唯一冲突文件为 `.scratch/install-webui/issues/02-driver-detect-validate.md`（票面，分支侧仍是旧版），代码 4 文件无冲突，票面由 merge-butler 归一（Dev 交接已确认）。
 - INFO：端口非法/相同端口时 CLI 层 `validate_args` 文案与字段层 `check_field` 不同（既有分层，非本 PR 引入；driver 与字段层一致）。whiptail 交互路径未 pty 实测（既有）。
 - 已关闭上轮 P3：`--help` 已补记 `--driver/--action`（fff2e584f 独立核对）；PR #3 review thread 已用 GH API 独立核为 0 未解决。
+
+- 2026-12-18 dev 补记：分支已 rebase 到最新 base（origin/sync/v0.4.2），丢弃两张互相抵消的「票面取 main 版」提交，只保留代码提交；新 head `afb6f78`（PR #3 已 force-push，install-stack 测试 79/0）。内容等价，QA 请按新 head 复验。
