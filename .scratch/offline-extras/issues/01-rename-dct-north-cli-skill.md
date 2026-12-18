@@ -4,7 +4,8 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+> 🟠
+**Status:** needs-spec-rework
 
 - [ ] 目录改名：`<workspace>/skills/dct-north-cli/` → `<workspace>/skills/cli-app-dct-north-cli/`
 - [ ] 同步改 SKILL.md 的 `name:` 字段为 `cli-app-dct-north-cli`
