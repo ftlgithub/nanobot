@@ -23,7 +23,7 @@ import {
   paramsModel,
   stepsModel,
   summaryModel,
-} from "/state.js";
+} from "./state.js";
 
 const stepsRoot = document.getElementById("steps");
 const hostRoot = document.getElementById("host");

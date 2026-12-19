@@ -3,15 +3,16 @@
 // Run from the repository root:
 //   node --test packaging/webui/tests/test_state.mjs
 //
-// Only exported functions are exercised: the model is the frontend's
-// contract with the DOM, so these tests describe what a user sees for a
-// given server state without building a fake DOM.
+// Most cases exercise the exported pure model: it is the frontend's
+// contract with the DOM, so they describe what a user sees for a given
+// server state. Two wiring regressions mount app.js on a minimal stand-in
+// DOM to assert the option values and blur-validation race a user observes.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   ACTIVE_SCREENS,
@@ -257,6 +258,280 @@ test("initial view restores the server form and drops unknown values", () => {
   assert.equal(view.validated, true);
   const fresh = initialView(makeState({ screen: "progress" }));
   assert.equal(fresh.screen, "detect");
+});
+
+// ---------------------------------------------------------------- DOM wiring
+
+class FakeNode {
+  constructor(tag, text = "") {
+    this.tagName = tag ? tag.toUpperCase() : "#text";
+    this.attrs = new Map();
+    this.children = [];
+    this.listeners = new Map();
+    this.parent = null;
+    this._text = text;
+  }
+
+  setAttribute(name, value) {
+    this.attrs.set(name, String(value));
+  }
+
+  getAttribute(name) {
+    return this.attrs.has(name) ? this.attrs.get(name) : null;
+  }
+
+  hasAttribute(name) {
+    return this.attrs.has(name);
+  }
+
+  append(...nodes) {
+    for (const node of nodes) {
+      node.parent = this;
+      this.children.push(node);
+    }
+  }
+
+  replaceChildren(...nodes) {
+    this.children = [];
+    for (const node of nodes) {
+      node.parent = this;
+      this.children.push(node);
+    }
+  }
+
+  addEventListener(type, handler) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push(handler);
+  }
+
+  dispatch(type) {
+    for (const handler of this.listeners.get(type) || []) handler({ target: this });
+  }
+
+  get textContent() {
+    return this.children.length ? this.children.map((child) => child.textContent).join("") : this._text;
+  }
+
+  set textContent(value) {
+    this.children = [];
+    this._text = String(value);
+  }
+
+  get className() {
+    return this.getAttribute("class") || "";
+  }
+
+  set className(value) {
+    this.setAttribute("class", value);
+  }
+
+  get hidden() {
+    return this.hasAttribute("hidden");
+  }
+
+  set hidden(value) {
+    if (value) this.setAttribute("hidden", "");
+    else this.attrs.delete("hidden");
+  }
+
+  get disabled() {
+    return this.hasAttribute("disabled");
+  }
+
+  set disabled(value) {
+    if (value) this.setAttribute("disabled", "");
+    else this.attrs.delete("disabled");
+  }
+
+  get checked() {
+    return this.hasAttribute("checked");
+  }
+
+  set checked(value) {
+    if (value) this.setAttribute("checked", "");
+    else this.attrs.delete("checked");
+  }
+
+  get dataset() {
+    const data = {};
+    for (const [name, value] of this.attrs) {
+      if (name.startsWith("data-")) data[name.slice(5)] = value;
+    }
+    return data;
+  }
+
+  get options() {
+    return this.children.filter((child) => child.tagName === "OPTION");
+  }
+
+  get value() {
+    if (this.tagName === "OPTION") {
+      return this.hasAttribute("value") ? this.getAttribute("value") : this.textContent;
+    }
+    if (this.tagName === "SELECT") {
+      const selected = this.options.find((option) => option.hasAttribute("selected"));
+      return selected ? selected.value : this.options[0] ? this.options[0].value : "";
+    }
+    if (this._value !== undefined) return this._value;
+    return this.getAttribute("value") || "";
+  }
+
+  set value(next) {
+    const value = String(next);
+    if (this.tagName === "SELECT") {
+      for (const option of this.options) {
+        if (option.value === value) option.setAttribute("selected", "");
+        else option.attrs.delete("selected");
+      }
+      return;
+    }
+    this._value = value;
+  }
+}
+
+function findNode(root, predicate) {
+  if (predicate(root)) return root;
+  for (const child of root.children) {
+    const found = findNode(child, predicate);
+    if (found) return found;
+  }
+  return null;
+}
+
+function jsonResponse(status, body) {
+  return { status, json: async () => body };
+}
+
+function flush() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+let appImportSeq = 0;
+
+async function withApp(state, validateHandler, run) {
+  const roots = new Map(
+    ["steps", "host", "screens", "summary", "summary-note", "app-error"].map((id) => [id, new FakeNode("div")]),
+  );
+  const requests = [];
+  const document = {
+    getElementById(id) {
+      if (roots.has(id)) return roots.get(id);
+      for (const root of roots.values()) {
+        const found = findNode(root, (node) => node.getAttribute("id") === id);
+        if (found) return found;
+      }
+      return null;
+    },
+    createElement(tag) {
+      return new FakeNode(tag);
+    },
+    createTextNode(text) {
+      return new FakeNode(null, String(text));
+    },
+  };
+  const globals = {
+    document: globalThis.document,
+    Node: globalThis.Node,
+    fetch: globalThis.fetch,
+    location: globalThis.location,
+  };
+  globalThis.document = document;
+  globalThis.Node = FakeNode;
+  globalThis.location = { hostname: "127.0.0.1" };
+  globalThis.fetch = async (path, options) => {
+    const record = { path, body: options.body ? JSON.parse(options.body) : null };
+    requests.push(record);
+    if (path === "/api/state") return jsonResponse(200, state);
+    if (path === "/api/validate") return validateHandler(record, requests);
+    throw new Error(`unexpected request: ${path}`);
+  };
+  const app = {
+    findById: (id) => document.getElementById(id),
+    nextButton: () =>
+      findNode(roots.get("screens"), (node) => node.tagName === "BUTTON" && node.textContent === "下一步"),
+    fieldError: (name) => app.findById("in-" + name).parent.children.find((node) => node.className === "field-err"),
+    summaryRow: (label) =>
+      roots.get("summary").children.find((li) => li.children[0].textContent === label).children[1].textContent,
+  };
+  try {
+    await import(pathToFileURL(join(APP_DIR, "app.js")).href + `?mount=${++appImportSeq}`);
+    await flush();
+    await run(app, requests);
+  } finally {
+    for (const [key, value] of Object.entries(globals)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+  }
+}
+
+const DETECT_ITEMS = [{ id: "os", label: "操作系统", value: "Kylin V11", state: "ok", reason: "" }];
+
+test("default select options submit an empty value instead of their Chinese label", async () => {
+  const state = makeState({
+    items: DETECT_ITEMS,
+    screen: "params",
+    form: { components: "main,tts", tts_host: "0.0.0.0", resident_mode: "pm2", lan_mode: "on" },
+  });
+  await withApp(state, () => jsonResponse(200, { fields: [] }), async (app, requests) => {
+    for (const name of ["tts_host", "resident_mode", "lan_mode"]) {
+      const select = app.findById("in-" + name);
+      const first = select.options[0];
+      assert.equal(first.getAttribute("value"), "", `${name} default option must carry value=""`);
+      assert.equal(first.value, "", `${name} default option value must be empty`);
+      select.value = first.value;
+      select.dispatch("change");
+      select.dispatch("blur");
+      await flush();
+    }
+    const validations = requests.filter((request) => request.path === "/api/validate");
+    assert.equal(validations.length, 3);
+    assert.deepEqual(validations.at(-1).body, { components: "main,tts" });
+    assert.equal(app.summaryRow("常驻"), "默认");
+    assert.equal(app.summaryRow("局域网"), "TTS 默认 · 网关保持现状");
+    assert.equal(app.nextButton().disabled, false);
+  });
+});
+
+test("a stale validation response cannot validate a changed field or enable Next", async () => {
+  const state = makeState({
+    items: DETECT_ITEMS,
+    screen: "params",
+    form: { components: "main" },
+  });
+  const pending = [];
+  await withApp(
+    state,
+    () => new Promise((resolve) => pending.push(resolve)),
+    async (app, requests) => {
+      const input = app.findById("in-gw_port");
+      input.value = "18888";
+      input.dispatch("blur");
+      assert.equal(pending.length, 1);
+      assert.equal(requests.at(-1).body.gw_port, "18888");
+      input.value = "0";
+      input.dispatch("input");
+      pending[0](jsonResponse(200, { fields: [{ field: "gw_port", ok: true, reason: "" }] }));
+      await flush();
+      assert.equal(app.nextButton().disabled, true, "stale OK response must not enable Next");
+      input.dispatch("blur");
+      assert.equal(pending.length, 2);
+      assert.equal(requests.at(-1).body.gw_port, "0");
+      pending[1](jsonResponse(200, { fields: [{ field: "gw_port", ok: false, reason: "无效端口：0" }] }));
+      await flush();
+      assert.equal(app.nextButton().disabled, true);
+      assert.equal(app.fieldError("gw_port").textContent, "无效端口：0");
+      assert.equal(app.fieldError("gw_port").hidden, false);
+      input.value = "18889";
+      input.dispatch("input");
+      input.dispatch("blur");
+      assert.equal(pending.length, 3);
+      pending[2](jsonResponse(200, { fields: [{ field: "gw_port", ok: true, reason: "" }] }));
+      await flush();
+      assert.equal(app.fieldError("gw_port").hidden, true);
+      assert.equal(app.nextButton().disabled, false);
+    },
+  );
 });
 
 // ---------------------------------------------------------------- offline resources
