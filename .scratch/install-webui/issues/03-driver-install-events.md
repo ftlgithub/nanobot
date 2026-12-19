@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-driver-install-events
 
-> ✅
-**Status:** review-approved
+> 🚀
+**Status:** ready-to-merge
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/5 head `34adf8438`（base `sync/v0.4.2`）
@@ -41,13 +41,13 @@
 
 ## 交接
 
-- 阶段：review → qa
-- MR：https://github.com/ftlgithub/nanobot/pull/5 head `34adf8438`（base `sync/v0.4.2`）
-- 评审：第 4 轮返工增量复评 **APPROVE（建议）**，review `6424326225` @`34adf8438`；前轮 review `6423923810` @`4d1832e7d`。增量仅测试文件 +71/−0，production 未动。
-- 验证：隔离 worktree head `34adf8438` `bash packaging/tests/install-stack.test.sh` → PASS=127 FAIL=0；反证 ×2 全承重（删 install 预检 → FAIL=10＝enums 3/no-pm2 3/tts 4；禁 KILL 兜底 → FAIL=2＝TERM-ignored no leftover/group gone），还原复绿 127/0。5 条 review thread 全 resolved（brief 未解决=0），无票面文件、无 scope creep。
-- 遗留：Kylin 真机/GPU/docker、TUI 交互式 skip/abort、tts/asr 组合 result 地址、`protocol-v1.jsonl` install 事件未覆盖；`abort-mid-step` 旧断言的 `ps|grep -q` SIGPIPE 竞态未改（新用例已读完整 ps 输出规避）。无 CI，merge-butler head 复测。
-- 链接：`## Worker Report` / `## Rework Log` / `## QA Evidence` / PR #5 / spec `.scratch/install-webui/spec.md`
-- QA: full
+- 阶段：qa → merge（QA 复验通过，待 merge-butler 合并）
+- 结论：PASS_WITH_RISK（full，5/5）；本轮为测试增量返工，上轮 2 条 P3（仓库缺 install 预检/KILL 兜底用例、5 条 review thread 未 resolve）已闭环
+- head：`34adf8438`（PR #5，base `sync/v0.4.2`；增量仅 `packaging/tests/install-stack.test.sh` +71/−0，production 未动）
+- 独立复测：隔离 worktree head 全量 PASS=127 FAIL=0；独立探针 53/53；新用例定向 20/0；反证 ×2：删 install 预检→11/11 新预检断言红，禁 KILL→2 断言红（TERM-ignored no leftover / group gone）
+- 硬校验：PR #5 head `34adf8438`、`MERGEABLE/CLEAN`、5/5 review threads resolved（GH GraphQL 独立回读）；diff 仅 3 文件 +651/−58（无票面/scope creep）
+- 遗留风险：见 `## QA Evidence`，无未解决 P0/P1
+- 链接：`## Worker Report` / PR #5 / 证据 `evidence/qa-iw03-34adf8438/`
 
 ## Worker Report
 
@@ -63,32 +63,32 @@ design-delta: n/a
 
 ## QA Evidence
 
-- run 1797687310 · head 4d1832e7d · 2026-12-19 21:48 CST
+- run 1797692392 · head 34adf8438 · 2026-12-19 23:09 CST
 - **结论：** PASS_WITH_RISK
-- **范围：** full（非测试 2 文件 +154/−127 > T0；Review Digest 建议 full）
+- **范围：** full（PR 非测试 2 文件 +154/−127 > T0；本轮增量仅测试 `packaging/tests/install-stack.test.sh` +71/−0，production 未动）
+- MR 元数据：PR #5 head `34adf8438`（`ls-remote refs/pull/5/head` 一致）、`MERGEABLE/CLEAN`、5/5 review threads resolved（GH GraphQL 独立回读）
 
 | # | 验收标准 | 结果 | 证据 |
 |---|---|---|---|
-| 1 | `hello → plan → step/log → result → end`，每行合法 JSON | ✅ | 独立 NDJSON 校验器：happy / retry / skip 全过；预检失败为 hello → end（P1/P3/P4/P11） |
+| 1 | `hello → plan → step/log → result → end`，每行合法 JSON | ✅ | 独立 NDJSON 校验：happy / retry / skip 全过；预检失败为 hello → end（probe P1/P3/P4/P11） |
 | 2 | `already_ready` 不执行；`failed` 等待 stdin | ✅ | 重跑 `install.sh` 调用数不增；failed 后 2s 仍阻塞且无后续步；报告 already_ready 记 skipped（P2/P3/P12） |
-| 3 | `retry` 只重跑当前步；`skip` 继续；`abort` TERM→KILL | ✅ | main running×2 / config×1；skip 后 config done；prompt/运行中/TERM 忽略型 abort 均 ≤15s 终止且无残留（P3–P7；cpA 禁 KILL 1 红） |
+| 3 | `retry` 只重跑当前步；`skip` 继续；`abort` TERM→KILL | ✅ | main running×2 / config×1；skip 后 config done；prompt/运行中/TERM 忽略型 abort 均 ≤15s 终止且无残留（P3–P7；新用例 `abort TERM-ignored` 6 断言全过） |
 | 4 | `result` 含退出码/报告/日志/服务地址/恰三项扩展值/转写 JSON | ✅ | result 逐字段解析；extension_values 恰 3 键；transcript 可解析（P8） |
 | 5 | 桩测试：无越界 PM2、TUI 不变、无定时器、无新依赖 | ✅ | PM2 无变更命令；`--version`/`--check`/`--yes` 输出与 base 一致；driver 无 sleep/read -t；仅新增 mkfifo（P1/P9/P10/P13） |
 
-**补充验证（本轮重构 + 返工点）：**
-- install 预检：`--resident bad --lan maybe` 与 `--tts-host 8.8.8.8` → rc=1、仅 hello+end、stderr 指明字段、零写入（P11；cpB 去预检 6 红）。
-- 报告 STATUS 词汇：skip → `main：failed` + 失败项；rerun → `main/config：skipped` + 失败项「无」（P12；cpC 2 红）。
-- KILL 兜底：TERM 忽略型步骤 2s 宽限后被 KILL，≤15s 退出且无 `sleep 271` 残留（P7；cpA 禁 KILL 1 红）。
-- TUI `--yes` 输出与 base 逐行一致（归一化路径/时间戳后 diff 为空），报告步骤行一致（P13）。
+**本轮验证（head `34adf8438`）：**
+- 增量 `4d1832e7d`→`34adf8438` 仅 `packaging/tests/install-stack.test.sh` +71/−0；`ticket-brief.sh` 隔离 worktree 全量 `bash packaging/tests/install-stack.test.sh` exit 0 → PASS=127 FAIL=0。
+- 独立探针（自有桩环境）53/53：NDJSON 协议、already_ready、retry/skip/abort（含 TERM 忽略型）、result 字段、TUI 与 base 一致、install 预检、报告 STATUS 词汇。
+- 新用例定向复跑（仓库新测试原样提取）：head PASS=20 FAIL=0；反证 cp1 禁用 install 预检 `driver_check_fields` → 11/11 新预检断言红（bad enums / 无 pm2 不被改 manual / bad tts-host）；cp2 禁用 `kill -KILL` → 2 断言红（TERM-ignored no leftover / group gone）。两组新测试均承重。
 
-**证据：** `~/.orca/bots/qa-butler/evidence/qa-iw03-4d1832e7d/`（probe.log 53/53、qa-iw03-probe.sh、cpA–C.log、brief.txt 全量 110/0、threads-summary.txt）
+**证据：** `~/.orca/bots/qa-butler/evidence/qa-iw03-34adf8438/`（brief 全量 127/0、probe.log 53/53、qa-iw03-probe.sh、targeted-head/cp1/cp2.log、qa-gate-targeted.sh、threads json）
 
 **遗留风险：**
-- P3 PR #5 5 条 review thread 均未 resolve（3 outdated；2 非 outdated：`install-stack-driver.sh:396` 预检、`install-stack.test.sh:695` KILL 用例）；仓库测试仍缺 `trap '' TERM` 桩步骤用例（独立探针 P7 已覆盖），merge 门禁会打回，需 dev 回帖/补用例闭环。
-- P3 `--help` 新增 `--action install` 说明（唯一 TUI 可见 diff）。
+- P3 `--help` 新增 `--action install`（`detect|validate|install`），为唯一 TUI 可见 diff。
 - P3 预检失败只发 `hello → end`（无 plan/result）；abort 落在两步之间时后续未启动步的 `aborted` 口径同前轮。
-- P3 TUI 交互式 skip/abort 改走共享 `run_steps` 的结果汇总与报告（原 TUI 交互 skip 停后续步、abort 即时 exit）；`--yes`/无 TTY 输出不变，交互路径未自动化。
-- P3 tts/asr 组合的 result 地址、共享金样本 `protocol-v1.jsonl` 的 install 事件未覆盖；未在 Kylin 真机/GPU/docker 验证。
+- P3 TUI 交互式 skip/abort 改走共享 `run_steps` 的结果汇总与报告；`--yes`/无 TTY 输出与 base 一致，交互路径未自动化。
+- P3 tts/asr 组合的 result 地址、共享金样本 `protocol-v1.jsonl` 的 install 事件未覆盖；未在 Kylin 真机/GPU/docker 验证；无 CI pipeline。
+- P3 既有 `abort-mid-step` 旧断言的 `ps|grep -q` SIGPIPE 竞态未改（新用例已读完整 ps 输出规避）。
 
 ## Rework Log
 
