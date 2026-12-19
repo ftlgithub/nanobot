@@ -1000,6 +1000,7 @@ function updateProgressView() {
   if (!app.progressNodes || !app.view || app.view.screen !== "progress") return;
   const pn = app.progressNodes;
   const model = progressModel(app.state);
+  const uninstall = app.state.mode === "uninstall";
   if (pn.bar && pn.bar.style) pn.bar.style.width = `${model.percent}%`;
   pn.hint.textContent = model.hint;
   pn.steps.replaceChildren(
