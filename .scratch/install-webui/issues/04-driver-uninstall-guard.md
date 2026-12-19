@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/04-driver-uninstall-guard
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/7 head `3121d1509`（base `sync/v0.4.2`）
@@ -34,7 +34,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - 结论：PASS_WITH_RISK（full，6/6）→ ready-to-merge
 - head：`3121d1509`（PR #7，base 自 `40c238636`；3 文件 +329/−21，非测试 2 文件 +171 行）
 - 独立复测：`ticket-brief.sh` 隔离 worktree 全量 `bash packaging/tests/install-stack.test.sh` exit 0 → PASS=182 FAIL=0；独立探针 98/98（协议/检测/逐项步骤/foreign/skip/retry/purge/keep/路径忽略/护栏/TUI base 对照 6 场景 + pty 2 场景）；反证 10/10 承重
@@ -88,3 +88,7 @@ design-delta: n/a（票面 Design 为 n/a；无视觉设计项）
 - P3 `--components gateway,tts,gateway` 重复项未拒绝，plan/step 重复 `uninstall_gateway`（与 issue 05 服务端重复项拒绝口径不一致）；`--help` 的 `--components` 枚举仍写安装枚举（交接已列 Nit）。
 - P3 `remove_dir` 仅归一尾 `/` 与 `/.`，`..`/`./` 未归一（交接 Nit）；`remove_pm2_app` 前缀匹配 `case "$path" in "$a"*` 会把同前缀兄弟目录（如 `$PREFIX-other`）误判为本栈（base 既有、本票未改，建议后续小票修）。
 - P3 未在 Kylin 真机/GPU/docker 验证；whiptail checklist 交互未实测（文本回退 pty 已与 base 一致）；PR 无 CI checks；GraphQL `isResolved` 未独立核（REST review comments 为 0）。
+
+## Outcome
+
+MR !7 merged by merge-butler at e764adce7 (head 3121d1509, base sync/v0.4.2). Tests: bash packaging/tests/install-stack.test.sh PASS=182 FAIL=0 on head in clean worktree and PASS=182 FAIL=0 on merge commit e764adce7 in clean worktree. GATE OK. 6/6 acceptance boxes checked. No unresolved review threads.
