@@ -108,3 +108,7 @@ design-delta: 逐项——§1.1 全局骨架（topbar/brand/mark/steps/host/wrap
 
 **遗留风险：** 上述 P3 结构偏差/默认值占位/PR 线程不可读；P2 旧响应竞争待后续修复。
 
+## Rework Log
+
+- 2026-12-19 QA FAIL（full，head `bff56ebbc`）→ `changes-requested`：P1 参数屏三个下拉（TTS 绑定/常驻方式/局域网网关访问）的「默认」选项缺 `value`（`app.js` `el()` 跳过空字符串属性），选回默认发送中文标签，服务端 400 `bad_field` / 驱动判非法，阻断下一步；P2 `validate()` 旧响应竞争可让非法端口进确认屏（Review 已记小问题）。
+- 2026-12-19 21:27 返工派工：worker `ctx_64e5dd9c0af7`（`opencode-go/deepseek-v4.1-flash`，`worker-show` 配置回读一致），复用原 worktree `/Users/ftl/orca/workspaces/nanobot/06-webui-install-screens`；定向修 P1 + P2（同一 `validate()` 流程小改），补回归测试，PR #6 自动更新、不新建 MR。
