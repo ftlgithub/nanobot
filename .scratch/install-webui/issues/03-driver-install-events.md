@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-driver-install-events
 
-> 🚀
-**Status:** ready-to-merge
+> 🔴
+**Status:** changes-requested
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/5 head `4d1832e7d`（base `sync/v0.4.2`）
