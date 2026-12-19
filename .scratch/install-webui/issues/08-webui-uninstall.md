@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-webui-uninstall
 
-> 🚀
-**Status:** ready-to-merge
+> 🔴
+**Status:** changes-requested
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/10
