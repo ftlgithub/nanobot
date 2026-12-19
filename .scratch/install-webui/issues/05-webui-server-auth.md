@@ -16,7 +16,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/4 head `c6fd0ba`（base `sync/v0.4.2`）
 
 - [ ] `start-installer-webui.sh --port <n> --bind <addr>` 启动并打印访问地址、提示与日志路径；绑定 `0.0.0.0` 时明确提示仅可信内网；缺 `python3` 时报可行动的错。
 - [ ] 正确 token 首次访问设置 `HttpOnly; SameSite=Strict; Path=/` cookie 并 303 到 `/`；同一 token 再用显示同一错误页且不回显 token；服务退出后会话全部失效。
@@ -36,3 +36,25 @@
 **风险**
 
 - 服务以 root 运行且默认监听 `0.0.0.0`：token/会话/同源校验任一疏漏都是高权限暴露，见 ADR-0002。
+
+## 交接
+
+- 阶段：dev → in-review
+- 结论：**完成**，票面 7 条验收由 worker 自检全覆盖（启动器参数与提示、0.0.0.0 内网警告、缺 python3 报错；token 单次换 cookie + 303、复用错误页不回显、退出即失效；无会话 401、写接口 JSON/Origin/Host/Sec-Fetch-Site；静态路径守卫与四个安全头；detect/validate 桩驱动、服务端状态可刷新读回；请求日志脱敏；仅标准库、并发 409 锁壳），另有真实 install-stack.sh 驱动的 curl 冒烟
+- head：`c6fd0ba`（PR #4，base `sync/v0.4.2`）
+- 测试：`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` → Ran 20 tests OK (5.6s)；`bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0
+- 门禁：PR #4 review thread 0 未解决（GraphQL `reviewThreads.nodes=[]`）
+- 风险：无 HTTPS/账号体系为 ADR-0002 明示接受；服务以 root 运行，HTTP 边界已做字段允许列表，子进程一律 argv 数组
+- 链接：https://github.com/ftlgithub/nanobot/pull/4 / spec `.scratch/install-webui/spec.md`
+
+## Worker Report
+
+status: done
+branch: feat/05-webui-server-auth
+mr: https://github.com/ftlgithub/nanobot/pull/4
+tests: python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py' -> Ran 20 tests OK (5.6s); bash packaging/tests/install-stack.test.sh -> PASS=79 FAIL=0
+acceptance: 7/7 票面清单覆盖（启动器 --port/--bind/--keep-alive、地址/提示/日志路径、0.0.0.0 内网警告、缺 python3 可操作报错；token 单次换取 HttpOnly/SameSite=Strict cookie 并 303，复用同一错误页且不回显，进程退出会话失效；无会话 API 401，写接口 JSON+Origin+Host+Sec-Fetch-Site；静态路径守卫含编码变体/NUL/符号链接，四个安全头齐全；detect/validate 经 INSTALL_STACK_BIN 桩驱动返回结构化结果且状态服务端保存可刷新读回；请求日志无 token/query/cookie；仅标准库且并发开始返回 409 锁壳）；另用真实 install-stack.sh 驱动 curl 冒烟通过
+risks: 无 HTTPS/账号体系为 ADR-0002 明示接受；服务以 root 运行，字段已在 HTTP 边界做允许列表校验，子进程一律 argv 数组
+questions: none
+poteto: poteto-mode, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
+design-delta: n/a（票面 Design 为 n/a；本票为后端骨架，无视觉设计项）
