@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-driver-install-events
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/5 head `4d1832e7d`（base `sync/v0.4.2`）
@@ -32,20 +32,22 @@
 - WebUI 页面与 HTTP 服务（05 起）。
 
 ## Review Digest
-- 改动面：`packaging/install-stack-driver.sh`（install 动作 +306）、`packaging/install-stack.sh`（共享 `prepare_install`/报告值 +36−18）、`packaging/tests/install-stack.test.sh`（+173）
-- 风险点：abort 的 TERM/KILL 兜底、install 预检缺字段校验、步骤引擎与 TUI `run_steps` 双份
-- 建议先测：失败后 retry / skip / 运行中 abort；already_ready 与 skipped 的区分；result 字段完整性
-- 已知未覆盖：TERM 忽略型步骤的 KILL 兜底；tts/asr 组合的 result 地址
-- QA 建议：full（非测试 2 文件 ~342 行 > T0）
+- 改动面：`packaging/install-stack-driver.sh`、`packaging/install-stack.sh`、`packaging/tests/install-stack.test.sh`（PR #5 3 文件 +580−58；本轮 head `4d1832e7d` 对前轮 `2507f1b60` 为共享 `run_steps` 重构 +154−127）
+- 风险点：KILL 兜底无用例（反证禁用 KILL→0 红）、install 模式 bad enum 预检无用例（反证删校验行→0 红）
+- 建议先测：`driver install --resident bad --lan maybe` 预检；`trap '' TERM` 桩步骤的 KILL 兜底；报告 STATUS 的 skipped/already_ready 词汇
+- 已知未覆盖：TERM 忽略型步骤的 KILL 兜底；tts/asr 组合的 result 地址（沿用上轮）
+- QA 建议：full（非测试 2 文件 > T0）
 
 ## 交接
 
-- 阶段：dev（返工）→ review
+- 阶段：review → qa
 - MR：https://github.com/ftlgithub/nanobot/pull/5 head `4d1832e7d`（base `sync/v0.4.2`）
-- 返工：只修两项（`report marks failed`：`run_steps` 失败终态补 `STATUS=…=failed`，报告含 `main（见日志）`；`driver has no polling timer`：去掉注释里的 `timeout` 字面量，TERM→KILL 有界 `SECONDS` 截止不变），断言未改
-- 测试：`bash packaging/tests/install-stack.test.sh` → PASS=110 FAIL=0
-- 上轮 QA（head `2507f1b60`）PASS_WITH_RISK 5/5；遗留 P3×6 见 `## QA Evidence`，本轮 head 变更后由 review/QA 复核
+- Review：增量复评 **APPROVE（建议）**，review `6423923810` @ `4d1832e7d`（前轮 `6423039242` @ `2507f1b60`）；隔离 worktree 全量 `bash packaging/tests/install-stack.test.sh` PASS=110 FAIL=0；验收 5/5
+- 反证 ×4：skip→stop 恰 3 红（skip states/continues/result）、注入 `timeout` 恰 1 红（no polling timer）、去 install 预检 0 红（未覆盖）、禁 KILL 0 红（已知缺口）
+- 遗留：上轮 5 条 inline 中 4 条代码已落地、KILL 用例仍未覆盖；5 条 review thread 全未 resolve，需 dev 回帖闭环（门禁要求无未解决 conversation）
+- 上轮 QA（head `2507f1b60`）PASS_WITH_RISK 5/5；遗留 P3×6 见 `## QA Evidence`，本轮 head 变更后由 QA 复核
 - 链接：`## Worker Report` / PR #5 / spec `.scratch/install-webui/spec.md`
+- QA: full
 
 ## Worker Report
 
