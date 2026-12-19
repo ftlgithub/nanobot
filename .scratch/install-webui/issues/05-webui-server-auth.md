@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/05-webui-server-auth
 
-> 🟡
-**Status:** in-progress
+> 🟣
+**Status:** in-review
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/4 head `c6fd0ba`（base `sync/v0.4.2`）
