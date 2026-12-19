@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/10-webui-default-exit-result-race
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/9
@@ -45,7 +45,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - 结论：PASS_WITH_RISK（full，4/4）→ ready-to-merge
 - head：`474a541f3`（PR #9，base `sync/v0.4.2`；2 文件 +296/−10，非测试 1 文件 31 行；交接 `QA: full`）
 - 独立复测：隔离 worktree `node --test test_state.mjs` 27/27；`unittest` 34/34（py3.11/3.12；py3.9 既有 hostile-JSON 1 红）；真实服务+自有桩 driver 的 Chrome headless UI 探针 20/20（默认无 `--keep-alive` 5 轮全稳定关闭；`--keep-alive` 结果屏全功能；死服务点下载报告/陈旧错误横幅/刷新直达结果后退出均转关闭页）；反证 4 针承重（CP-A 2 红 + 探针 2/6 卡结果屏；CP-B 红 + 探针红；CP-C dev 0 红 + 探针红；CP-D 红 + 探针红）
@@ -93,3 +93,7 @@ design-delta: §1 复用映射 通过（关闭页沿用既有 .card/.h2/.hint，
 ### 证据
 - `~/.orca/bots/qa-butler/evidence/qa-iw10-474a541f3/`：`ui-probe.log`+`ui-probe-results.json`（20/20）、`state-node.log`（27/27）、`unittest-python3.12.log`/`unittest-python3.11.log`（34/34）、`qa10_ui_probe.mjs`/`qa_stub.py`、截图 `01`–`06`、反证 `cpA`–`cpD` 日志、`pr9-graphql.json`/`pr9.diff`
 - 隔离 worktree `.qa-nanobot-iw10-474a541f3`（head `474a541f3`）
+
+## Outcome
+
+MR !9 merged at 6c9eff16 into sync/v0.4.2; tests on clean worktree at head 474a541f and merge commit: node --test packaging/webui/tests/test_state.mjs 27/27 PASS; python3.11 -m unittest discover -s packaging/webui/tests -p test_*.py 34/34 OK. GATE OK; MR note issuecomment-7872071323.
