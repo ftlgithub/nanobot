@@ -216,10 +216,26 @@ ui_gauge() {
   esac
 }
 
+# Step-engine hooks. run_steps owns the loop; a frontend overrides only the
+# hooks whose behavior differs (the driver adapter does this in
+# install-stack-driver.sh).
+
 # ui_step <id> <state> [duration_ms]: step lifecycle event.
 # text and whiptail already show steps through ui_gauge, so this is a no-op
 # here; the driver adapter overrides it to emit structured step events.
 ui_step() { :; }
+
+# ui_progress <percent> <text>: coarse progress display.
+ui_progress() { ui_gauge "$1" "$2"; }
+
+# ui_run_step <id>: run one step. Sets UI_STEP_MS (duration) and
+# UI_STEP_ABORTED (1 when the run was stopped mid-step).
+UI_STEP_MS=0
+UI_STEP_ABORTED=0
+ui_run_step() { "run_$1" >> "$LOG_FILE" 2>&1; }
+
+# ui_stop_requested: return 0 when the run must stop before the next step.
+ui_stop_requested() { return 1; }
 
 # ---------------------------------------------------------------- arguments
 usage() {
@@ -235,8 +251,8 @@ usage() {
 选项：
   --yes                 全部使用默认值或显式参数，不再询问
   --check               只做环境检测并退出
-  --driver              进入 NDJSON 驱动模式（隐含非交互，仅 detect/validate）
-  --action detect|validate  --driver 模式的动作
+  --driver              进入 NDJSON 驱动模式（隐含非交互）
+  --action detect|validate|install  --driver 模式的动作
   --components LIST     main,extras,tts,asr（逗号分隔，默认 main）
   --pm2                 网关/TTS 交给 PM2 常驻（install-voice.sh）
   --prefix DIR          主程序安装目录
@@ -817,6 +833,8 @@ build_plan() {
   fi
 }
 
+impact_note() { printf '仅新增/更新上述应用；不修改其他 PM2 应用与 dump.pm2。'; }
+
 summary_text() {
   local text item i=1
   text="将执行以下操作：
@@ -828,7 +846,7 @@ summary_text() {
   done
   text+="
 
-影响范围：仅新增/更新上述应用；不修改其他 PM2 应用与 dump.pm2。"
+影响范围：$(impact_note)"
   printf '%s' "$text"
 }
 
@@ -1146,9 +1164,11 @@ ui_textfile() {
   esac
 }
 
+# handle_step_failure <id>: ask what to do after a failed step.
+# Returns 0 retry, 1 skip, 2 abort, 3 stop (no way to ask).
 handle_step_failure() {
   local name="$1" choice
-  if noninteractive_or_no_tty; then return 1; fi
+  if noninteractive_or_no_tty; then return 3; fi
   while :; do
     choice="$(ui_menu "步骤失败：$name" "如何处理？（日志：$(log_file_path)）" \
       retry "重试该项" skip "跳过继续" log "查看日志" abort "中止安装")"
@@ -1156,61 +1176,99 @@ handle_step_failure() {
       retry) return 0 ;;
       skip) return 1 ;;
       log) ui_textfile "日志" "$LOG_FILE" ;;
-      *) ui_step "$name" aborted; exit "$EXIT_FAIL" ;;
+      *) return 2 ;;
     esac
   done
 }
 
+# The shared step loop. TUI and driver run this same engine and differ only
+# through the hooks above. STATUS is the report vocabulary: skipped means
+# already ready (the step event still tells already_ready from a user skip),
+# failed needs attention, aborted was stopped.
 run_steps() {
   build_steps
-  local n=${#STEPS[@]} i name percent failed=0
+  local n=${#STEPS[@]} i name percent failed=0 stop=0 rc decision
   STATUS=()
   for ((i = 0; i < n; i++)); do
     STATUS[$i]="pending"
-    ui_step "${STEPS[$i]}" pending
+    ui_step "${STEPS[$i]}" pending 0
   done
   say "开始执行 ${n} 个步骤"
   for ((i = 0; i < n; i++)); do
     name="${STEPS[$i]}"
     percent=$((i * 100 / n))
+    if ui_stop_requested; then
+      STATUS[$i]="aborted"
+      ui_step "$name" aborted 0
+      failed=1
+      break
+    fi
     if "detect_${name}"; then
       STATUS[$i]="skipped"
-      ui_step "$name" already_ready
-      ui_gauge "$percent" "已就绪，跳过：${name}"
+      ui_step "$name" already_ready 0
+      ui_progress "$percent" "已就绪，跳过：${name}"
       continue
     fi
     while :; do
-      ui_gauge "$percent" "执行：${name}"
-      ui_step "$name" running
+      ui_progress "$percent" "执行：${name}"
+      ui_step "$name" running 0
       log "==== step ${name} start"
-      if "run_${name}" >> "$LOG_FILE" 2>&1; then
+      UI_STEP_MS=0
+      UI_STEP_ABORTED=0
+      if ui_run_step "$name"; then rc=0; else rc=$?; fi
+      if [ "$UI_STEP_ABORTED" = 1 ]; then
+        STATUS[$i]="aborted"
+        ui_step "$name" aborted "$UI_STEP_MS"
+        failed=1
+        stop=1
+        break
+      fi
+      if [ "$rc" = 0 ]; then
         STATUS[$i]="done"
-        ui_step "$name" done
+        ui_step "$name" done "$UI_STEP_MS"
         say "✔ ${name}"
         break
       fi
       log "==== step ${name} failed"
       say "✘ ${name}"
-      ui_step "$name" failed
-      if handle_step_failure "$name"; then continue; fi
-      STATUS[$i]="failed"
-      ui_step "$name" skipped
-      failed=1
-      break
+      ui_step "$name" failed "$UI_STEP_MS"
+      decision=0
+      handle_step_failure "$name" || decision=$?
+      case "$decision" in
+        0) continue ;;
+        1) STATUS[$i]="failed"; ui_step "$name" skipped "$UI_STEP_MS"; failed=1; break ;;
+        2) STATUS[$i]="aborted"; ui_step "$name" aborted "$UI_STEP_MS"; failed=1; stop=1; break ;;
+        *) STATUS[$i]="failed"; failed=1; stop=1; break ;;
+      esac
     done
-    [ "$failed" = 1 ] && break
+    [ "$stop" = 1 ] && break
   done
 
   say ""
   say "执行结果："
   for ((i = 0; i < n; i++)); do
-    printf '  %-8s %s\n' "${STEPS[$i]}" "${STATUS[$i]}"
+    say "$(printf '  %-8s %s' "${STEPS[$i]}" "${STATUS[$i]}")"
   done
   say "日志：$(log_file_path)"
   [ "$failed" = 0 ]
 }
 
 # ---------------------------------------------------------------- report
+# Extension values and the transcription snippet are shared by the Markdown
+# report and the driver's result event so the two cannot disagree.
+stack_gateway_address() { printf '%s:%s' "$(host_ip)" "$WS_PORT"; }
+stack_tts_address() { printf 'http://%s:%s' "$(host_ip)" "$TTS_PORT"; }
+stack_client_id() { printf '%s' 'dct-extension'; }
+stack_transcript_json() {
+  if selected asr; then
+    printf '"transcription": {"enabled": true, "provider": "siliconflow", "model": "Qwen3-ASR-0.6B"},\n'
+    printf '"providers": {"siliconflow": {"apiKey": "not-needed", "apiBase": "http://localhost:%s/v1"}}' "$ASR_PORT"
+  else
+    printf '"transcription": {"enabled": true, "provider": "siliconflow", "model": "whisper-large-v3"},\n'
+    printf '"providers": {"siliconflow": {"apiKey": "not-needed", "apiBase": "http://localhost:9090"}}'
+  fi
+}
+
 write_report() {
   local dir="${REPORT_DIR:-/tmp}" i any=0
   mkdir -p "$dir" || return 1
@@ -1249,26 +1307,21 @@ write_report() {
     echo "| 选项 | 值 |"
     echo "|---|---|"
     echo "| 平台地址 | ${PLATFORM_URL:-<填写动环平台地址>} |"
-    echo "| 网关地址 | $(host_ip):${WS_PORT} |"
-    echo "| 语音合成地址 | http://$(host_ip):${TTS_PORT} |"
-    echo "| 客户端标识 | dct-extension |"
+    echo "| 网关地址 | $(stack_gateway_address) |"
+    echo "| 语音合成地址 | $(stack_tts_address) |"
+    echo "| 客户端标识 | $(stack_client_id) |"
     echo
     echo "## 网关转写配置片段"
     echo
     echo '```json'
-    if selected asr; then
-      echo '"transcription": {"enabled": true, "provider": "siliconflow", "model": "Qwen3-ASR-0.6B"},'
-      echo '"providers": {"siliconflow": {"apiKey": "not-needed", "apiBase": "http://localhost:'"${ASR_PORT}"'/v1"}}'
-    else
-      echo '"transcription": {"enabled": true, "provider": "siliconflow", "model": "whisper-large-v3"},'
-      echo '"providers": {"siliconflow": {"apiKey": "not-needed", "apiBase": "http://localhost:9090"}}'
-    fi
+    stack_transcript_json
+    echo
     echo '```'
     echo
     echo "## 失败项"
     if [ ${#STEPS[@]} -gt 0 ]; then
       for ((i = 0; i < ${#STEPS[@]}; i++)); do
-        if [ "${STATUS[$i]}" = "failed" ]; then echo "- ${STEPS[$i]}（见日志）"; any=1; fi
+        if [ "${STATUS[$i]}" = "failed" ] || [ "${STATUS[$i]}" = "aborted" ]; then echo "- ${STEPS[$i]}（见日志）"; any=1; fi
       done
     fi
     [ "$any" = 0 ] && echo "- 无"
@@ -1511,12 +1564,18 @@ screen_check() {
   return "$rc"
 }
 
+# Prepare a non-interactive install: detect, then the same selection and form
+# checks the TUI screens run. Shared by --yes and the driver's install action.
+prepare_install() {
+  detect_env
+  screen_select || return $?
+  screen_paths || return 1
+  screen_voice || return 1
+}
+
 screen_install() {
   if [ "$NONINTERACTIVE" = 1 ]; then
-    detect_env
-    screen_select || return $?
-    screen_paths || return 1
-    screen_voice || return 1
+    prepare_install || return $?
     build_plan
     say "$(summary_text)"
     say "日志：$(log_file_path)"
