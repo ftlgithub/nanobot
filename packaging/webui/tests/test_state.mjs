@@ -872,13 +872,49 @@ function jsonResponse(status, body) {
   return { status, json: async () => body };
 }
 
+function textResponse(status, text) {
+  return { status, text: async () => text };
+}
+
 function flush() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitFor(predicate, timeout = 3000, interval = 10) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await sleep(interval);
+  }
+  return false;
+}
+
+function screenHeading(root) {
+  const heading = findNode(root, (node) => node.tagName === "H1" || node.tagName === "H2");
+  return heading ? heading.textContent : "";
+}
+
+function buttonLabels(root) {
+  const labels = [];
+  const walk = (node) => {
+    if (node.tagName === "BUTTON") labels.push(node.textContent.trim());
+    for (const child of node.children) walk(child);
+  };
+  walk(root);
+  return labels;
+}
+
+function findButton(root, label) {
+  return findNode(root, (node) => node.tagName === "BUTTON" && node.textContent.trim() === label);
+}
+
 let appImportSeq = 0;
 
-async function withApp(state, validateHandler, run) {
+async function withApp(state, validateHandler, run, handlers = {}) {
   const roots = new Map(
     ["steps", "host", "screens", "summary", "summary-note", "app-error"].map((id) => [id, new FakeNode("div")]),
   );
@@ -919,14 +955,23 @@ async function withApp(state, validateHandler, run) {
     timers.add(handle);
     return handle;
   };
-  globalThis.fetch = async (path, options) => {
-    const record = { path, body: options.body ? JSON.parse(options.body) : null };
+  globalThis.fetch = async (path, fetchOptions = {}) => {
+    const record = {
+      path,
+      method: fetchOptions.method || "GET",
+      body: fetchOptions.body ? JSON.parse(fetchOptions.body) : null,
+    };
     requests.push(record);
+    if (handlers.fetch) return handlers.fetch(record, requests);
     if (path === "/api/state") return jsonResponse(200, state);
     return validateHandler(record, requests);
   };
   const app = {
     findById: (id) => document.getElementById(id),
+    screens: () => roots.get("screens"),
+    steps: () => roots.get("steps"),
+    summary: () => roots.get("summary"),
+    error: () => roots.get("app-error"),
     nextButton: () =>
       findNode(roots.get("screens"), (node) => node.tagName === "BUTTON" && node.textContent === "下一步"),
     fieldError: (name) => app.findById("in-" + name).parent.children.find((node) => node.className === "field-err"),
@@ -1201,6 +1246,230 @@ test("uninstall progress screen renders step titles and failure actions without 
       assert.match(screens.textContent, /步骤 uninstall_tts 执行失败/);
       const buttons = findNodes(screens, (node) => node.tagName === "BUTTON").map((node) => node.textContent);
       assert.deepEqual(buttons, ["重试该项", "跳过继续", "查看日志", "中止", "暂停自动滚动"]);
+    },
+  );
+});
+
+// ---------------------------------------------------------------- service lifecycle
+
+function runningTaskState() {
+  return makeState({
+    items: DETECT_ITEMS,
+    task: {
+      id: "task-1",
+      kind: "install",
+      status: "running",
+      steps: [{ id: "main", title: "安装主程序", detail: "安装到 /srv/dct", state: "running", duration_ms: 0 }],
+      progress: { done: 0, total: 1, percent: 0 },
+      elapsed_ms: 10,
+      log_offset: 0,
+      exit_code: null,
+      failed_step: null,
+      result: null,
+      error: null,
+    },
+  });
+}
+
+function finishedTaskState() {
+  const state = runningTaskState();
+  return {
+    ...state,
+    screen: "result",
+    task: {
+      ...state.task,
+      status: "succeeded",
+      steps: [{ id: "main", title: "安装主程序", detail: "安装到 /srv/dct", state: "done", duration_ms: 350 }],
+      progress: { done: 1, total: 1, percent: 100 },
+      elapsed_ms: 350,
+      exit_code: 0,
+      result: {
+        exit_code: 0,
+        addresses: {
+          gateway: "192.0.2.10:8765",
+          health: "127.0.0.1:18790/health",
+          tts: "192.0.2.10:8081",
+        },
+        extension_values: {
+          gateway: "192.0.2.10:8765",
+          tts: "http://192.0.2.10:8081",
+          client_id: "qa-client-id",
+        },
+        transcript_json: '"transcription": {"enabled": true}',
+        kept: [],
+        failed: [],
+      },
+    },
+  };
+}
+
+test("default no-keep-alive: a terminal result keeps watching the service and switches to closed", async () => {
+  for (let round = 0; round < 3; round++) {
+    const running = runningTaskState();
+    const finished = finishedTaskState();
+    let statePolls = 0;
+    let serviceClosed = false;
+    await withApp(
+      running,
+      null,
+      async (app, requests) => {
+        assert.equal(
+          await waitFor(() => screenHeading(app.screens()) === "安装完成"),
+          true,
+          `round ${round}: terminal task must render the result first`,
+        );
+        assert.equal(
+          await waitFor(() => screenHeading(app.screens()) === "安装向导已关闭", 2500),
+          true,
+          `round ${round}: page must switch to closed once the server exits`,
+        );
+        assert.deepEqual(buttonLabels(app.screens()), [], `round ${round}: closed page keeps no result actions`);
+        assert.equal(app.steps().children.length, 0);
+        assert.equal(app.summary().children.length, 0);
+        assert.equal(app.error().children.length, 0);
+        const pollsAfterClose = requests.filter((request) => request.path === "/api/state").length;
+        await sleep(350);
+        assert.equal(
+          requests.filter((request) => request.path === "/api/state").length,
+          pollsAfterClose,
+          `round ${round}: polling stops once closed`,
+        );
+        assert.equal(serviceClosed, true);
+      },
+      {
+        fetch(record) {
+          if (record.path !== "/api/state") throw new Error(`unexpected request: ${record.path}`);
+          statePolls += 1;
+          if (statePolls === 1) return jsonResponse(200, running);
+          if (statePolls <= 2 + round) return jsonResponse(200, finished);
+          serviceClosed = true;
+          return Promise.reject(new TypeError("fetch failed"));
+        },
+      },
+    );
+  }
+});
+
+test("default no-keep-alive: refreshing onto a finished result still switches to closed", async () => {
+  const finished = finishedTaskState();
+  let statePolls = 0;
+  await withApp(
+    finished,
+    null,
+    async (app) => {
+      assert.equal(screenHeading(app.screens()), "安装完成");
+      assert.equal(
+        await waitFor(() => screenHeading(app.screens()) === "安装向导已关闭", 1500),
+        true,
+        "a page loaded on the result must still notice the server exit",
+      );
+      assert.deepEqual(buttonLabels(app.screens()), []);
+    },
+    {
+      fetch(record) {
+        if (record.path !== "/api/state") throw new Error(`unexpected request: ${record.path}`);
+        statePolls += 1;
+        if (statePolls === 1) return jsonResponse(200, finished);
+        return Promise.reject(new TypeError("fetch failed"));
+      },
+    },
+  );
+});
+
+test("default no-keep-alive: a result action against an exited server shows closed instead of a stale error", async () => {
+  const state = finishedTaskState();
+  await withApp(
+    state,
+    null,
+    async (app) => {
+      assert.equal(screenHeading(app.screens()), "安装完成");
+      const download = findButton(app.screens(), "下载报告");
+      assert.ok(download, "result screen must show the report action");
+      download.dispatch("click");
+      assert.equal(
+        await waitFor(() => screenHeading(app.screens()) === "安装向导已关闭", 1500),
+        true,
+        "download against an exited server must show the closed page",
+      );
+      assert.deepEqual(buttonLabels(app.screens()), []);
+      assert.equal(app.error().children.length, 0, "closed page must not keep the stale action error");
+    },
+    {
+      fetch(record) {
+        if (record.path === "/api/report") return Promise.reject(new TypeError("fetch failed"));
+        if (record.path === "/api/state") return jsonResponse(200, state);
+        throw new Error(`unexpected request: ${record.path}`);
+      },
+    },
+  );
+});
+
+test("--keep-alive: result stays live while polling, keeps full log open, and exits on demand", async () => {
+  const running = runningTaskState();
+  const finished = finishedTaskState();
+  let statePolls = 0;
+  await withApp(
+    running,
+    null,
+    async (app, requests) => {
+      assert.equal(
+        await waitFor(() => screenHeading(app.screens()) === "安装完成"),
+        true,
+        "finished task renders the result screen",
+      );
+      const text = app.screens().textContent;
+      assert.match(text, /退出码 0/);
+      assert.match(text, /192\.0\.2\.10:8765/);
+      assert.match(text, /qa-client-id/);
+      assert.match(text, /"transcription": \{"enabled": true\}/);
+      const labels = buttonLabels(app.screens());
+      for (const label of ["查看完整日志", "下载报告", "退出服务", "复制 JSON"]) {
+        assert.ok(labels.includes(label), `result screen must keep the ${label} action`);
+      }
+      const log = findButton(app.screens(), "查看完整日志");
+      log.dispatch("click");
+      assert.equal(await waitFor(() => log.textContent === "隐藏完整日志"), true, "full log opens");
+      const fullLog = findNode(
+        app.screens(),
+        (node) => node.tagName === "DIV" && node.className === "card" && node.children[0] && node.children[0].textContent === "完整日志",
+      );
+      assert.ok(fullLog, "full log card exists");
+      assert.equal(fullLog.hidden, false);
+      const pollsAtResult = requests.filter((request) => request.path === "/api/state").length;
+      assert.equal(
+        await waitFor(() => requests.filter((request) => request.path === "/api/state").length > pollsAtResult, 1500),
+        true,
+        "keep-alive result keeps watching the service",
+      );
+      assert.equal(screenHeading(app.screens()), "安装完成", "a live server must not close the result");
+      assert.equal(fullLog.hidden, false, "lifecycle polling must not re-render the result");
+      assert.equal(log.textContent, "隐藏完整日志");
+      const exit = findButton(app.screens(), "退出服务");
+      exit.dispatch("click");
+      assert.equal(
+        await waitFor(() => screenHeading(app.screens()) === "安装向导已关闭"),
+        true,
+        "exit service closes the page",
+      );
+      assert.deepEqual(buttonLabels(app.screens()), []);
+      const pollsAfterClose = requests.filter((request) => request.path === "/api/state").length;
+      await sleep(350);
+      assert.equal(
+        requests.filter((request) => request.path === "/api/state").length,
+        pollsAfterClose,
+        "polling stops after exit service",
+      );
+    },
+    {
+      fetch(record) {
+        if (record.path === "/api/state") {
+          statePolls += 1;
+          return jsonResponse(200, statePolls === 1 ? running : finished);
+        }
+        if (record.path === "/api/log") return textResponse(200, "==> step main start\nmain done\n");
+        if (record.path === "/api/task" && record.method === "POST") return jsonResponse(200, { ok: true });
+        throw new Error(`unexpected request: ${record.path}`);
+      },
     },
   );
 });

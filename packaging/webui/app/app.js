@@ -134,6 +134,7 @@ function stopPolling() {
 
 function showFatal(title, message) {
   stopPolling();
+  clearError();
   app.view = null;
   app.progressNodes = null;
   stepsRoot.replaceChildren();
@@ -172,6 +173,8 @@ async function loadState() {
   renderAll();
   if (app.view.screen === "progress") {
     await syncLog();
+    schedulePoll();
+  } else if (app.view.screen === "result") {
     schedulePoll();
   } else if (app.view.screen === "detect" && needsDetect(app.state)) {
     await runDetect();
@@ -264,11 +267,19 @@ function schedulePoll() {
 
 async function pollOnce() {
   app.pollTimer = null;
-  if (!app.view || app.view.screen !== "progress") return;
+  const screen = app.view ? app.view.screen : null;
+  if (screen !== "progress" && screen !== "result") return;
   const response = await api("/api/state");
+  if (!app.view) return;
   if (response.status !== 200) {
     if (response.status === 0) showClosed();
     else handleFailure(response, "读取任务状态失败");
+    return;
+  }
+  if (screen === "result") {
+    // The task is finished, but without --keep-alive the server exits after
+    // the task; keep polling so the page still notices and shows it closed.
+    schedulePoll();
     return;
   }
   app.state = response.body;
@@ -276,7 +287,7 @@ async function pollOnce() {
   if (nextScreen !== "progress") {
     app.view = initialView(app.state);
     renderAll();
-    stopPolling();
+    schedulePoll();
     return;
   }
   await syncLog();
@@ -1124,12 +1135,18 @@ async function copyText(text) {
 }
 
 async function downloadReport() {
+  let response;
   try {
-    const response = await fetch("/api/report", { method: "GET", headers: {} });
-    if (!response.ok) {
-      showError(response.status === 404 ? "报告尚未生成" : "下载报告失败");
-      return;
-    }
+    response = await fetch("/api/report", { method: "GET", headers: {} });
+  } catch {
+    showClosed();
+    return;
+  }
+  if (!response.ok) {
+    showError(response.status === 404 ? "报告尚未生成" : "下载报告失败");
+    return;
+  }
+  try {
     const blob = await response.blob();
     if (typeof URL !== "undefined" && URL.createObjectURL) {
       const url = URL.createObjectURL(blob);
