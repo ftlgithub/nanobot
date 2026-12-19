@@ -10,6 +10,7 @@ import collections
 import json
 import os
 import secrets
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -44,6 +45,9 @@ FIELD_FLAGS = (
 FIELD_NAMES = frozenset(name for name, _ in FIELD_FLAGS)
 PORT_FIELDS = frozenset({"gw_port", "ws_port", "tts_port", "asr_port", "asr_gpu"})
 COMPONENT_VALUES = ("main", "extras", "tts", "asr")
+UNINSTALL_COMPONENT_VALUES = ("gateway", "tts", "stt", "asr")
+UNINSTALL_BOOLEAN_FIELDS = frozenset({"purge", "purge_data", "data_confirm"})
+UNINSTALL_FIELD_NAMES = frozenset({"components"} | UNINSTALL_BOOLEAN_FIELDS)
 ENUM_VALUES = {
     "resident_mode": ("pm2", "manual"),
     "lan_mode": ("on", "off"),
@@ -120,6 +124,85 @@ def build_argv(binary, action, fields=None):
         if value not in (None, ""):
             argv.extend((flag, str(value)))
     return argv
+
+
+def clean_uninstall_fields(payload):
+    """Validate uninstall choices: component enums and booleans only, never paths."""
+    if not isinstance(payload, dict):
+        raise FieldError("字段必须是 JSON 对象")
+    clean = {}
+    for name, value in payload.items():
+        if name not in UNINSTALL_FIELD_NAMES:
+            raise FieldError("未知字段：%s" % name)
+        if name == "components":
+            if not isinstance(value, str):
+                raise FieldError("字段 components 必须是字符串")
+            if value:
+                parts = value.split(",")
+                if len(parts) != len(set(parts)) or any(
+                    part not in UNINSTALL_COMPONENT_VALUES for part in parts
+                ):
+                    raise FieldError(
+                        "字段 components 只允许 %s，逗号分隔且不重复"
+                        % ",".join(UNINSTALL_COMPONENT_VALUES)
+                    )
+            clean[name] = value
+        else:
+            if not isinstance(value, bool):
+                raise FieldError("字段 %s 必须是布尔值" % name)
+            clean[name] = value
+    return clean
+
+
+def build_uninstall_argv(binary, keep=(), purge=False, purge_data=False, report_dir=None):
+    """Build the uninstall driver argv from server-held enums and booleans."""
+    argv = [binary, "--driver", "--action", "uninstall"]
+    kept = [name for name in UNINSTALL_COMPONENT_VALUES if name in keep]
+    if kept:
+        argv.extend(("--keep", ",".join(kept)))
+    if purge or purge_data:
+        argv.append("--purge")
+    if purge_data:
+        argv.append("--purge-data")
+    if report_dir:
+        argv.extend(("--report-dir", report_dir))
+    return argv
+
+
+def uninstall_targets(environ=None, isfile=None):
+    """Display-only mirror of the uninstall targets the driver defaults to.
+
+    The driver owns the real deletion and ignores client paths; this mirrors
+    install-stack.sh's init_defaults and name defaults so the summary can show
+    the absolute paths the uninstall run will act on. Session form paths are
+    never accepted here, so the client cannot steer deletion targets.
+    """
+    env = os.environ if environ is None else environ
+    exists = os.path.isfile if isfile is None else isfile
+    home = env.get("HOME") or os.path.expanduser("~")
+    prefix = os.path.join(home, "dct-ai")
+    if exists(os.path.join(prefix, "data", "config.json")):
+        data_dir = os.path.join(prefix, "data")
+    elif exists(os.path.join(home, ".nanobot", "config.json")):
+        data_dir = os.path.join(home, ".nanobot")
+    else:
+        data_dir = os.path.join(prefix, "data")
+    namespace = env.get("PM2_NS") or "nanobot"
+    pm2 = {
+        "gateway": namespace + "-gateway",
+        "tts": env.get("TTS_NAME") or namespace + "-tts",
+        "stt": env.get("STT_NAME") or namespace + "-stt",
+    }
+    return {
+        "prefix": prefix,
+        "data_dir": data_dir,
+        "tts_dir": env.get("TTS_DIR") or "/opt/nanobot-tts-linux-x64-metax-v0.4.2",
+        "stt_dir": env.get("STT_DIR") or "/opt/nanobot-stt",
+        "asr_dir": env.get("ASR_DIR") or "/opt/nanobot-asr-linux-x64-metax-v0.4.2",
+        "pm2": pm2,
+        "units": {key: name + ".service" for key, name in pm2.items()},
+        "container": "qwen3-asr",
+    }
 
 
 class TaskSlot:
@@ -212,6 +295,31 @@ class Driver:
 
     def run(self, action, fields=None):
         argv = build_argv(self._binary, action, fields if action == "validate" else None)
+        return self._run_argv(argv, action)
+
+    def detect_uninstall(self):
+        """Read installed stack components without deleting anything.
+
+        The uninstall action reports detected components before it would run
+        any step; keeping every component and leaving purge off means there is
+        no step to run, so the probe only answers what is installed.
+        """
+        probe_dir = tempfile.mkdtemp(prefix="installer-detect-")
+        try:
+            argv = build_uninstall_argv(
+                self._binary,
+                keep=UNINSTALL_COMPONENT_VALUES,
+                report_dir=probe_dir,
+            )
+            env = dict(os.environ, INSTALL_STACK_LOG=os.path.join(probe_dir, "detect.log"))
+            result = self._run_argv(argv, "uninstall", env=env)
+        finally:
+            shutil.rmtree(probe_dir, ignore_errors=True)
+        if result["rc"] != 0:
+            raise DriverError("卸载检测失败（rc=%s）" % result["rc"])
+        return result
+
+    def _run_argv(self, argv, action, env=None):
         try:
             proc = subprocess.run(
                 argv,
@@ -219,6 +327,7 @@ class Driver:
                 text=True,
                 timeout=self._timeout,
                 check=False,
+                env=env,
             )
         except subprocess.TimeoutExpired:
             raise DriverError("驱动超时（%.0f 秒）" % self._timeout) from None
@@ -313,6 +422,13 @@ class TaskRunner:
 
     # ------------------------------------------------------------ lifecycle
     def start_install(self, fields=None):
+        return self._start("install", build_argv(self._binary, "install", fields))
+
+    def start_uninstall(self, keep=(), purge=False, purge_data=False):
+        argv = build_uninstall_argv(self._binary, keep=keep, purge=purge, purge_data=purge_data)
+        return self._start("uninstall", argv)
+
+    def _start(self, kind, argv):
         with self._lock:
             if self._task is not None:
                 raise TaskConflict("已有任务在执行，请等待完成")
@@ -321,7 +437,6 @@ class TaskRunner:
         log_stream = None
         tmpdir = None
         try:
-            argv = build_argv(self._binary, "install", fields)
             tmpdir = tempfile.mkdtemp(prefix="installer-task-")
             log_path = os.path.join(tmpdir, "task.log")
             fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -356,7 +471,7 @@ class TaskRunner:
             raise
         with self._lock:
             self._sequence += 1
-            task = _TaskState("task-%d" % self._sequence, proc, log_stream, log_path)
+            task = _TaskState("task-%d" % self._sequence, kind, proc, log_stream, log_path)
             self._task = task
         worker = threading.Thread(target=self._run, args=(task,), name="install-task", daemon=True)
         task.worker = worker
@@ -524,12 +639,15 @@ class TaskRunner:
             if not seen_hello:
                 if kind != "hello":
                     raise DriverError("驱动首行不是 hello")
-                if event.get("action") not in (None, "install"):
+                if event.get("action") not in (None, task.kind):
                     raise DriverError("驱动 hello 的 action 不符")
                 seen_hello = True
                 continue
             if kind == "plan":
                 self._apply_plan(task, event)
+            elif kind == "components":
+                # Uninstall reports detected components before its plan.
+                continue
             elif kind == "step":
                 self._apply_step(task, event)
             elif kind == "log":
@@ -749,9 +867,9 @@ class TaskRunner:
 
 
 class _TaskState:
-    def __init__(self, task_id, proc, log_stream, log_path):
+    def __init__(self, task_id, kind, proc, log_stream, log_path):
         self.id = task_id
-        self.kind = "install"
+        self.kind = kind
         self.proc = proc
         self.log_stream = log_stream
         self.log_open = True

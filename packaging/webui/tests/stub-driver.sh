@@ -150,6 +150,100 @@ if [ "$action" = install ]; then
   esac
 fi
 
+if [ "$action" = uninstall ]; then
+  uninstall_mode="$(cat "$dir/uninstall_mode" 2>/dev/null || echo normal)"
+  installed="$(cat "$dir/installed" 2>/dev/null || echo gateway,tts,asr)"
+  keep=""
+  purge=0
+  purge_data=0
+  previous=""
+  for arg in "$@"; do
+    case "$previous" in
+      --keep) keep="$arg" ;;
+    esac
+    case "$arg" in
+      --purge) purge=1 ;;
+      --purge-data) purge_data=1 ;;
+    esac
+    previous="$arg"
+  done
+  has_item() { case ",$1," in *",$2,"*) return 0 ;; esac; return 1; }
+  printf 'uninstall\n' >> "$dir/invocations.log"
+  emit '{"v":1,"type":"hello","action":"uninstall"}'
+  for c in gateway tts stt asr; do
+    if has_item "$installed" "$c"; then
+      emit "{\"v\":1,\"type\":\"components\",\"id\":\"$c\",\"ok\":true,\"reason\":\"\"}"
+    else
+      emit "{\"v\":1,\"type\":\"components\",\"id\":\"$c\",\"ok\":false,\"reason\":\"already_ready\"}"
+    fi
+  done
+  # Detection probe: everything kept and no purge means there is no step to run.
+  if [ "$keep" = "gateway,tts,stt,asr" ] && [ "$purge" = 0 ]; then
+    emit '{"v":1,"type":"plan","steps":[]}'
+    emit '{"v":1,"type":"result","exit_code":0,"report_path":"","log_path":"","addresses":{},"extension_values":{},"transcript_json":"","kept":["uninstall_gateway","uninstall_tts","uninstall_stt","uninstall_asr"],"failed":[]}'
+    emit '{"v":1,"type":"end","rc":0}'
+    exit 0
+  fi
+  steps=""
+  for c in gateway tts stt asr; do
+    if ! has_item "$keep" "$c"; then
+      steps+="${steps:+,}{\"id\":\"uninstall_$c\",\"title\":\"卸载 $c\",\"detail\":\"stub uninstall $c\"}"
+    fi
+  done
+  [ "$purge" = 1 ] && steps+="${steps:+,}{\"id\":\"purge\",\"title\":\"清理程序文件\",\"detail\":\"stub purge\"}"
+  emit "{\"v\":1,\"type\":\"plan\",\"steps\":[$steps]}"
+  failed=0
+  failed_json=""
+  for c in gateway tts stt asr; do
+    if has_item "$keep" "$c"; then continue; fi
+    if ! has_item "$installed" "$c"; then
+      emit "{\"v\":1,\"type\":\"step\",\"id\":\"uninstall_$c\",\"state\":\"already_ready\",\"duration_ms\":0}"
+      continue
+    fi
+    emit "{\"v\":1,\"type\":\"step\",\"id\":\"uninstall_$c\",\"state\":\"running\",\"duration_ms\":0}"
+    if [ "$uninstall_mode" = foreign ] && [ "$c" = gateway ]; then
+      emit '{"v":1,"type":"log","line":"PM2 应用 nanobot-gateway 不属于本栈（/srv/other），保留"}'
+      emit "{\"v\":1,\"type\":\"step\",\"id\":\"uninstall_$c\",\"state\":\"failed\",\"duration_ms\":10}"
+      IFS= read -r cmdline || cmdline=""
+      printf '%s\n' "$cmdline" > "$dir/commands.log"
+      case "$cmdline" in
+        *skip*)
+          emit "{\"v\":1,\"type\":\"step\",\"id\":\"uninstall_$c\",\"state\":\"skipped\",\"duration_ms\":10}"
+          failed=1
+          failed_json="\"uninstall_$c\""
+          continue
+          ;;
+        *)
+          emit "{\"v\":1,\"type\":\"step\",\"id\":\"uninstall_$c\",\"state\":\"aborted\",\"duration_ms\":10}"
+          printf '%s\n' '# 卸载报告' '- marker: STUB-REPORT-MARKER' > "$dir/report.md"
+          emit "{\"v\":1,\"type\":\"result\",\"exit_code\":1,\"report_path\":\"$dir/report.md\",\"log_path\":\"$dir/stub.log\",\"addresses\":{},\"extension_values\":{\"gateway\":\"\",\"tts\":\"\",\"client_id\":\"dct-extension\"},\"transcript_json\":\"\",\"kept\":[],\"failed\":[\"uninstall_$c\"]}"
+          emit '{"v":1,"type":"end","rc":1}'
+          exit 1
+          ;;
+      esac
+    fi
+    emit "{\"v\":1,\"type\":\"log\",\"line\":\"已删除 $c\"}"
+    emit "{\"v\":1,\"type\":\"step\",\"id\":\"uninstall_$c\",\"state\":\"done\",\"duration_ms\":10}"
+  done
+  if [ "$purge" = 1 ]; then
+    emit '{"v":1,"type":"step","id":"purge","state":"running","duration_ms":0}'
+    if [ "$purge_data" = 1 ]; then emit '{"v":1,"type":"log","line":"已删除数据目录"}'; fi
+    emit '{"v":1,"type":"log","line":"已删除程序文件"}'
+    emit '{"v":1,"type":"step","id":"purge","state":"done","duration_ms":10}'
+  fi
+  kept_json=""
+  for c in gateway tts stt asr; do
+    if has_item "$keep" "$c" || ! has_item "$installed" "$c"; then
+      kept_json+="${kept_json:+,}\"uninstall_$c\""
+    fi
+  done
+  if [ "$failed" = 1 ]; then rc=1; else rc=0; fi
+  printf '%s\n' '# 卸载报告' '- marker: STUB-REPORT-MARKER' > "$dir/report.md"
+  emit "{\"v\":1,\"type\":\"result\",\"exit_code\":$rc,\"report_path\":\"$dir/report.md\",\"log_path\":\"$dir/stub.log\",\"addresses\":{},\"extension_values\":{\"gateway\":\"\",\"tts\":\"\",\"client_id\":\"dct-extension\"},\"transcript_json\":\"\",\"kept\":[$kept_json],\"failed\":[$failed_json]}"
+  emit "{\"v\":1,\"type\":\"end\",\"rc\":$rc}"
+  exit $rc
+fi
+
 printf '{"v":1,"type":"hello","action":"%s"}\n' "$action"
 case "$action" in
   detect)

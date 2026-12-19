@@ -27,18 +27,31 @@ import {
   formatDuration,
   formPayload,
   hostLine,
+  initialUninstallView,
   initialView,
   logLineTone,
   logLinesModel,
+  needsDetect,
   nextScreen,
   paramsModel,
   parseComponents,
+  parseUninstallComponents,
   progressModel,
   resultModel,
+  screenOf,
   serializeComponents,
+  serializeUninstallComponents,
   stepsModel,
   summaryModel,
   availability,
+  uninstallChoiceModel,
+  uninstallDetectModel,
+  uninstallFormPayload,
+  uninstallInstalled,
+  uninstallOptionsModel,
+  uninstallResultModel,
+  uninstallSummaryModel,
+  uninstallTargets,
 } from "../app/state.js";
 
 const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "app");
@@ -56,6 +69,56 @@ function makeState({ items = [], components = COMPONENTS, form = {}, validation 
 
 function makeView({ selected = ["main", "tts", "asr"], values = {}, validated = true, pending = null } = {}) {
   return { screen: "params", selected, values, validated, pending };
+}
+
+const UNINSTALL_TARGETS = {
+  prefix: "/root/dct-ai",
+  data_dir: "/opt/nanobot-data",
+  tts_dir: "/opt/nanobot-tts",
+  stt_dir: "/opt/nanobot-stt",
+  asr_dir: "/opt/nanobot-asr",
+  pm2: { gateway: "nanobot-gateway", tts: "nanobot-tts", stt: "nanobot-stt" },
+  units: {
+    gateway: "nanobot-gateway.service",
+    tts: "nanobot-tts.service",
+    stt: "nanobot-stt.service",
+  },
+  container: "qwen3-asr",
+};
+
+const UNINSTALL_DETECT = [
+  { id: "gateway", ok: true, reason: "" },
+  { id: "tts", ok: true, reason: "" },
+  { id: "stt", ok: false, reason: "already_ready" },
+  { id: "asr", ok: true, reason: "" },
+];
+
+function makeUninstallState({
+  components = UNINSTALL_DETECT,
+  form = { components: "gateway,tts,asr", purge: false, purge_data: false, data_confirm: false },
+  screen = "detect",
+  task = null,
+  targets = UNINSTALL_TARGETS,
+} = {}) {
+  return {
+    mode: "uninstall",
+    screen,
+    form: {},
+    detect: { items: [], components },
+    validation: {},
+    uninstall: { form, targets },
+    task,
+  };
+}
+
+function makeUninstallView({
+  screen = "options",
+  selected = ["gateway", "tts", "asr"],
+  purge = false,
+  purge_data = false,
+  data_confirm = false,
+} = {}) {
+  return { screen, selected, purge, purge_data, data_confirm, values: {}, pending: null, validated: true };
 }
 
 // ---------------------------------------------------------------- navigation
@@ -443,6 +506,233 @@ test("log lines keep the prototype tone classes and preserve text", () => {
   ]);
 });
 
+// ---------------------------------------------------------------- uninstall mode
+
+test("uninstall mode swaps the six-step bar and pre-task navigation", () => {
+  const state = makeUninstallState({ screen: "options" });
+  const steps = stepsModel("options", state);
+  assert.deepEqual(
+    steps.map((step) => step.label),
+    ["1 检测", "2 清单", "3 选项", "4 确认", "5 执行", "6 结果"],
+  );
+  assert.deepEqual(steps.filter((step) => step.on).map((step) => step.id), ["options"]);
+  assert.deepEqual(steps.filter((step) => step.disabled).map((step) => step.id), ["progress", "result"]);
+  assert.equal(canNavigate("options", state), true);
+  assert.equal(canNavigate("params", state), false);
+  const active = { ...state, task: { status: "running", steps: [], progress: {} } };
+  assert.equal(screenOf(active), "progress");
+  assert.deepEqual(
+    stepsModel("progress", active).filter((step) => !step.disabled).map((step) => step.id),
+    ["progress"],
+  );
+  const finished = { ...state, task: { status: "failed", steps: [], progress: {} } };
+  assert.equal(screenOf(finished), "result");
+  assert.equal(canNavigate("summary", active), false);
+  assert.equal(canNavigate("result", finished), true);
+});
+
+test("uninstall detection shows installed and missing rows with real targets", () => {
+  const model = uninstallDetectModel(makeUninstallState());
+  assert.deepEqual(
+    model.rows.map((row) => [row.id, row.pill]),
+    [
+      ["gateway", { tone: "ok", text: "已安装" }],
+      ["tts", { tone: "ok", text: "已安装" }],
+      ["stt", { tone: "plain", text: "未检测到" }],
+      ["asr", { tone: "ok", text: "已安装" }],
+    ],
+  );
+  assert.match(model.rows[0].value, /nanobot-gateway/);
+  assert.match(model.rows[1].value, /\/opt\/nanobot-tts/);
+  assert.match(model.rows[3].value, /qwen3-asr/);
+  assert.deepEqual(model.installed, ["gateway", "tts", "asr"]);
+  assert.equal(model.empty, false);
+  const none = uninstallDetectModel(
+    makeUninstallState({
+      components: ["gateway", "tts", "stt", "asr"].map((id) => ({ id, ok: false, reason: "already_ready" })),
+      form: { components: "" },
+    }),
+  );
+  assert.equal(none.empty, true);
+  assert.equal(none.rows.every((row) => row.pill.text === "未检测到"), true);
+  assert.equal(needsDetect(makeUninstallState()), false);
+  assert.equal(needsDetect({ ...makeUninstallState(), detect: { items: [], components: [] } }), true);
+  assert.deepEqual(uninstallInstalled(makeUninstallState()), ["gateway", "tts", "asr"]);
+  assert.deepEqual(uninstallTargets(makeUninstallState()).units.tts, "nanobot-tts.service");
+});
+
+test("uninstall checklist defaults to all installed and uninstalled rows stay disabled", () => {
+  const state = makeUninstallState({ screen: "select" });
+  const view = initialUninstallView(state);
+  assert.equal(view.screen, "select");
+  assert.deepEqual(view.selected, ["gateway", "tts", "asr"]);
+  assert.equal(view.purge, false);
+  const choices = uninstallChoiceModel(state, view.selected);
+  const stt = choices.find((choice) => choice.id === "stt");
+  assert.equal(stt.disabled, true);
+  assert.equal(stt.checked, false);
+  assert.deepEqual(stt.tag, { tone: "plain", text: "未安装" });
+  assert.equal(choices.find((choice) => choice.id === "gateway").checked, true);
+  assert.equal(choices.find((choice) => choice.id === "gateway").tag.tone, "ok");
+  assert.deepEqual(parseUninstallComponents("stt,gateway,gateway,zzz"), ["gateway", "stt"]);
+  assert.equal(serializeUninstallComponents(["asr", "gateway"]), "gateway,asr");
+  const restored = initialUninstallView({
+    ...state,
+    uninstall: { ...state.uninstall, form: { ...state.uninstall.form, components: "tts" } },
+  });
+  assert.deepEqual(restored.selected, ["tts"]);
+  assert.equal(canContinue("select", state, { ...view, selected: [] }), false);
+  assert.equal(canContinue("select", state, { ...view, selected: ["gateway"] }), true);
+  assert.deepEqual(
+    uninstallFormPayload({ selected: ["gateway"], purge: true, purge_data: false, data_confirm: false }),
+    { components: "gateway", purge: true, purge_data: false, data_confirm: false },
+  );
+});
+
+test("uninstall options default off and data deletion requires second confirmation", () => {
+  const state = makeUninstallState({ screen: "options" });
+  const view = initialUninstallView(state);
+  assert.equal(view.purge, false);
+  assert.equal(view.purge_data, false);
+  assert.equal(canContinue("options", state, view), true);
+  const asking = { ...view, purge_data: true };
+  assert.equal(canContinue("options", state, asking), false);
+  const confirmed = { ...asking, data_confirm: true };
+  assert.equal(canContinue("options", state, confirmed), true);
+  const model = uninstallOptionsModel(state, asking);
+  assert.equal(model.purgeData, true);
+  assert.equal(model.dataConfirm, false);
+  assert.equal(model.dataPath, "/opt/nanobot-data");
+  assert.equal(model.dirsText, "/root/dct-ai、/opt/nanobot-tts、/opt/nanobot-asr");
+  assert.match(model.hint, /同名但不属于本栈/);
+  assert.equal(canStart(state, { ...confirmed, screen: "summary" }), true);
+  assert.equal(canStart(state, { ...asking, screen: "summary" }), false);
+});
+
+test("uninstall summary lists PM2 apps, systemd units, container and directories", () => {
+  const state = makeUninstallState();
+  const view = makeUninstallView({ screen: "summary", purge: true });
+  const model = uninstallSummaryModel(state, view);
+  assert.deepEqual(
+    model.rows.map((row) => [row.label, row.value]),
+    [
+      ["停止并移除 PM2 应用", "nanobot-gateway、nanobot-tts"],
+      ["移除 systemd 单元", "nanobot-gateway.service、nanobot-tts.service"],
+      ["删除 ASR 容器", "qwen3-asr（保留镜像）"],
+      ["删除程序目录", "/root/dct-ai、/opt/nanobot-tts、/opt/nanobot-asr"],
+    ],
+  );
+  assert.match(model.note, /不会改动其他 PM2 应用/);
+  const ttsKept = uninstallSummaryModel(state, { ...view, selected: ["gateway", "asr"] });
+  assert.equal(ttsKept.rows.find((row) => row.label === "停止并移除 PM2 应用").value, "nanobot-gateway");
+  assert.equal(ttsKept.rows.some((row) => row.value.includes("nanobot-tts")), false);
+  const withData = uninstallSummaryModel(state, {
+    ...view,
+    purge: true,
+    purge_data: true,
+    data_confirm: true,
+  });
+  assert.deepEqual(withData.rows.at(-1), {
+    label: "删除数据目录",
+    value: "/opt/nanobot-data（已二次确认）",
+    mono: true,
+    index: String(withData.rows.length),
+  });
+  const nested = makeUninstallState({
+    targets: { ...UNINSTALL_TARGETS, data_dir: "/root/dct-ai/data" },
+  });
+  const nestedView = makeUninstallView({ screen: "summary", selected: ["gateway"], purge: true });
+  const nestedModel = uninstallSummaryModel(nested, nestedView);
+  assert.equal(nestedModel.rows.some((row) => row.label === "删除程序目录"), false);
+  assert.match(nestedModel.note, /安装目录 \/root\/dct-ai 保留/);
+  const nestedPurging = uninstallSummaryModel(nested, {
+    ...nestedView,
+    purge_data: true,
+    data_confirm: true,
+  });
+  assert.equal(
+    nestedPurging.rows.some((row) => row.label === "删除程序目录" && row.value.includes("/root/dct-ai")),
+    true,
+  );
+});
+
+test("uninstall aside follows selection and options", () => {
+  const state = makeUninstallState();
+  const view = makeUninstallView({ selected: ["gateway", "asr"], purge: false });
+  const aside = summaryModel(state, view);
+  assert.deepEqual(
+    aside.rows.map((row) => [row.label, row.value]),
+    [
+      ["组件", "网关、ASR"],
+      ["程序文件", "保留"],
+      ["数据目录", "保留"],
+      ["影响范围", "仅本栈应用"],
+    ],
+  );
+  assert.match(aside.note, /不会改动其他 PM2 应用/);
+  const changed = summaryModel(state, { ...view, purge: true, purge_data: true });
+  assert.equal(changed.rows.find((row) => row.label === "程序文件").value, "删除");
+  assert.equal(changed.rows.find((row) => row.label === "数据目录").value, "删除");
+});
+
+test("uninstall result separates deleted, kept and failed rows", () => {
+  const state = makeUninstallState({
+    form: { components: "gateway,tts,asr", purge: true, purge_data: false, data_confirm: false },
+    task: {
+      id: "task-1",
+      kind: "uninstall",
+      status: "failed",
+      exit_code: 1,
+      steps: [
+        {
+          id: "uninstall_gateway",
+          title: "卸载网关",
+          detail: "停止守护进程，移除 PM2 应用 nanobot-gateway 与 systemd 单元",
+          state: "done",
+          duration_ms: 100,
+        },
+        { id: "uninstall_tts", title: "卸载 TTS", detail: "nanobot-tts", state: "failed", duration_ms: 50 },
+        { id: "uninstall_asr", title: "卸载 ASR", detail: "容器 qwen3-asr", state: "done", duration_ms: 80 },
+        { id: "purge", title: "清理程序文件", detail: "程序目录", state: "done", duration_ms: 20 },
+      ],
+      result: { exit_code: 1, kept: ["uninstall_stt"], failed: ["uninstall_tts"] },
+    },
+  });
+  const model = resultModel(state);
+  assert.equal(model.title, "卸载完成（1 项失败）");
+  assert.match(model.lede, /退出码 1/);
+  assert.deepEqual(
+    model.rows.map((row) => [row.id, row.status, row.pill.text]),
+    [
+      ["gateway", "deleted", "已删除"],
+      ["tts", "failed", "失败"],
+      ["stt", "kept", "保留"],
+      ["asr", "deleted", "已删除"],
+      ["purge", "deleted", "已删除"],
+    ],
+  );
+  assert.equal(model.rows[2].value, "未安装");
+  const succeededTask = {
+    ...state.task,
+    status: "succeeded",
+    exit_code: 0,
+    steps: state.task.steps.filter((step) => step.id !== "uninstall_tts"),
+    result: { exit_code: 0, kept: ["uninstall_stt"], failed: [] },
+  };
+  const ok = resultModel({ ...state, task: succeededTask });
+  assert.equal(ok.title, "卸载完成");
+  assert.match(ok.lede, /退出码 0/);
+  assert.equal(ok.succeeded, true);
+  const keptByChoice = resultModel({
+    ...state,
+    uninstall: { ...state.uninstall, form: { ...state.uninstall.form, components: "gateway,asr" } },
+    task: { ...succeededTask, steps: succeededTask.steps.filter((step) => !step.id.includes("tts")) },
+  });
+  const ttsRow = keptByChoice.rows.find((row) => row.id === "tts");
+  assert.equal(ttsRow.status, "kept");
+  assert.equal(ttsRow.value, "按选择保留");
+});
+
 // ---------------------------------------------------------------- DOM wiring
 
 class FakeNode {
@@ -572,6 +862,12 @@ function findNode(root, predicate) {
   return null;
 }
 
+function findNodes(root, predicate, found = []) {
+  if (predicate(root)) found.push(root);
+  for (const child of root.children) findNodes(child, predicate, found);
+  return found;
+}
+
 function jsonResponse(status, body) {
   return { status, json: async () => body };
 }
@@ -644,10 +940,21 @@ async function withApp(state, validateHandler, run, handlers = {}) {
     Node: globalThis.Node,
     fetch: globalThis.fetch,
     location: globalThis.location,
+    confirm: globalThis.confirm,
+    setTimeout: globalThis.setTimeout,
   };
+  const timers = new Set();
   globalThis.document = document;
   globalThis.Node = FakeNode;
   globalThis.location = { hostname: "127.0.0.1" };
+  globalThis.setTimeout = (fn, delay, ...args) => {
+    const handle = globals.setTimeout(() => {
+      timers.delete(handle);
+      fn(...args);
+    }, delay);
+    timers.add(handle);
+    return handle;
+  };
   globalThis.fetch = async (path, fetchOptions = {}) => {
     const record = {
       path,
@@ -657,8 +964,7 @@ async function withApp(state, validateHandler, run, handlers = {}) {
     requests.push(record);
     if (handlers.fetch) return handlers.fetch(record, requests);
     if (path === "/api/state") return jsonResponse(200, state);
-    if (path === "/api/validate") return validateHandler(record, requests);
-    throw new Error(`unexpected request: ${path}`);
+    return validateHandler(record, requests);
   };
   const app = {
     findById: (id) => document.getElementById(id),
@@ -677,6 +983,7 @@ async function withApp(state, validateHandler, run, handlers = {}) {
     await flush();
     await run(app, requests);
   } finally {
+    for (const handle of timers) clearTimeout(handle);
     for (const [key, value] of Object.entries(globals)) {
       if (value === undefined) delete globalThis[key];
       else globalThis[key] = value;
@@ -749,6 +1056,196 @@ test("a stale validation response cannot validate a changed field or enable Next
       await flush();
       assert.equal(app.fieldError("gw_port").hidden, true);
       assert.equal(app.nextButton().disabled, false);
+    },
+  );
+});
+
+test("uninstall options gate data deletion until confirmed and persist choices", async () => {
+  const state = makeUninstallState({ screen: "options" });
+  await withApp(
+    state,
+    (record) => {
+      if (record.path === "/api/form") return jsonResponse(200, { ok: true });
+      throw new Error(`unexpected request: ${record.path}`);
+    },
+    async (app, requests) => {
+      const input = (opt) =>
+        findNode(
+          app.findById("screens"),
+          (node) => node.tagName === "INPUT" && node.getAttribute("data-opt") === opt,
+        );
+      assert.equal(app.nextButton().disabled, false);
+      assert.equal(input("data_confirm").disabled, true);
+      const dataBox = input("purge_data");
+      dataBox.checked = true;
+      dataBox.dispatch("change");
+      await flush();
+      await flush();
+      assert.equal(requests.at(-1).path, "/api/form");
+      assert.deepEqual(requests.at(-1).body, {
+        components: "gateway,tts,asr",
+        purge: true,
+        purge_data: true,
+        data_confirm: false,
+      });
+      assert.equal(app.nextButton().disabled, true);
+      assert.equal(input("data_confirm").disabled, false);
+      const confirmBox = input("data_confirm");
+      confirmBox.checked = true;
+      confirmBox.dispatch("change");
+      await flush();
+      await flush();
+      assert.equal(requests.at(-1).body.data_confirm, true);
+      assert.equal(requests.at(-1).body.purge, true);
+      assert.equal(app.nextButton().disabled, false);
+      const purgeBox = input("purge");
+      purgeBox.checked = false;
+      purgeBox.dispatch("change");
+      await flush();
+      await flush();
+      assert.deepEqual(requests.at(-1).body, {
+        components: "gateway,tts,asr",
+        purge: false,
+        purge_data: false,
+        data_confirm: false,
+      });
+      assert.equal(app.nextButton().disabled, false);
+    },
+  );
+});
+
+test("mode switch asks for confirmation and loads the uninstall steps", async () => {
+  const installState = makeState({ items: DETECT_ITEMS, screen: "params", form: { prefix: "/srv/dct" } });
+  const emptyUninstall = {
+    ...makeUninstallState({
+      screen: "detect",
+      form: { components: "", purge: false, purge_data: false, data_confirm: false },
+    }),
+    detect: { items: [], components: [] },
+  };
+  await withApp(
+    installState,
+    (record) => {
+      if (record.path === "/api/mode") return jsonResponse(200, emptyUninstall);
+      if (record.path === "/api/detect") {
+        return jsonResponse(200, {
+          rc: 0,
+          items: [],
+          components: UNINSTALL_DETECT,
+          uninstall: {
+            form: { components: "gateway,tts,asr", purge: false, purge_data: false, data_confirm: false },
+          },
+        });
+      }
+      throw new Error(`unexpected request: ${record.path}`);
+    },
+    async (app, requests) => {
+      let allow = false;
+      const asks = [];
+      globalThis.confirm = (message) => {
+        asks.push(message);
+        return allow;
+      };
+      const stepsRoot = app.findById("steps");
+      const modeButton = () =>
+        findNode(stepsRoot, (node) => node.tagName === "BUTTON" && node.textContent === "卸载");
+      modeButton().dispatch("click");
+      await flush();
+      assert.equal(asks.length, 1);
+      assert.match(asks[0], /重置/);
+      assert.equal(requests.some((request) => request.path === "/api/mode"), false);
+      allow = true;
+      modeButton().dispatch("click");
+      await flush();
+      await flush();
+      await flush();
+      assert.deepEqual(requests.find((request) => request.path === "/api/mode").body, {
+        mode: "uninstall",
+      });
+      assert.equal(requests.some((request) => request.path === "/api/detect"), true);
+      assert.deepEqual(
+        stepsRoot.children.slice(1).map((node) => node.textContent),
+        ["1 检测", "2 清单", "3 选项", "4 确认", "5 执行", "6 结果"],
+      );
+      assert.equal(stepsRoot.children[0].children[1].className, "on");
+      const h1 = findNode(app.findById("screens"), (node) => node.tagName === "H1");
+      assert.equal(h1.textContent, "卸载 · 检测已装组件");
+      assert.match(app.findById("screens").textContent, /已安装/);
+    },
+  );
+});
+
+test("install progress screen renders step rows without a ReferenceError", async () => {
+  const state = makeState({
+    screen: "progress",
+    task: {
+      id: "task-1",
+      status: "running",
+      progress: { done: 1, total: 2, percent: 50 },
+      elapsed_ms: 1200,
+      steps: [
+        { id: "main", title: "安装主程序", detail: "安装到 /srv/dct", state: "done", duration_ms: 1200 },
+        { id: "config", title: "初始化配置", detail: "生成 config.json", state: "running", duration_ms: 0 },
+      ],
+    },
+  });
+  await withApp(
+    state,
+    () => {
+      throw new Error("unexpected request");
+    },
+    async (app) => {
+      const screens = app.findById("screens");
+      const heading = findNode(screens, (node) => node.tagName === "H1");
+      assert.equal(heading && heading.textContent, "正在安装");
+      const steps = findNodes(screens, (node) => node.className === "step");
+      assert.deepEqual(
+        steps.map((step) => step.children[0].textContent),
+        ["main", "config"],
+      );
+      assert.deepEqual(
+        steps.map((step) => step.children[2].textContent),
+        ["✔ 成功", "进行中"],
+      );
+      assert.match(screens.textContent, /50% · 已用时 1\.2 秒/);
+    },
+  );
+});
+
+test("uninstall progress screen renders step titles and failure actions without a ReferenceError", async () => {
+  const state = makeUninstallState({
+    screen: "progress",
+    task: {
+      id: "task-2",
+      kind: "uninstall",
+      status: "awaiting",
+      progress: { done: 1, total: 3, percent: 40 },
+      elapsed_ms: 900,
+      failed_step: "uninstall_tts",
+      steps: [
+        { id: "uninstall_gateway", title: "卸载网关", detail: "停止守护进程", state: "done", duration_ms: 400 },
+        { id: "uninstall_tts", title: "卸载 TTS", detail: "移除 nanobot-tts", state: "failed", duration_ms: 500 },
+        { id: "uninstall_asr", title: "卸载 ASR", detail: "容器 qwen3-asr", state: "pending", duration_ms: 0 },
+      ],
+    },
+  });
+  await withApp(
+    state,
+    () => {
+      throw new Error("unexpected request");
+    },
+    async (app) => {
+      const screens = app.findById("screens");
+      const heading = findNode(screens, (node) => node.tagName === "H1");
+      assert.equal(heading && heading.textContent, "正在卸载");
+      const steps = findNodes(screens, (node) => node.className === "step");
+      assert.deepEqual(
+        steps.map((step) => step.children[0].textContent),
+        ["卸载网关", "卸载 TTS", "卸载 ASR"],
+      );
+      assert.match(screens.textContent, /步骤 uninstall_tts 执行失败/);
+      const buttons = findNodes(screens, (node) => node.tagName === "BUTTON").map((node) => node.textContent);
+      assert.deepEqual(buttons, ["重试该项", "跳过继续", "查看日志", "中止", "暂停自动滚动"]);
     },
   );
 });

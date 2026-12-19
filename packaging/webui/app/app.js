@@ -9,6 +9,7 @@
 import {
   COMPONENT_ORDER,
   FIELDS,
+  UNINSTALL_COMPONENT_ORDER,
   availability,
   canContinue,
   canNavigate,
@@ -22,12 +23,19 @@ import {
   hostLine,
   initialView,
   logLinesModel,
+  needsDetect,
   paramsModel,
   progressModel,
   resultModel,
   screenOf,
   stepsModel,
   summaryModel,
+  uninstallChoiceModel,
+  uninstallDetectModel,
+  uninstallFormPayload,
+  uninstallOptionsModel,
+  uninstallResultModel,
+  uninstallSummaryModel,
 } from "./state.js";
 
 const stepsRoot = document.getElementById("steps");
@@ -168,7 +176,7 @@ async function loadState() {
     schedulePoll();
   } else if (app.view.screen === "result") {
     schedulePoll();
-  } else if (app.view.screen === "detect" && detectModel(app.state).empty) {
+  } else if (app.view.screen === "detect" && needsDetect(app.state)) {
     await runDetect();
   }
 }
@@ -180,7 +188,16 @@ async function runDetect() {
   const response = await api("/api/detect", {});
   app.busy = null;
   if (response.status === 200) {
-    app.state.detect = { items: response.body.items, components: response.body.components };
+    if (app.state.mode === "uninstall") {
+      app.state.detect = { items: [], components: response.body.components || [] };
+      if (response.body.uninstall) {
+        app.state.uninstall = { ...(app.state.uninstall || {}), ...response.body.uninstall };
+      }
+      app.view = initialView(app.state);
+      app.view.screen = "detect";
+    } else {
+      app.state.detect = { items: response.body.items, components: response.body.components };
+    }
     clearError();
   } else {
     handleFailure(response, "环境检测失败，请查看服务器日志");
@@ -222,18 +239,22 @@ async function validate() {
   }
 }
 
-async function startInstall() {
+async function startTask() {
   if (app.busy || !app.view || app.view.screen !== "summary") return;
   app.busy = "start";
   renderScreen();
-  const response = await api("/api/task", { action: "start" });
+  const payload =
+    app.state.mode === "uninstall"
+      ? { action: "start", ...uninstallFormPayload(app.view) }
+      : { action: "start" };
+  const response = await api("/api/task", payload);
   app.busy = null;
   if (response.status === 200 || response.status === 409) {
     clearError();
     await loadState();
     return;
   }
-  handleFailure(response, "启动安装任务失败");
+  handleFailure(response, app.state.mode === "uninstall" ? "启动卸载任务失败" : "启动安装任务失败");
   if (app.view) renderScreen();
 }
 
@@ -344,19 +365,63 @@ function renderAll() {
 }
 
 function renderSteps() {
-  stepsRoot.replaceChildren(
-    ...stepsModel(app.view.screen, app.state).map((step) =>
-      el(
-        "button",
-        {
-          class: step.on ? "on" : "",
-          disabled: step.disabled,
-          on: { click: () => go(step.id) },
-        },
-        step.label,
-      ),
+  const mode = app.state.mode;
+  const locked = Boolean(app.state.task);
+  const modeSwitch = el(
+    "div",
+    { class: "mode" },
+    el(
+      "button",
+      {
+        class: mode === "install" ? "on" : "",
+        disabled: locked,
+        on: { click: () => switchMode("install") },
+      },
+      "安装",
+    ),
+    el(
+      "button",
+      {
+        class: mode === "uninstall" ? "on" : "",
+        disabled: locked,
+        on: { click: () => switchMode("uninstall") },
+      },
+      "卸载",
     ),
   );
+  const steps = stepsModel(app.view.screen, app.state).map((step) =>
+    el(
+      "button",
+      {
+        class: step.on ? "on" : "",
+        disabled: step.disabled,
+        on: { click: () => go(step.id) },
+      },
+      step.label,
+    ),
+  );
+  stepsRoot.replaceChildren(modeSwitch, ...steps);
+}
+
+async function switchMode(target) {
+  if (!app.view || app.busy || !app.state || app.state.mode === target) return;
+  const label = target === "uninstall" ? "卸载" : "安装";
+  if (typeof confirm === "function" && !confirm(`切换到${label}模式会重置未提交的表单，确定继续吗？`)) {
+    return;
+  }
+  app.busy = "mode";
+  const response = await api("/api/mode", { mode: target });
+  app.busy = null;
+  if (response.status === 200) {
+    app.state = response.body;
+    app.view = initialView(app.state);
+    clearError();
+    renderAll();
+    if (app.view.screen === "detect" && needsDetect(app.state)) await runDetect();
+    return;
+  }
+  handleFailure(response, "切换模式失败");
+  if (app.view) renderSteps();
 }
 
 function go(screen) {
@@ -372,15 +437,26 @@ function renderScreen() {
   if (!app.view) return;
   app.nodes = { fieldErrors: new Map(), orphans: null, next: null, start: null };
   app.progressNodes = null;
-  const builders = {
-    detect: renderDetect,
-    select: renderSelect,
-    params: renderParams,
-    summary: renderConfirm,
-    progress: renderProgress,
-    result: renderResult,
-  };
-  screensRoot.replaceChildren(builders[app.view.screen]());
+  const builders =
+    app.state.mode === "uninstall"
+      ? {
+          detect: renderUninstallDetect,
+          select: renderUninstallSelect,
+          options: renderUninstallOptions,
+          summary: renderUninstallSummary,
+          progress: renderProgress,
+          result: renderUninstallResult,
+        }
+      : {
+          detect: renderDetect,
+          select: renderSelect,
+          params: renderParams,
+          summary: renderConfirm,
+          progress: renderProgress,
+          result: renderResult,
+        };
+  const builder = builders[app.view.screen] || builders.detect;
+  screensRoot.replaceChildren(builder());
   updateActions();
 }
 
@@ -597,7 +673,7 @@ function renderConfirm() {
     {
       class: "btn primary",
       disabled: Boolean(app.busy) || !canStart(app.state, app.view),
-      on: { click: startInstall },
+      on: { click: startTask },
     },
     app.busy === "start" ? "启动中…" : "开始安装",
   );
@@ -628,11 +704,272 @@ function renderConfirm() {
   );
 }
 
+// ---------------------------------------------------------------- uninstall screens
+
+async function persistUninstallForm() {
+  const payload = uninstallFormPayload(app.view);
+  if (app.state.uninstall) app.state.uninstall.form = payload;
+  const response = await api("/api/form", payload);
+  if (response.status === 200) {
+    clearError();
+  } else if (response.status !== 0) {
+    handleFailure(response, "保存卸载选项失败");
+  }
+}
+
+function renderUninstallDetect() {
+  const model = uninstallDetectModel(app.state);
+  const busy = app.busy === "detect";
+  const card = el(
+    "div",
+    { class: "card" },
+    el("h2", {}, "已检测到"),
+    model.rows.map((row) =>
+      el(
+        "div",
+        { class: "row" },
+        el("div", { class: "k" }, row.label),
+        el("div", { class: "v" }, row.value),
+        pill(row.pill),
+      ),
+    ),
+    model.empty ? el("p", { class: "hint" }, busy ? "正在检测…" : "未检测到本栈已安装的组件。") : null,
+  );
+  return el(
+    "div",
+    {},
+    el("h1", {}, "卸载 · 检测已装组件"),
+    el("p", { class: "lede" }, "只读取本栈的 PM2 应用、systemd 单元、容器与目录，不会删除任何东西。"),
+    card,
+    actionRow(
+      el("button", { class: "btn", disabled: busy, on: { click: runDetect } }, busy ? "检测中…" : "重新检测"),
+      nextButton("继续", "select"),
+    ),
+  );
+}
+
+async function onUninstallComponentChange(event) {
+  const id = event.target.dataset.id;
+  const picked = new Set(app.view.selected);
+  if (event.target.checked) picked.add(id);
+  else picked.delete(id);
+  app.view.selected = UNINSTALL_COMPONENT_ORDER.filter((entry) => picked.has(entry));
+  await persistUninstallForm();
+  renderAside();
+  updateActions();
+}
+
+function renderUninstallSelect() {
+  const choices = uninstallChoiceModel(app.state, app.view.selected);
+  const card = el(
+    "div",
+    { class: "card" },
+    choices.map((choice) =>
+      el(
+        "label",
+        { class: "choice" + (choice.disabled ? " disabled" : "") },
+        el("input", {
+          type: "checkbox",
+          "data-id": choice.id,
+          checked: choice.checked,
+          disabled: choice.disabled,
+          on: { change: onUninstallComponentChange },
+        }),
+        el(
+          "span",
+          {},
+          el("span", { class: "t" }, choice.title),
+          el("br"),
+          el("span", { class: "d" }, choice.desc),
+          choice.reason ? el("span", { class: "why" }, choice.reason) : null,
+        ),
+        choice.tag ? el("span", { class: "tag" }, pill(choice.tag)) : null,
+      ),
+    ),
+  );
+  return el(
+    "div",
+    {},
+    el("h1", {}, "选择要卸载的组件"),
+    el("p", { class: "lede" }, "默认全选；取消勾选表示保留，不删除。"),
+    card,
+    actionRow(el("button", { class: "btn", on: { click: () => go("detect") } }, "上一步"), nextButton("下一步", "options")),
+  );
+}
+
+async function onUninstallOptionChange(event) {
+  const which = event.target.dataset.opt;
+  const checked = Boolean(event.target.checked);
+  if (which === "purge") {
+    app.view.purge = checked;
+    if (!checked) {
+      app.view.purge_data = false;
+      app.view.data_confirm = false;
+    }
+  } else if (which === "purge_data") {
+    app.view.purge_data = checked;
+    if (checked) app.view.purge = true;
+    else app.view.data_confirm = false;
+  } else if (which === "data_confirm") {
+    app.view.data_confirm = checked;
+  }
+  await persistUninstallForm();
+  renderScreen();
+  renderAside();
+}
+
+function renderUninstallOptions() {
+  const model = uninstallOptionsModel(app.state, app.view);
+  const confirmChoice = el(
+    "label",
+    { class: "choice" },
+    el("input", {
+      type: "checkbox",
+      "data-opt": "data_confirm",
+      checked: model.dataConfirm,
+      disabled: !model.purgeData,
+      on: { change: onUninstallOptionChange },
+    }),
+    el(
+      "span",
+      {},
+      el("span", { class: "t" }, "我确认删除数据目录"),
+      el("span", { class: "why" }, "删除后配置、会话与 workspace 都无法恢复。"),
+    ),
+  );
+  const card = el(
+    "div",
+    { class: "card" },
+    el("h2", {}, "程序与数据"),
+    el(
+      "label",
+      { class: "choice" },
+      el("input", {
+        type: "checkbox",
+        "data-opt": "purge",
+        checked: model.purge,
+        on: { change: onUninstallOptionChange },
+      }),
+      el(
+        "span",
+        {},
+        el("span", { class: "t" }, "同时删除程序文件"),
+        el("br"),
+        el("span", { class: "d" }, `选中组件的程序目录：${model.dirsText}；数据目录会保留。`),
+      ),
+      el("span", { class: "tag" }, pill({ tone: "warn", text: "不可恢复" })),
+    ),
+    el(
+      "label",
+      { class: "choice" },
+      el("input", {
+        type: "checkbox",
+        "data-opt": "purge_data",
+        checked: model.purgeData,
+        on: { change: onUninstallOptionChange },
+      }),
+      el(
+        "span",
+        {},
+        el("span", { class: "t" }, "同时删除数据目录"),
+        el("br"),
+        el("span", { class: "d" }, `配置、会话与 workspace：${model.dataPath}`),
+      ),
+      el("span", { class: "tag" }, pill({ tone: "err", text: "不可恢复" })),
+    ),
+    el("div", { hidden: !model.purgeData }, confirmChoice),
+    el("p", { class: "hint" }, model.hint),
+  );
+  return el(
+    "div",
+    {},
+    el("h1", {}, "删除选项"),
+    el("p", { class: "lede" }, "默认只移除服务；程序文件与数据默认保留。"),
+    card,
+    actionRow(el("button", { class: "btn", on: { click: () => go("select") } }, "上一步"), nextButton("下一步", "summary")),
+  );
+}
+
+function renderUninstallSummary() {
+  const model = uninstallSummaryModel(app.state, app.view);
+  const start = el(
+    "button",
+    {
+      class: "btn danger",
+      disabled: Boolean(app.busy) || !canStart(app.state, app.view),
+      on: { click: startTask },
+    },
+    app.busy === "start" ? "启动中…" : "开始卸载",
+  );
+  app.nodes.start = start;
+  return el(
+    "div",
+    {},
+    el("h1", {}, "确认卸载"),
+    el("p", { class: "lede" }, "请核对将要删除的内容。"),
+    el(
+      "div",
+      { class: "card" },
+      el("h2", {}, "将执行"),
+      model.rows.map((row) =>
+        el(
+          "div",
+          { class: "row" },
+          el("div", { class: "k" }, row.index),
+          el("div", { class: "v" }, `${row.label}：`, row.mono ? el("code", {}, row.value) : row.value),
+        ),
+      ),
+      el("div", { class: "note" }, model.note),
+    ),
+    actionRow(
+      el("button", { class: "btn", on: { click: () => go("options") } }, "返回修改"),
+      start,
+    ),
+  );
+}
+
+function renderUninstallResult() {
+  const model = uninstallResultModel(app.state);
+  const resultCard = el(
+    "div",
+    { class: "card" },
+    el("h2", {}, "组件结果"),
+    model.rows.map((row) =>
+      el(
+        "div",
+        { class: "row" },
+        el("div", { class: "k" }, row.label),
+        el("div", { class: "v" }, row.value),
+        pill(row.pill),
+      ),
+    ),
+  );
+  const fullLogBody = el("div", { class: "log" });
+  const fullLogCard = el("div", { class: "card", hidden: true }, el("h2", {}, "完整日志"), fullLogBody);
+  const logButton = el(
+    "button",
+    { class: "btn", on: { click: () => toggleFullLog(fullLogCard, fullLogBody, logButton) } },
+    "查看完整日志",
+  );
+  const downloadButton = el("button", { class: "btn", on: { click: downloadReport } }, "下载报告");
+  const doneButton = el("button", { class: "btn primary", on: { click: exitService } }, "完成");
+  return el(
+    "div",
+    {},
+    el("h1", {}, model.title),
+    el("p", { class: "lede" }, model.lede),
+    resultCard,
+    fullLogCard,
+    actionRow(logButton, downloadButton, doneButton),
+  );
+}
+
 // ---------------------------------------------------------------- progress screen
 
 function renderProgress() {
   resetLogState();
   const model = progressModel(app.state);
+  const uninstall = app.state.mode === "uninstall";
   const bar = el("i", {});
   const hint = el("p", { class: "hint" }, model.hint);
   const steps = el("div", {});
@@ -648,10 +985,16 @@ function renderProgress() {
   const view = el(
     "div",
     {},
-    el("h1", {}, "正在安装"),
+    el("h1", {}, uninstall ? "正在卸载" : "正在安装"),
     el("p", { class: "lede" }, "可以关闭页面，任务在服务器上继续；重新打开会恢复进度。"),
     failure,
-    el("div", { class: "card" }, el("div", { class: "bars" }, bar), hint, steps),
+    el(
+      "div",
+      { class: "card" },
+      el("div", { class: "bars" }, bar),
+      hint,
+      steps,
+    ),
     el(
       "div",
       { class: "card" },
@@ -668,6 +1011,7 @@ function updateProgressView() {
   if (!app.progressNodes || !app.view || app.view.screen !== "progress") return;
   const pn = app.progressNodes;
   const model = progressModel(app.state);
+  const uninstall = app.state.mode === "uninstall";
   if (pn.bar && pn.bar.style) pn.bar.style.width = `${model.percent}%`;
   pn.hint.textContent = model.hint;
   pn.steps.replaceChildren(
@@ -675,7 +1019,7 @@ function updateProgressView() {
       el(
         "div",
         { class: "step" },
-        el("span", { class: "name" }, step.name),
+        el("span", { class: "name" }, uninstall ? step.title || step.name : step.name),
         el("span", { class: "msg" }, step.msg),
         pill(step.pill),
       ),
