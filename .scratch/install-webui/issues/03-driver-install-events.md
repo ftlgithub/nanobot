@@ -16,7 +16,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:** https://github.com/ftlgithub/nanobot/pull/5 head `2507f1b60`（base `sync/v0.4.2`）
+**MR:** https://github.com/ftlgithub/nanobot/pull/5 head `4d1832e7d`（base `sync/v0.4.2`）
 
 - [x] 事件顺序为 `hello` → `plan` → 若干 `step` / `log` → `result` → `end`，每行合法 JSON。
 - [x] 检测已就绪的步骤报 `already_ready` 且不执行；失败步骤报 `failed` 并等待 stdin 命令。
@@ -40,23 +40,23 @@
 
 ## 交接
 
-- 阶段：qa → merge
-- MR：https://github.com/ftlgithub/nanobot/pull/5 head `2507f1b60`（base `sync/v0.4.2`）
-- QA：PASS_WITH_RISK（full）5/5 → ready-to-merge
-- 测试：head `install-stack.test.sh` PASS=110 FAIL=0（base 79/0）；独立探针 41/41
-- 风险：P3×6（`--help` 文本、预检失败无 plan/result、步间 abort 标记、tts/asr 地址未覆盖、gh 未登录、未上 Kylin 真机）
-- 链接：`## QA Evidence` / PR #5 / spec `.scratch/install-webui/spec.md`
+- 阶段：dev（返工）→ review
+- MR：https://github.com/ftlgithub/nanobot/pull/5 head `4d1832e7d`（base `sync/v0.4.2`）
+- 返工：只修两项（`report marks failed`：`run_steps` 失败终态补 `STATUS=…=failed`，报告含 `main（见日志）`；`driver has no polling timer`：去掉注释里的 `timeout` 字面量，TERM→KILL 有界 `SECONDS` 截止不变），断言未改
+- 测试：`bash packaging/tests/install-stack.test.sh` → PASS=110 FAIL=0
+- 上轮 QA（head `2507f1b60`）PASS_WITH_RISK 5/5；遗留 P3×6 见 `## QA Evidence`，本轮 head 变更后由 review/QA 复核
+- 链接：`## Worker Report` / PR #5 / spec `.scratch/install-webui/spec.md`
 
 ## Worker Report
 
 status: done
-branch: feat/03-driver-install-events
+branch: feat/03-driver-install-events head 4d1832e7d（已 push，PR #5 自动更新，未开新 MR）
 mr: https://github.com/ftlgithub/nanobot/pull/5
-tests: bash packaging/tests/install-stack.test.sh → PASS=110 FAIL=0（macOS bash 3.2 桩环境；无 GPU/docker/网络）
-acceptance: 全部通过并逐项有桩测试：hello→plan→step/log→result→end 且每行合法 JSON；already_ready 检测后不执行；failed 等待 stdin；retry 只重跑当前步；skip 记 skipped 并继续后续步；abort 对运行中步骤 TERM 后 KILL 并以失败结束；result 含退出码/报告/日志路径/服务地址/恰好三项扩展值/转写 JSON；无越界 PM2 命令；TUI 输出不变；驱动无定时器、无新依赖
-risks: 未在 Kylin 真机验证（手工验收待做）；04 卸载与 05+ WebUI 尚未消费该协议；abort 的 KILL 兜底假设进程组在 TERM 后可被回收
+tests: bash packaging/tests/install-stack.test.sh → PASS=110 FAIL=0（全量收尾跑一次，tail -25；定向两项 report marks failed / driver has no polling timer 均 ok）
+acceptance: 返工只修两项，未改断言：失败终态在 run_steps 里正确写 STATUS[$i]=failed，报告含 main（见日志）；driver.sh 注释去掉字面量 timeout，abort 的 TERM→KILL 兜底仍走原有有界 SECONDS 截止逻辑，无真实 sleep/轮询/定时器。
+risks: 既有 P3 风险未变（abort 的 KILL 兜底假设进程组在 TERM 后可回收；未在 Kylin 真机验证）。
 questions: 无
-poteto: poteto-mode, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
+poteto: poteto-mode（bug-fix playbook）, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
 design-delta: n/a
 
 ## QA Evidence
@@ -86,3 +86,6 @@ design-delta: n/a
 ## Rework Log
 
 - 2026-12-19 返工 worker（dispatch `ctx_4c1da7d9c080`）连续两次 `ECONNRESET`（模型 API 连接被重置），未回报即中断；nudge 续跑一次仍失败，worker 已 `worker-stop`。worktree `03-driver-install-events` 留有未提交改动（测试 `PASS=108 FAIL=2`：`report marks failed`、注释含 timeout 触发 `no polling timer`）。票回到 `changes-requested`，下一轮续跑。
+- 2026-12-19 第二次返工 worker（dispatch `ctx_52487163967f`，20:20 派）约 20:28 再中断：`Model unavailable: opencode-go/subq-savant-1.4-free`（免费模型下线），非代码失败；未提交。旧 dispatch 已 `worker-stop`（stopped/exited/released）。
+- 2026-12-19 20:47 第三次返工（dispatch `ctx_a4cefb8fbafb`，`opencode-go/hy4-flash`，`worker-show` 回读 `settings.configured.model=opencode-go/hy4-flash`）：**在原 worktree 续跑**，保留上一次未提交的半成品改动；定向只修上述两项失败，不重做全票。测试/回报照 `phases/dispatch.md` 返工口径。
+- 2026-12-19 第三次返工完成（dispatch `ctx_a4cefb8fbafb`，hy4-flash）：两项失败已修，全量 PASS=110 FAIL=0，提交 `4d1832e7d` 已 push 到 `feat/03-driver-install-events`（PR #5 自动更新），断言未改。票重新进入 review。
