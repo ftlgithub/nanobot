@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-driver-install-events
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/5 head `34adf8438`（base `sync/v0.4.2`）
@@ -32,20 +32,20 @@
 - WebUI 页面与 HTTP 服务（05 起）。
 
 ## Review Digest
-- 改动面：`packaging/install-stack-driver.sh`、`packaging/install-stack.sh`、`packaging/tests/install-stack.test.sh`（PR #5 3 文件 +580−58；本轮 head `4d1832e7d` 对前轮 `2507f1b60` 为共享 `run_steps` 重构 +154−127）
-- 风险点：KILL 兜底无用例（反证禁用 KILL→0 红）、install 模式 bad enum 预检无用例（反证删校验行→0 红）
-- 建议先测：`driver install --resident bad --lan maybe` 预检；`trap '' TERM` 桩步骤的 KILL 兜底；报告 STATUS 的 skipped/already_ready 词汇
-- 已知未覆盖：TERM 忽略型步骤的 KILL 兜底；tts/asr 组合的 result 地址（沿用上轮）
-- QA 建议：full（非测试 2 文件 > T0）
+- 改动面：增量 `4d1832e7d`→`34adf8438` 仅 `packaging/tests/install-stack.test.sh` +71/−0（production 未动）；PR #5 全量 3 文件 +651/−58
+- 范围：补 2 条 current thread 回归测试——TERM 忽略型 abort 的 KILL 兜底（6 断言）+ install 预检 bad enums/no-pm2/bad tts-host（11 断言）；5 thread 全 resolved
+- 验证：隔离 worktree head `34adf8438` 全量 PASS=127 FAIL=0；反证 ×2 全承重（删预检→FAIL=10、禁 KILL→FAIL=2），还原复绿
+- 风险点：KILL 兜底与 install 预检原无用例（本轮已补并反证钉住）
+- 已知未覆盖：Kylin 真机/GPU/docker、TUI 交互 skip/abort、tts/asr 组合 result 地址、protocol-v1.jsonl install 事件（沿用前轮）
+- QA 建议：full（前轮 production +154/−127 > T0，本轮测试 +71）
 
 ## 交接
 
-- 阶段：rework → review
+- 阶段：review → qa
 - MR：https://github.com/ftlgithub/nanobot/pull/5 head `34adf8438`（base `sync/v0.4.2`）
-- 本轮返工（merge gate GATE FAIL，5 条 thread）：3 条 outdated 由 dev 回帖并 resolve（`PRRT_kwDOTbCFTc7GeM9q` 共享 `run_steps` 循环 / `M9r` 有界 KILL / `M9w` 报告 skipped 词汇）；2 条 current 已补齐仓库测试并回帖 resolve（`M9t` install 预检复用 validate 字段检查、`M9v` `trap '' TERM` KILL 兜底用例），PR #5 全部 5 条 thread `isResolved=true`。
-- 测试：`bash packaging/tests/install-stack.test.sh` → PASS=127 FAIL=0（worker 全量；反证删 install 预检 → FAIL=10、禁 KILL 兜底 → FAIL=2）
-- 改动面：worker 仅改 `packaging/tests/install-stack.test.sh`（+71）；production 预检/KILL 代码 `4d1832e7d` 已有，无行为改动。
-- 遗留：既有环境/交互路径风险未变（Kylin 真机/GPU/docker、TUI 交互式 skip/abort、tts/asr 组合 result 地址、`protocol-v1.jsonl` install 事件覆盖）；既有 `abort-mid-step` no-leftover 的 `ps|grep -q` SIGPIPE 竞态未改旧断言（新用例已读取完整 ps 输出规避）。
+- 评审：第 4 轮返工增量复评 **APPROVE（建议）**，review `6424326225` @`34adf8438`；前轮 review `6423923810` @`4d1832e7d`。增量仅测试文件 +71/−0，production 未动。
+- 验证：隔离 worktree head `34adf8438` `bash packaging/tests/install-stack.test.sh` → PASS=127 FAIL=0；反证 ×2 全承重（删 install 预检 → FAIL=10＝enums 3/no-pm2 3/tts 4；禁 KILL 兜底 → FAIL=2＝TERM-ignored no leftover/group gone），还原复绿 127/0。5 条 review thread 全 resolved（brief 未解决=0），无票面文件、无 scope creep。
+- 遗留：Kylin 真机/GPU/docker、TUI 交互式 skip/abort、tts/asr 组合 result 地址、`protocol-v1.jsonl` install 事件未覆盖；`abort-mid-step` 旧断言的 `ps|grep -q` SIGPIPE 竞态未改（新用例已读完整 ps 输出规避）。无 CI，merge-butler head 复测。
 - 链接：`## Worker Report` / `## Rework Log` / `## QA Evidence` / PR #5 / spec `.scratch/install-webui/spec.md`
 - QA: full
 
