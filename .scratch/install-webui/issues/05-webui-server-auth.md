@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/05-webui-server-auth
 
-> ✅
-**Status:** review-approved
+> 🔴
+**Status:** changes-requested
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/4 head `c6fd0ba`（base `sync/v0.4.2`）
@@ -47,13 +47,12 @@
 
 ## 交接
 
-- 阶段：review → qa
-- 结论：**APPROVE（建议）**，无 Blocker；5 建议修 + 1 小问题 + 1 提问，见 review 正文与 7 条 inline
+- 阶段：qa → dev
+- 结论：**FAIL（full）**，P1：`resident_mode=pm2` 被字段 allowlist 以 400 拒绝（`packaging/webui/server/task.py:39` 的 `[a-z]+` 不接受数字）
 - head：`c6fd0ba`（PR #4，base `sync/v0.4.2`）
-- 评审：review `6422741091` @c6fd0ba（https://github.com/ftlgithub/nanobot/pull/4#pullrequestreview-6422741091）
-- 测试：`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` → 20 tests OK；`bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0；真实驱动 `POST /api/detect` → 200
-- 门禁：7 条 inline thread 待作者回帖/resolve；CI 未触发（base 是 sync/v0.4.2），交 merge-butler 在 head 复测
-- QA: full
+- 证据：见 `## QA Evidence`；harness / 复现文件在 `~/.orca/bots/qa-butler/evidence/install-webui-05-20261219/`
+- 复测：`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` → 20 tests OK；`bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0（均绿，但都没覆盖 pm2）
+- 门禁：修复后重新跑 QA；7 条 inline thread 仍待作者回帖/resolve；`gh` 未登录，本轮无法在 PR 上回评
 - 链接：https://github.com/ftlgithub/nanobot/pull/4 / spec `.scratch/install-webui/spec.md`
 
 ## Worker Report
@@ -67,3 +66,40 @@ risks: 无 HTTPS/账号体系为 ADR-0002 明示接受；服务以 root 运行�
 questions: none
 poteto: poteto-mode, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
 design-delta: n/a（票面 Design 为 n/a；本票为后端骨架，无视觉设计项）
+
+## QA Evidence
+
+- run 1 · head `c6fd0ba` · 2026-12-19 17:45
+- **结论：** FAIL
+- **范围：** full（非测试 9 文件 +955 行，涉 root/鉴权敏感面；交接 `QA: full`）
+- MR 元数据：`gh` 未登录，未取到 PR 线程；按本地产物 head `c6fd0ba`（worktree `feat/05-webui-server-auth`）验收
+
+| # | 验收标准 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 启动器 --port/--bind/--keep-alive、地址/提示/日志、0.0.0.0 警告、缺 python3 | ✅ | 自建 harness `qa05.out`；缺 python3 exit=1 且报可行动的命令；0.0.0.0 banner 有内网警告；非法端口 exit=2 |
+| 2 | token 单次换取 HttpOnly/SameSite=Strict cookie + 303；复用同错误页不回显；退出会话失效 | ✅ | 303 + `Set-Cookie: … HttpOnly; SameSite=Strict; Path=/` + `Location: /`；二次使用 403 同一错误页；重启后旧 cookie 401 |
+| 3 | 无会话 401；写接口要求 JSON 并校验 Origin/Host/Sec-Fetch-Site | ✅ | 无会话 401；无 Content-Type/text/plain 415；坏 Origin/cross-site/坏 Host 403；合法 Origin 200 |
+| 4 | 静态路径守卫（`..`、编码变体、NUL）不越界；四个安全头 | ✅ | `..`、`%2e%2e`、`..%2f`、`%00`、`%c0%ae`、子目录回溯、symlink escape 全 404 且不泄漏；`no-store`/`no-referrer`/`nosniff`/`CSP default-src 'self'` 齐全 |
+| 5 | detect/validate 经 INSTALL_STACK_BIN 返回结构化结果；状态服务端保存可刷新读回 | ✅ | 桩驱动 detect → 200 items/components；validate → 200 fields；`GET /api/state` 读回 detect/form/validation |
+| 6 | 请求日志不含 token、query string、cookie | ✅ | 日志 grep token / session / `?` 均无命中 |
+| 7 | 只用标准库；并发开始新任务 409 | ✅ | 第二个并发 detect 409；驱动坏协议 502 后服务仍正常响应 |
+
+### 缺陷
+
+**P1 · `resident_mode=pm2` 被字段 allowlist 拒绝**
+- 环境：head `c6fd0ba`，127.0.0.1 随机端口 + `packaging/webui/tests/stub-driver.sh`
+- 步骤：带会话 `POST /api/validate`，body `{"resident_mode":"pm2"}`
+- 预期：200 并把 `--resident pm2` 交给驱动（`install-stack.sh --help`：`--resident MODE  常驻方式：pm2 或 manual`；原型 UI 默认就是 PM2）
+- 实际：400 `{"error":"bad_field","message":"字段 resident_mode 含有非法字符"}`；`manual` 对照 200
+- 证据：`~/.orca/bots/qa-butler/evidence/install-webui-05-20261219/pm2-repro.txt`；根因 `server/task.py:39` `re.compile(r"[a-z]+")`
+- 影响：WebUI 无法以 PM2 常驻方式提交（默认方式），只能改选手工或走 CLI
+
+### 遗留风险（P3）
+- 坏 Host 的 POST 在 `_host_guard` 就返回 403，未读 body 且保持连接；同连接下一请求被残留 body 污染返回 501（直连无放大，将来放反向代理后需修）。
+- 非 ASCII `INSTALLER_WEBUI_TOKEN`（仅直接 `python -m server` 可达，启动器总生成 ASCII token）：`compare_digest` 抛 TypeError，连接无响应关闭。
+
+### 建议
+- 修 `resident_mode` 正则（如 `[a-z0-9]+`）并补 `pm2` 用例；顺手处理坏 Host POST 的 body/连接。
+- 复测只需重跑 harness 的 pm2 行与既有单测。
+
+**遗留风险：** 上述两条 P3；PR 线程本轮未能读取（gh 未登录）。
