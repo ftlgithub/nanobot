@@ -862,6 +862,12 @@ function findNode(root, predicate) {
   return null;
 }
 
+function findNodes(root, predicate, found = []) {
+  if (predicate(root)) found.push(root);
+  for (const child of root.children) findNodes(child, predicate, found);
+  return found;
+}
+
 function jsonResponse(status, body) {
   return { status, json: async () => body };
 }
@@ -899,10 +905,20 @@ async function withApp(state, validateHandler, run) {
     fetch: globalThis.fetch,
     location: globalThis.location,
     confirm: globalThis.confirm,
+    setTimeout: globalThis.setTimeout,
   };
+  const timers = new Set();
   globalThis.document = document;
   globalThis.Node = FakeNode;
   globalThis.location = { hostname: "127.0.0.1" };
+  globalThis.setTimeout = (fn, delay, ...args) => {
+    const handle = globals.setTimeout(() => {
+      timers.delete(handle);
+      fn(...args);
+    }, delay);
+    timers.add(handle);
+    return handle;
+  };
   globalThis.fetch = async (path, options) => {
     const record = { path, body: options.body ? JSON.parse(options.body) : null };
     requests.push(record);
@@ -922,6 +938,7 @@ async function withApp(state, validateHandler, run) {
     await flush();
     await run(app, requests);
   } finally {
+    for (const handle of timers) clearTimeout(handle);
     for (const [key, value] of Object.entries(globals)) {
       if (value === undefined) delete globalThis[key];
       else globalThis[key] = value;
@@ -1109,6 +1126,81 @@ test("mode switch asks for confirmation and loads the uninstall steps", async ()
       const h1 = findNode(app.findById("screens"), (node) => node.tagName === "H1");
       assert.equal(h1.textContent, "卸载 · 检测已装组件");
       assert.match(app.findById("screens").textContent, /已安装/);
+    },
+  );
+});
+
+test("install progress screen renders step rows without a ReferenceError", async () => {
+  const state = makeState({
+    screen: "progress",
+    task: {
+      id: "task-1",
+      status: "running",
+      progress: { done: 1, total: 2, percent: 50 },
+      elapsed_ms: 1200,
+      steps: [
+        { id: "main", title: "安装主程序", detail: "安装到 /srv/dct", state: "done", duration_ms: 1200 },
+        { id: "config", title: "初始化配置", detail: "生成 config.json", state: "running", duration_ms: 0 },
+      ],
+    },
+  });
+  await withApp(
+    state,
+    () => {
+      throw new Error("unexpected request");
+    },
+    async (app) => {
+      const screens = app.findById("screens");
+      const heading = findNode(screens, (node) => node.tagName === "H1");
+      assert.equal(heading && heading.textContent, "正在安装");
+      const steps = findNodes(screens, (node) => node.className === "step");
+      assert.deepEqual(
+        steps.map((step) => step.children[0].textContent),
+        ["main", "config"],
+      );
+      assert.deepEqual(
+        steps.map((step) => step.children[2].textContent),
+        ["✔ 成功", "进行中"],
+      );
+      assert.match(screens.textContent, /50% · 已用时 1\.2 秒/);
+    },
+  );
+});
+
+test("uninstall progress screen renders step titles and failure actions without a ReferenceError", async () => {
+  const state = makeUninstallState({
+    screen: "progress",
+    task: {
+      id: "task-2",
+      kind: "uninstall",
+      status: "awaiting",
+      progress: { done: 1, total: 3, percent: 40 },
+      elapsed_ms: 900,
+      failed_step: "uninstall_tts",
+      steps: [
+        { id: "uninstall_gateway", title: "卸载网关", detail: "停止守护进程", state: "done", duration_ms: 400 },
+        { id: "uninstall_tts", title: "卸载 TTS", detail: "移除 nanobot-tts", state: "failed", duration_ms: 500 },
+        { id: "uninstall_asr", title: "卸载 ASR", detail: "容器 qwen3-asr", state: "pending", duration_ms: 0 },
+      ],
+    },
+  });
+  await withApp(
+    state,
+    () => {
+      throw new Error("unexpected request");
+    },
+    async (app) => {
+      const screens = app.findById("screens");
+      const heading = findNode(screens, (node) => node.tagName === "H1");
+      assert.equal(heading && heading.textContent, "正在卸载");
+      const steps = findNodes(screens, (node) => node.className === "step");
+      assert.deepEqual(
+        steps.map((step) => step.children[0].textContent),
+        ["卸载网关", "卸载 TTS", "卸载 ASR"],
+      );
+      assert.match(screens.textContent, /步骤 uninstall_tts 执行失败/);
+      const buttons = findNodes(screens, (node) => node.tagName === "BUTTON").map((node) => node.textContent);
+      assert.deepEqual(buttons, ["重试该项", "跳过继续", "查看日志", "中止", "暂停自动滚动"]);
     },
   );
 });
