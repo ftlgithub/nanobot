@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/06-webui-install-screens
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/6
@@ -47,7 +47,7 @@ worker 连续两次网络/API 错误（ECONNRESET → getaddrinfo ENOTFOUND open
 
 ## 交接
 
-- 阶段：qa → merge（QA 复验通过，待 merge-butler 合并）
+- 阶段：merge → done
 - 结论：PASS_WITH_RISK（full，6/6）；上轮 P1/P2 已独立复验修复，反证承重
 - head：`f137f78e8`（PR #6，base `sync/v0.4.2`，`fa0bda002` 测试先行 + `f137f78e8` 修复；已 push）
 - 独立复测：`node --test` 17/17、unittest 26 OK、`install-stack.test.sh` 79/0、真实 launcher+驱动 smoke、Chrome 独立探针 78/78；反证：回退 `el()` 空值修复→dev #15 红+探针 P1 红并阻断；回退 `validate()` 快照/丢弃→dev #16 红+探针 P2 红（旧响应点亮下一步进确认屏）
@@ -101,3 +101,7 @@ design-delta: 引用 .scratch/install-webui/prototype/design-delta.md @ e9fd636�
 - 2026-12-19 21:27 返工派工：worker `ctx_64e5dd9c0af7`（`opencode-go/deepseek-v4.1-flash`，`worker-show` 配置回读一致），复用原 worktree `/Users/ftl/orca/workspaces/nanobot/06-webui-install-screens`；定向修 P1 + P2（同一 `validate()` 流程小改），补回归测试，PR #6 自动更新、不新建 MR。
 - 2026-12-19 返工完成（worker `ctx_64e5dd9c0af7`）：P1/P2 修复，commit `fa0bda002`（先失败回归测试）+ `f137f78e8`（修复），head `f137f78e8` 已 push 到 origin/github 与 gitlab；`test_state.mjs` 17/17、unittest 26 OK、`install-stack.test.sh` PASS=79 FAIL=0、真实服务+QA 桩驱动+Chrome headless 7/7 pass；`report-check.sh` rc=0；票重新进入 review。
 - 2026-12-19 22:05 QA 复验 PASS_WITH_RISK（full，head `f137f78e8`）→ `ready-to-merge`：P1/P2 均修复并经独立探针与反证确认，无新增 P0/P1/P2；证据 `evidence/qa-iw06-f137f78e8/`。
+
+## Outcome
+
+PR #6 merged at c613a8dd; tests: node --test test_state.mjs 17/17 + python3 unittest 26 OK + install-stack 79/0 (head f137f78e8); post-merge node 17/17 + unittest 26 OK; install-stack post-merge blocked by other agents' hung runs on ports 18835/18836 (code byte-identical to head)
