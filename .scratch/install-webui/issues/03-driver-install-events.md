@@ -16,7 +16,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:** https://github.com/ftlgithub/nanobot/pull/5 head `4d1832e7d`（base `sync/v0.4.2`）
+**MR:** https://github.com/ftlgithub/nanobot/pull/5 head `34adf8438`（base `sync/v0.4.2`）
 
 - [x] 事件顺序为 `hello` → `plan` → 若干 `step` / `log` → `result` → `end`，每行合法 JSON。
 - [x] 检测已就绪的步骤报 `already_ready` 且不执行；失败步骤报 `failed` 并等待 stdin 命令。
@@ -47,6 +47,7 @@
 - 遗留：PR #5 5 条 review thread 全未 resolve（3 outdated / 2 current，含仓库测试仍未补 KILL 用例）；merge 门禁会打回，需 dev 回帖 + 补用例闭环
 - 链接：`## QA Evidence` / `## Worker Report` / PR #5 / spec `.scratch/install-webui/spec.md`
 - QA: full
+- 待收口：本轮自 claim 被拒（锁由 session 5537fbc6-e9bd-40e5-807e-e05522e875c3 持有，round 1797690466，正在处理本票），未写状态（下一轮 SCAN 对账接手）
 
 ## Worker Report
 
@@ -97,3 +98,4 @@ design-delta: n/a
 - 2026-12-19 第三次返工完成（dispatch `ctx_a4cefb8fbafb`，hy4-flash）：两项失败已修，全量 PASS=110 FAIL=0，提交 `4d1832e7d` 已 push 到 `feat/03-driver-install-events`（PR #5 自动更新），断言未改。票重新进入 review。
 - 2026-12-19 merge gate GATE FAIL（github PR #5 `issuecomment-7868270144`，5 条未 resolve threads，head `4d1832e7d`）→ `changes-requested`：3 条 outdated（共享 `run_steps` 循环 / 有界 KILL / 报告 skipped 词汇，前轮已修，dev 回帖 resolve）；2 条 current 代码类（`install-stack-driver.sh:396` install 预检复用 validate 字段检查；`install-stack.test.sh:695` 补 `trap '' TERM` KILL 兜底用例）。
 - 2026-12-19 返工派工：worker `ctx_7397c3b4d312`（`opencode-go/deepseek-v4.1-flash`），复用原 worktree `/Users/ftl/orca/workspaces/nanobot/03-driver-install-events`，定向只修上述 2 条 current code threads；允许改动面 `packaging/install-stack-driver.sh`、`packaging/install-stack.sh`、`packaging/tests/install-stack.test.sh`；PR #5 自动更新，不新建 MR。
+- 2026-12-19 第四次返工完成（dispatch `ctx_7397c3b4d312`，deepseek-v4.1-flash）：production 预检/KILL 代码 `4d1832e7d` 已有，worker 仅补 `packaging/tests/install-stack.test.sh`（+71）并 push `34adf8438`（PR #5 自动更新）；全量 PASS=127 FAIL=0，反证删预检 FAIL=10 / 禁 KILL FAIL=2。5 条 review thread 全部回帖并 resolve，票端口 pass 置 `in-review`。
