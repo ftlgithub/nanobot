@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-driver-install-events
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/5 head `2507f1b60`（base `sync/v0.4.2`）
@@ -31,14 +31,22 @@
 - 卸载（04）。
 - WebUI 页面与 HTTP 服务（05 起）。
 
+## Review Digest
+- 改动面：`packaging/install-stack-driver.sh`（install 动作 +306）、`packaging/install-stack.sh`（共享 `prepare_install`/报告值 +36−18）、`packaging/tests/install-stack.test.sh`（+173）
+- 风险点：abort 的 TERM/KILL 兜底、install 预检缺字段校验、步骤引擎与 TUI `run_steps` 双份
+- 建议先测：失败后 retry / skip / 运行中 abort；already_ready 与 skipped 的区分；result 字段完整性
+- 已知未覆盖：TERM 忽略型步骤的 KILL 兜底；tts/asr 组合的 result 地址
+- QA 建议：full（非测试 2 文件 ~342 行 > T0）
+
 ## 交接
 
-- 阶段：dev → in-review（MR 已开，待 Review）
+- 阶段：review → qa
 - MR：https://github.com/ftlgithub/nanobot/pull/5 head `2507f1b60`（base `sync/v0.4.2`）
-- 测试：`bash packaging/tests/install-stack.test.sh` → PASS=110 FAIL=0（macOS bash 3.2 桩环境；无 GPU/docker/网络）
-- 风险：未在 Kylin 真机验证（手工验收待做）；abort 的 KILL 兜底假设进程组在 TERM 后可被回收
+- Review：APPROVE（建议）；review `6423039242` @2507f1b60；0 Blocker / 4 Should-fix / 1 Nit
+- 测试：`bash packaging/tests/install-stack.test.sh` → PASS=110 FAIL=0（隔离 worktree）
+- 风险：未在 Kylin 真机验证；KILL 兜底与 tts/asr result 无测试；install 未做 resident/lan/tts-host 字段预检
 - 链接：PR #5 / spec `.scratch/install-webui/spec.md`
-- 备注：worker 两轮未发 `worker_done`；九行回报取自 worker 消息 `msg_fbecb926b9fe`，dispatch `ctx_efc0b6fc7bb5` 已由 dev 停掉（`state=stopped`），task 已置 completed。
+- QA: full
 
 ## Worker Report
 
