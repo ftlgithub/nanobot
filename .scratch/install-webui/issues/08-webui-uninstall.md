@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-webui-uninstall
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/10
@@ -39,24 +39,24 @@
 
 ## 交接
 
-- 阶段：merge 门禁退回（解冲突）→ in-review
-- 结论：已合并 `origin/sync/v0.4.2` 解冲突并推送，PR #10 head `04061fa34`，`MERGEABLE / CLEAN`
-- head：`04061fa34`（merge commit，parents `7a7fd5e7d` + `5933e3470`；PR #10 base `sync/v0.4.2`）
-- 冲突与处理：`packaging/webui/app/app.js`（`loadState` 同时保留 incoming result 屏 `schedulePoll()` 与本票 `needsDetect`）；`packaging/webui/tests/test_state.mjs`（`withApp` 保留 timer 清理 + incoming `method` 字段/`handlers.fetch`，并同时保留 08 卸载用例与 10 no-keep-alive/keep-alive 用例）；`pollOnce`/`downloadReport`/`showFatal` 携带 incoming 修复
-- 测试：`node --test packaging/webui/tests/test_state.mjs` 38 pass / 0 fail（34 baseline + 4 incoming）；`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` 41 tests OK（含 HTTP 黑盒 `test_http.py`）
-- 硬校验：PR #10 head `04061fa34`（与 `git ls-remote` 一致）、`mergeable=MERGEABLE / mergeStateStatus=CLEAN`、review threads 1 已 resolve / 0 未解决；worker 九行 report-check rc=0
-- 遗留风险：合并提交带入 incoming 分支的 `.scratch` 票面更新（非 worker 编写）；本次仅解冲突，未重跑浏览器视觉对照（两侧代码均为此前 QA/Review 已验版本）；untracked `.omo/` 未提交
+- 阶段：review → qa
+- 结论：APPROVE（建议）；增量复评 merge 解冲突 head `04061fa34`，无新增问题，PR #10 `MERGEABLE / CLEAN`
+- head：`04061fa34`（merge commit，parents `7a7fd5e7d` + `5933e3470`；PR #10 base `sync/v0.4.2`）；review `6425716663` COMMENTED / 0 inline；thread `PRRT_kwDOTbCFTc7GiRS_` 已 resolve / 0 未解决
+- 复核：delta 仅解冲突（app.js +31 合入 ticket 10 已评审的 result 屏 `schedulePoll()`/`clearError`/`pollOnce`/`downloadReport`；test_state.mjs +275 保留 08/10 两侧用例与 incoming harness），`loadState` 同时保留 `schedulePoll()`（10）与 `needsDetect()`（08）；上轮 Blocker `app.js:1014` `const uninstall` 仍在，反证删行→1 红 `ReferenceError`，恢复复绿
+- 测试：隔离 worktree head `04061fa34` `node --test test_state.mjs` 38/38、`python3 -m unittest discover` 41/41（3.9.6），与 worker 回报一致
+- 风险：真实浏览器逐屏视觉对照未重跑（两侧均为此前 QA/Review 已验版本）；合并带 incoming `.scratch` 票面更新（非 worker 编写，merge-butler 归一）；无 CI checks（由 merge-butler head 复测）
+- QA: full
 - 链接：https://github.com/ftlgithub/nanobot/pull/10
 
 ## Review Digest
 - 改动面：app.js/state.js/styles.css + server http/state/task + tests（9 文件；非测试 6 文件 +1012/−53）
-- 返工 delta：app.js +1（updateProgressView 内定义 uninstall）、test_state.mjs +92（2 条安装/卸载进度屏 DOM 回归）
-- 风险点：进度屏渲染（安装/卸载共用）、数据目录二次确认前后端口径、客户端路径拒绝
-- 建议先测：启动卸载任务→进度屏渲染/日志轮询/失败重试/刷新恢复；模式切换重置；`data_dir` 字段 400
-- 已知未覆盖：真实浏览器逐屏视觉对照未做
-- Blocker：上轮 `app.js:1010` `uninstall` 未定义已修（head `7a7fd5e7d`），反证删行→2 红证实承重，已 resolve thread；本次 APPROVE
-- 反证：删服务端二次确认 gate / 放行 `data_dir` 字段各恰红 1 条；HTTP 41/41 + 前端 34/34 全绿
-- QA 建议：full（复评进度屏 DOM 路径 + 补 uninstall.html 视觉对照）
+- 返工 delta（7a7fd5e7d→04061fa34 merge）：app.js +31（合入 ticket 10 已评审 result 轮询/clearError/pollOnce/downloadReport），test_state.mjs +275（incoming harness + 08/10 两侧用例保留）
+- 风险点：进度屏渲染（安装/卸载共用）、数据目录二次确认、客户端路径拒绝、result 屏服务退出轮询
+- 建议先测：启动卸载任务→进度屏/日志/失败/刷新恢复；模式切换重置；`data_dir` 字段 400；result 屏服务退出切换
+- 已知未覆盖：真实浏览器逐屏视觉对照未重跑（沿用此前 QA 证据）
+- Blocker：上轮 `app.js:1014` `uninstall` 未定义已修，反证删行→1 红证实承重；本次 merge 保留该修复
+- 反证：删 `uninstall` 定义恰 1 红 ReferenceError、HTTP 41/41 + 前端 38/38 全绿
+- QA 建议：full
 
 ## Worker Report
 
