@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/07-webui-install-task
 
-> 🟡
-**Status:** in-progress
+> 🟣
+**Status:** in-review
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/8 head `07dcb7909`（base `sync/v0.4.2`）
