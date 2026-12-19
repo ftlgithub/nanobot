@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/04-driver-uninstall-guard
 
-> 🟡
-**Status:** in-progress
+> 🟣
+**Status:** in-review
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/7 head `3121d1509`（base `sync/v0.4.2`）
