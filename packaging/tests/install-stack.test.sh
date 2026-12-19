@@ -717,10 +717,81 @@ check "driver install abort running event"      'grep -q "\"id\":\"main\",\"stat
 check "driver install abort running stops"      '! grep -qE "\"id\":\"(config|gateway)\",\"state\":\"(running|done)\"" "$OUT"'
 check "driver install abort running no leftover" '! ps -A -o command= 2>/dev/null | grep -q "sleep 27[1]"'
 
+# abort mid-step when the step ignores TERM: the KILL fallback must still
+# return in bounded time and clean up the step's process group.
+reset_case driver-install-kill-term-ignored
+export FAKE_HEALTH_ALWAYS=1
+{
+  src="$T/src/nanobot-offline"
+  rm -rf "$T/src"; mkdir -p "$src"
+  printf "#!/bin/bash\ntrap '' TERM\ntouch '%s'\nsleep 272\n" "$CASE/in_step" > "$src/install.sh"
+  chmod +x "$src/install.sh"
+  ( cd "$T/src" && tar -czf "$DLV/nanobot-offline-linux-x64-v0.4.2.tar.gz" nanobot-offline )
+}
+mkfifo "$CASE/cmd"
+exec 3<> "$CASE/cmd"
+: > "$OUT"
+(
+  cd "$DLV"
+  bash "$WIZ" --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18845 --ws-port 18846 --report-dir "$CASE/report" < "$CASE/cmd" > "$OUT" 2> "$CASE/err"
+) &
+kill_job=$!
+i=0
+while [ ! -f "$CASE/in_step" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+step_entered=0; [ -f "$CASE/in_step" ] && step_entered=1
+start=$SECONDS
+printf '%s\n' "$CMD_ABORT" >&3
+i=0
+while kill -0 "$kill_job" 2>/dev/null && [ "$i" -lt 150 ]; do sleep 0.1; i=$((i + 1)); done
+if kill -0 "$kill_job" 2>/dev/null; then kill -KILL "$kill_job" 2>/dev/null || true; fi
+wait "$kill_job"; kill_rc=$?
+elapsed=$((SECONDS - start))
+exec 3>&-
+check "driver install abort TERM-ignored entered step" '[ "$step_entered" = 1 ]'
+check "driver install abort TERM-ignored bounded"      '[ "$kill_rc" = 1 ] && [ "$elapsed" -le 10 ]'
+check "driver install abort TERM-ignored event"        'grep -q "\"id\":\"main\",\"state\":\"aborted\"" "$OUT"'
+check "driver install abort TERM-ignored stops"        '! grep -qE "\"id\":\"(config|gateway)\",\"state\":\"(running|done)\"" "$OUT"'
+check "driver install abort TERM-ignored no leftover"  '! ps -A -o command= 2>/dev/null | grep "sleep 27[2]" >/dev/null'
+check "driver install abort TERM-ignored group gone"   '! ps -A -o command= 2>/dev/null | grep -F "$CASE/prefix" | grep -v grep >/dev/null'
+for pid in $(ps -A -o pid=,command= 2>/dev/null | grep "sleep 27[2]" | awk '{print $1}'); do
+  kill -KILL "$pid" 2>/dev/null || true
+done
+for pid in $(ps -A -o pid=,command= 2>/dev/null | grep -F "$CASE/prefix" | grep -v grep | awk '{print $1}'); do
+  kill -KILL "$pid" 2>/dev/null || true
+done
+
+# Restore the normal main tarball after the abort-mid-step stubs.
+make_main_tarball
+
 reset_case driver-install-preflight
 : > "$CASE/blocker"
 check "driver install bad prefix exits 1" '[ "$(run_driver --driver --action install --components main --prefix "$CASE/blocker/x" --data-dir "$CASE/data")" = 1 ]'
 check "driver install bad prefix no plan" 'head -1 "$OUT" | grep -q "\"type\":\"hello\"" && ! grep -q "\"type\":\"plan\"" "$OUT" && tail -1 "$OUT" | grep -q "\"rc\":1"'
+
+reset_case driver-install-preflight-enums
+check "driver install bad enums exits 1" '[ "$(run_driver --driver --action install --components main --resident bogus --lan maybe --prefix "$CASE/prefix" --data-dir "$CASE/data" --report-dir "$CASE/report")" = 1 ]'
+check "driver install bad enums hello to end" 'head -1 "$OUT" | grep -q "\"type\":\"hello\"" && ! grep -qE "\"type\":\"(plan|step|log|result)\"" "$OUT" && tail -1 "$OUT" | grep -q "\"rc\":1"'
+check "driver install bad enums reported" 'grep -q "resident_mode：无效的常驻方式：bogus" "$CASE/err" && grep -q "lan_mode：无效的局域网选项：maybe" "$CASE/err"'
+check "driver install bad enums no writes" '[ ! -e "$CASE/prefix" ] && [ ! -e "$CASE/data" ] && [ ! -e "$CASE/report" ]'
+
+reset_case driver-install-preflight-nopm2
+mkdir -p "$T/nopm2-bin"
+for stub in "$BIN"/*; do
+  [ "$(basename "$stub")" = "pm2" ] || ln -sf "$stub" "$T/nopm2-bin/$(basename "$stub")"
+done
+NOPM2_PATH="$T/nopm2-bin:/usr/bin:/bin:/usr/sbin:/sbin"
+check "driver install bad resident without pm2 exits 1" '[ "$(PATH="$NOPM2_PATH" run_driver --driver --action install --components main --resident bogus --prefix "$CASE/prefix" --data-dir "$CASE/data" --report-dir "$CASE/report")" = 1 ]'
+check "driver install bad resident without pm2 hello to end" 'head -1 "$OUT" | grep -q "\"type\":\"hello\"" && ! grep -qE "\"type\":\"(plan|step|log|result)\"" "$OUT" && tail -1 "$OUT" | grep -q "\"rc\":1"'
+check "driver install bad resident without pm2 not coerced" 'grep -q "resident_mode：无效的常驻方式：bogus" "$CASE/err" && ! grep -q "常驻方式只能为 manual" "$CASE/err" && [ ! -e "$CASE/prefix" ]'
+
+reset_case driver-install-preflight-tts
+export FAKE_HEALTH_ALWAYS=1
+mkdir -p "$CASE/tts"
+: > "$CASE/tts/ecosystem.tts.config.js"
+check "driver install bad tts host exits 1" '[ "$(run_driver --driver --action install --components tts --tts-dir "$CASE/tts" --tts-host 8.8.8.8 --prefix "$CASE/prefix" --data-dir "$CASE/data" --report-dir "$CASE/report")" = 1 ]'
+check "driver install bad tts host hello to end" 'head -1 "$OUT" | grep -q "\"type\":\"hello\"" && ! grep -qE "\"type\":\"(plan|step|log|result)\"" "$OUT" && tail -1 "$OUT" | grep -q "\"rc\":1"'
+check "driver install bad tts host reported" 'grep -q "tts_host：无效的 TTS 绑定地址：8.8.8.8" "$CASE/err"'
+check "driver install bad tts host no writes" '[ ! -e "$CASE/prefix" ] && [ ! -e "$CASE/data" ] && [ ! -e "$CASE/report" ]'
 
 check "driver has no polling timer" '! grep -nE "(^|[^a-zA-Z_-])(sleep|timeout)([^a-zA-Z_-]|$)|read -t" "$REPO/packaging/install-stack-driver.sh"'
 
