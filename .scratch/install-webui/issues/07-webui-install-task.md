@@ -10,8 +10,11 @@
 
 **模块:** `packaging/webui/server/task.py`、`packaging/webui/app/`、`packaging/webui/tests/`
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/07-webui-install-task
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
