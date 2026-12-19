@@ -343,15 +343,6 @@ class FakeNode {
     else this.attrs.delete("disabled");
   }
 
-  get checked() {
-    return this.hasAttribute("checked");
-  }
-
-  set checked(value) {
-    if (value) this.setAttribute("checked", "");
-    else this.attrs.delete("checked");
-  }
-
   get dataset() {
     const data = {};
     for (const [name, value] of this.attrs) {

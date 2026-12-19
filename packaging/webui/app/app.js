@@ -47,7 +47,7 @@ function el(tag, attrs = {}, ...children) {
     if (name === "class") node.className = value;
     else if (name === "on") for (const [type, handler] of Object.entries(value)) node.addEventListener(type, handler);
     else if (value === true) node.setAttribute(name, "");
-    else if (value !== false && value != null && value !== "") node.setAttribute(name, String(value));
+    else if (value !== false && value != null) node.setAttribute(name, String(value));
   }
   for (const child of children.flat(Infinity)) {
     if (child == null || child === false) continue;
@@ -149,16 +149,23 @@ async function validate() {
   app.validating = true;
   app.view.validated = false;
   updateActions();
-  const response = await api("/api/validate", formPayload(app.state, app.view));
+  const payload = formPayload(app.state, app.view);
+  const response = await api("/api/validate", payload);
   app.validating = false;
-  if (response.status === 200) {
-    app.state.validation = Object.fromEntries(
-      response.body.fields.map((field) => [field.field, { ok: field.ok, reason: field.reason }]),
-    );
-    app.view.validated = true;
-    clearError();
-  } else {
-    handleFailure(response, "字段校验失败，请查看服务器日志");
+  const current =
+    app.view &&
+    app.view.screen === "params" &&
+    JSON.stringify(formPayload(app.state, app.view)) === JSON.stringify(payload);
+  if (current) {
+    if (response.status === 200) {
+      app.state.validation = Object.fromEntries(
+        response.body.fields.map((field) => [field.field, { ok: field.ok, reason: field.reason }]),
+      );
+      app.view.validated = true;
+      clearError();
+    } else {
+      handleFailure(response, "字段校验失败，请查看服务器日志");
+    }
   }
   if (app.view) syncErrors();
   if (app.queued) {
