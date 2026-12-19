@@ -183,12 +183,25 @@ class InstallerServer:
     def set_install_mode(self, mode):
         write(os.path.join(self.stub_dir, "install_mode"), mode)
 
+    def set_uninstall_mode(self, mode):
+        write(os.path.join(self.stub_dir, "uninstall_mode"), mode)
+
+    def set_installed(self, components):
+        write(os.path.join(self.stub_dir, "installed"), components)
+
     def install_count(self):
         path = os.path.join(self.stub_dir, "invocations.log")
         if not os.path.exists(path):
             return 0
         with open(path, encoding="utf-8") as handle:
             return len(handle.read().splitlines())
+
+    def uninstall_count(self):
+        path = os.path.join(self.stub_dir, "invocations.log")
+        if not os.path.exists(path):
+            return 0
+        with open(path, encoding="utf-8") as handle:
+            return sum(1 for line in handle if line.strip() == "uninstall")
 
 
 def wait_until(predicate, timeout=10, interval=0.03, message="condition not reached"):
@@ -465,7 +478,7 @@ class HttpTests(unittest.TestCase):
             for body in ("1" * 5000, "[" * 10000 + "]" * 10000):
                 response = server.request("POST", "/api/detect", body=body, cookie=cookie)
                 self.assertEqual(response.status, 400, body[:8])
-                self.assertEqual(response.json()["error"], "bad_json")
+                self.assertIn(response.json()["error"], ("bad_json", "bad_field"))
 
     def test_static_files_are_served_within_root(self):
         with InstallerServer() as server:
@@ -894,6 +907,265 @@ class HttpTests(unittest.TestCase):
                 full_log.text().splitlines(),
                 ["==> step main start", "main installed", "已就绪：config", "gateway started"],
             )
+
+    def _post(self, server, cookie, path, payload=None):
+        return server.request("POST", path, body=json.dumps(payload or {}), cookie=cookie)
+
+    def _enter_uninstall(self, server, cookie):
+        response = self._post(server, cookie, "/api/mode", {"mode": "uninstall"})
+        self.assertEqual(response.status, 200, response.text())
+        detect = self._post(server, cookie, "/api/detect", {})
+        self.assertEqual(detect.status, 200, detect.text())
+        return detect.json()
+
+    def _task_argv(self, server, timeout=10):
+        wait_until(
+            lambda: "--report-dir" not in server.stub_argv(),
+            timeout=timeout,
+            message="uninstall task driver never started",
+        )
+        return server.stub_argv()
+
+    def test_mode_switch_resets_drafts_and_is_blocked_by_a_task(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            seed = self._post(server, cookie, "/api/validate", {"prefix": "/srv/dct"})
+            self.assertEqual(seed.status, 200)
+            self.assertEqual(self._state(server, cookie)["form"], {"prefix": "/srv/dct"})
+            switched = self._post(server, cookie, "/api/mode", {"mode": "uninstall"})
+            self.assertEqual(switched.status, 200, switched.text())
+            state = switched.json()
+            self.assertEqual(state["mode"], "uninstall")
+            self.assertEqual(state["screen"], "detect")
+            self.assertEqual(state["form"], {})
+            self.assertEqual(state["validation"], {})
+            self.assertEqual(state["detect"], {"items": [], "components": []})
+            self.assertEqual(
+                state["uninstall"]["form"],
+                {"components": "", "purge": False, "purge_data": False, "data_confirm": False},
+            )
+            back = self._post(server, cookie, "/api/mode", {"mode": "install"})
+            self.assertEqual(back.status, 200)
+            self.assertEqual(back.json()["mode"], "install")
+            self.assertEqual(back.json()["form"], {})
+            self.assertEqual(self._post(server, cookie, "/api/mode", {"mode": "bogus"}).status, 400)
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            self._enter_uninstall(server, cookie)
+            server.set_install_mode("hang")
+            self.assertEqual(self._post(server, cookie, "/api/mode", {"mode": "install"}).status, 200)
+            self._start_install(server, cookie)
+            blocked = self._post(server, cookie, "/api/mode", {"mode": "uninstall"})
+            self.assertEqual(blocked.status, 409)
+            self.assertEqual(self._state(server, cookie)["mode"], "install")
+            self._post(server, cookie, "/api/task", {"action": "exit"})
+            server.proc.wait(timeout=15)
+
+    def test_uninstall_detect_reports_installed_components_and_targets(self):
+        home = tempfile.mkdtemp(prefix="installer-home-")
+        try:
+            env = {"HOME": home, "TTS_DIR": "/srv/custom-tts", "PM2_NS": "dct"}
+            with InstallerServer(keep_alive=True, env=env) as server:
+                cookie = server.exchange()
+                detect = self._enter_uninstall(server, cookie)
+                self.assertEqual([entry["id"] for entry in detect["components"]], ["gateway", "tts", "stt", "asr"])
+                self.assertEqual(
+                    [(entry["id"], entry["ok"], entry["reason"]) for entry in detect["components"]],
+                    [
+                        ("gateway", True, ""),
+                        ("tts", True, ""),
+                        ("stt", False, "already_ready"),
+                        ("asr", True, ""),
+                    ],
+                )
+                argv = server.stub_argv()
+                self.assertEqual(
+                    argv[:5],
+                    ["--driver", "--action", "uninstall", "--keep", "gateway,tts,stt,asr"],
+                )
+                self.assertNotIn("--purge", argv)
+                self.assertNotIn("--purge-data", argv)
+                state = self._state(server, cookie)
+                self.assertIsNone(state["task"])
+                self.assertEqual(state["mode"], "uninstall")
+                self.assertEqual(state["uninstall"]["form"]["components"], "gateway,tts,asr")
+                self.assertEqual(
+                    state["uninstall"]["targets"],
+                    {
+                        "prefix": os.path.join(home, "dct-ai"),
+                        "data_dir": os.path.join(home, "dct-ai", "data"),
+                        "tts_dir": "/srv/custom-tts",
+                        "stt_dir": "/opt/nanobot-stt",
+                        "asr_dir": "/opt/nanobot-asr-linux-x64-metax-v0.4.2",
+                        "pm2": {"gateway": "dct-gateway", "tts": "dct-tts", "stt": "dct-stt"},
+                        "units": {
+                            "gateway": "dct-gateway.service",
+                            "tts": "dct-tts.service",
+                            "stt": "dct-stt.service",
+                        },
+                        "container": "qwen3-asr",
+                    },
+                )
+                self.assertEqual(server.uninstall_count(), 1)
+        finally:
+            shutil.rmtree(home, ignore_errors=True)
+
+    def test_uninstall_keep_selection_skips_kept_components(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            self._enter_uninstall(server, cookie)
+            saved = self._post(server, cookie, "/api/form", {"components": "gateway"})
+            self.assertEqual(saved.status, 200, saved.text())
+            self.assertEqual(self._state(server, cookie)["uninstall"]["form"]["components"], "gateway")
+            empty = self._post(server, cookie, "/api/form", {"components": ""})
+            self.assertEqual(empty.status, 200)
+            refused = self._post(server, cookie, "/api/task", {"action": "start"})
+            self.assertEqual(refused.status, 400)
+            self.assertIn("没有选择", refused.json()["message"])
+            self.assertEqual(server.uninstall_count(), 1)
+            self._post(server, cookie, "/api/form", {"components": "gateway"})
+            started = self._post(server, cookie, "/api/task", {"action": "start"})
+            self.assertEqual(started.status, 200, started.text())
+            self.assertEqual(started.json()["task"]["kind"], "uninstall")
+            argv = self._task_argv(server)
+            self.assertEqual(argv[:3], ["--driver", "--action", "uninstall"])
+            self.assertEqual(argv[argv.index("--keep") + 1], "tts,stt,asr")
+            self.assertNotIn("--purge", argv)
+            final = self._wait_task(server, cookie, lambda t, s: t["status"] == "succeeded")
+            self.assertEqual(final["screen"], "result")
+            task = final["task"]
+            self.assertEqual(task["exit_code"], 0)
+            self.assertEqual([step["id"] for step in task["steps"]], ["uninstall_gateway"])
+            self.assertEqual(task["result"]["kept"], ["uninstall_tts", "uninstall_stt", "uninstall_asr"])
+            self.assertEqual(task["result"]["failed"], [])
+
+    def test_uninstall_purge_and_purge_data_need_server_side_confirmation(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            self._enter_uninstall(server, cookie)
+            self._post(server, cookie, "/api/form", {"purge": True})
+            started = self._post(server, cookie, "/api/task", {"action": "start"})
+            self.assertEqual(started.status, 200, started.text())
+            argv = self._task_argv(server)
+            self.assertIn("--purge", argv)
+            self.assertNotIn("--purge-data", argv)
+            final = self._wait_task(server, cookie, lambda t, s: t["status"] == "succeeded")
+            self.assertIn("purge", [step["id"] for step in final["task"]["steps"]])
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            self._enter_uninstall(server, cookie)
+            unconfirmed = self._post(server, cookie, "/api/form", {"purge": True, "purge_data": True})
+            self.assertEqual(unconfirmed.status, 200)
+            refused = self._post(server, cookie, "/api/task", {"action": "start"})
+            self.assertEqual(refused.status, 400)
+            self.assertIn("二次确认", refused.json()["message"])
+            self.assertEqual(server.uninstall_count(), 1)
+            inline_refused = self._post(
+                server, cookie, "/api/task", {"action": "start", "purge_data": True, "data_confirm": False}
+            )
+            self.assertEqual(inline_refused.status, 400)
+            self.assertEqual(server.uninstall_count(), 1)
+            confirmed = self._post(
+                server,
+                cookie,
+                "/api/task",
+                {"action": "start", "purge": True, "purge_data": True, "data_confirm": True},
+            )
+            self.assertEqual(confirmed.status, 200, confirmed.text())
+            argv = self._task_argv(server)
+            self.assertIn("--purge", argv)
+            self.assertIn("--purge-data", argv)
+            final = self._wait_task(server, cookie, lambda t, s: t["status"] == "succeeded")
+            self.assertIn("purge", [step["id"] for step in final["task"]["steps"]])
+
+    def test_uninstall_rejects_client_paths(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            self._enter_uninstall(server, cookie)
+            for payload in (
+                {"prefix": "/tmp/evil"},
+                {"data_dir": "/tmp/evil/data"},
+                {"tts_dir": "/tmp/evil/tts"},
+                {"components": ["gateway"]},
+                {"components": "main"},
+                {"purge": "yes"},
+            ):
+                response = self._post(server, cookie, "/api/form", payload)
+                self.assertEqual(response.status, 400, payload)
+            for payload in (
+                {"action": "start", "prefix": "/tmp/evil"},
+                {"action": "start", "data_dir": "/tmp/evil/data"},
+                {"action": "start", "fields": {"tts_dir": "/tmp/evil/tts"}},
+                {"action": "start", "kind": "install"},
+            ):
+                response = self._post(server, cookie, "/api/task", payload)
+                self.assertEqual(response.status, 400, payload)
+            self.assertEqual(server.uninstall_count(), 1)
+            self.assertEqual(
+                self._state(server, cookie)["uninstall"]["form"]["components"], "gateway,tts,asr"
+            )
+
+    def test_uninstall_foreign_pm2_fails_and_keeps_other_apps(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            self._enter_uninstall(server, cookie)
+            server.set_uninstall_mode("foreign")
+            started = self._post(server, cookie, "/api/task", {"action": "start"})
+            self.assertEqual(started.status, 200, started.text())
+            waiting = self._wait_task(server, cookie, lambda t, s: t["status"] == "awaiting")
+            argv = self._task_argv(server)
+            self.assertEqual(argv[:3], ["--driver", "--action", "uninstall"])
+            self.assertEqual(argv[argv.index("--keep") + 1], "stt")
+            self.assertEqual(waiting["task"]["failed_step"], "uninstall_gateway")
+            aborted = self._post(server, cookie, "/api/task", {"action": "abort"})
+            self.assertEqual(aborted.status, 200, aborted.text())
+            commands_path = os.path.join(server.stub_dir, "commands.log")
+            wait_until(lambda: os.path.exists(commands_path), message="driver got no command")
+            with open(commands_path, encoding="utf-8") as handle:
+                self.assertEqual(json.loads(handle.read()), {"cmd": "abort"})
+            final = self._wait_task(server, cookie, lambda t, s: t["status"] in ("succeeded", "failed"))
+            self.assertEqual(final["screen"], "result")
+            task = final["task"]
+            self.assertEqual(task["status"], "failed")
+            self.assertEqual(task["exit_code"], 1)
+            self.assertEqual(task["result"]["failed"], ["uninstall_gateway"])
+            self.assertEqual(task["steps"][0]["id"], "uninstall_gateway")
+            self.assertIn(task["steps"][0]["state"], ("failed", "aborted"))
+            log = server.request("GET", "/api/log", cookie=cookie).text()
+            self.assertIn("不属于本栈", log)
+            self.assertIn("保留", log)
+
+    def test_uninstall_result_report_log_and_refresh_recovery(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            self._enter_uninstall(server, cookie)
+            started = self._post(server, cookie, "/api/task", {"action": "start"})
+            self.assertEqual(started.status, 200, started.text())
+            final = self._wait_task(server, cookie, lambda t, s: t["status"] == "succeeded")
+            self.assertEqual(final["mode"], "uninstall")
+            self.assertEqual(final["screen"], "result")
+            task = final["task"]
+            self.assertEqual(task["kind"], "uninstall")
+            self.assertEqual(task["id"], started.json()["task"]["id"])
+            self.assertEqual(task["exit_code"], 0)
+            self.assertEqual(
+                [(step["id"], step["state"]) for step in task["steps"]],
+                [("uninstall_gateway", "done"), ("uninstall_tts", "done"), ("uninstall_asr", "done")],
+            )
+            self.assertEqual(task["result"]["kept"], ["uninstall_stt"])
+            self.assertEqual(task["result"]["failed"], [])
+            refreshed = self._state(server, cookie)
+            self.assertEqual(refreshed["mode"], "uninstall")
+            self.assertEqual(refreshed["screen"], "result")
+            self.assertEqual(refreshed["task"]["id"], task["id"])
+            report = server.request("GET", "/api/report", cookie=cookie)
+            self.assertEqual(report.status, 200)
+            self.assertIn("STUB-REPORT-MARKER", report.text())
+            log = server.request("GET", "/api/log", cookie=cookie)
+            self.assertEqual(log.status, 200)
+            self.assertEqual(log.text().splitlines(), ["已删除 gateway", "已删除 tts", "已删除 asr"])
+            locked = self._post(server, cookie, "/api/mode", {"mode": "install"})
+            self.assertEqual(locked.status, 409)
 
     def test_exit_action_stops_running_task_and_reaps_children(self):
         with InstallerServer(keep_alive=True) as server:

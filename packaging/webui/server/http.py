@@ -29,6 +29,8 @@ from .task import (
     TaskRunner,
     TaskSlot,
     clean_fields,
+    clean_uninstall_fields,
+    uninstall_targets,
 )
 
 SECURITY_HEADERS = {
@@ -319,6 +321,7 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
 
     def _state_payload(self):
         payload = self.app.state.snapshot()
+        payload["uninstall"]["targets"] = uninstall_targets()
         task = self.app.runner.snapshot()
         payload["task"] = task
         if task is not None:
@@ -340,7 +343,7 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
             self._get_report()
         elif path == "/api/task":
             self._json(405, {"error": "method_not_allowed", "message": "请使用 POST"})
-        elif path in ("/api/detect", "/api/validate"):
+        elif path in ("/api/detect", "/api/validate", "/api/mode", "/api/form"):
             self._json(405, {"error": "method_not_allowed", "message": "请使用 POST"})
         else:
             self._json(404, {"error": "not_found", "message": "接口不存在"})
@@ -415,7 +418,7 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
         raw = self._read_body()
         if raw is None:
             return
-        if path not in ("/api/detect", "/api/validate", "/api/task"):
+        if path not in ("/api/detect", "/api/validate", "/api/task", "/api/mode", "/api/form"):
             self._error(404, "not_found", "接口不存在")
             return
         if not self._authorized():
@@ -442,25 +445,54 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
         if path == "/api/task":
             self._post_task(payload)
             return
+        if path == "/api/mode":
+            self._post_mode(payload)
+            return
+        if path == "/api/form":
+            self._post_form(payload)
+            return
+        mode = self.app.state.snapshot()["mode"]
+        if path == "/api/validate" and mode == "uninstall":
+            self._error(400, "bad_request", "卸载模式不需要字段校验")
+            return
         try:
-            fields = clean_fields(payload)
+            if mode == "uninstall":
+                fields = clean_uninstall_fields(payload)
+                self.app.state.update_uninstall_form(fields)
+            else:
+                fields = clean_fields(payload)
+                self.app.state.update_form(fields)
         except FieldError as exc:
             self._error(400, "bad_field", str(exc))
             return
-        self.app.state.update_form(fields)
-        action = "detect" if path == "/api/detect" else "validate"
         if not self.app.tasks.acquire():
             self._error(409, "busy", "已有任务在执行，请等待完成")
             return
         try:
-            result = self.app.driver.run(action, fields)
+            if mode == "uninstall":
+                result = self.app.driver.detect_uninstall()
+            else:
+                action = "detect" if path == "/api/detect" else "validate"
+                result = self.app.driver.run(action, fields)
         except DriverError as exc:
             self.app.log.write("driver error: %s" % str(exc)[:800])
             self._error(502, "driver_error", "驱动脚本执行失败，请查看服务日志")
             return
         finally:
             self.app.tasks.release()
-        if action == "detect":
+        if mode == "uninstall":
+            self.app.state.record_uninstall_detect(result["components"])
+            snapshot = self.app.state.snapshot()
+            self._json(
+                200,
+                {
+                    "rc": result["rc"],
+                    "items": [],
+                    "components": result["components"],
+                    "uninstall": {"form": snapshot["uninstall"]["form"]},
+                },
+            )
+        elif path == "/api/detect":
             self.app.state.record_detect(result["items"], result["components"])
             self._json(
                 200,
@@ -469,6 +501,34 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
         else:
             self.app.state.record_validation(result["fields"])
             self._json(200, {"rc": result["rc"], "fields": result["fields"]})
+
+    def _post_mode(self, payload):
+        if not isinstance(payload, dict):
+            self._error(400, "bad_json", "请求体必须是 JSON 对象")
+            return
+        mode = payload.get("mode")
+        if mode not in ("install", "uninstall"):
+            self._error(400, "bad_mode", "mode 只允许 install|uninstall")
+            return
+        if self.app.runner.snapshot() is not None:
+            self._error(409, "busy", "已有任务，不能切换模式")
+            return
+        self.app.state.set_mode(mode)
+        self._json(200, self._state_payload())
+
+    def _post_form(self, payload):
+        mode = self.app.state.snapshot()["mode"]
+        try:
+            if mode == "uninstall":
+                clean = clean_uninstall_fields(payload)
+                self.app.state.update_uninstall_form(clean)
+            else:
+                clean = clean_fields(payload)
+                self.app.state.update_form(clean)
+        except FieldError as exc:
+            self._error(400, "bad_field", str(exc))
+            return
+        self._json(200, {"ok": True, "form": clean})
 
     def _post_task(self, payload):
         if not isinstance(payload, dict):
@@ -497,31 +557,57 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
         self._json(200, {"action": action, "task": snapshot})
 
     def _start_task(self, payload):
+        mode = self.app.state.snapshot()["mode"]
         body = dict(payload)
         body.pop("action", None)
         for name in ("driver_action", "kind", "mode"):
             if name in body:
                 value = body.pop(name)
-                if value != "install":
-                    self._error(400, "bad_action", "当前只支持安装任务")
+                if value != mode:
+                    self._error(400, "bad_action", "任务类型与当前模式不一致")
                     return
         fields = {}
+        clean = clean_uninstall_fields if mode == "uninstall" else clean_fields
         try:
             nested = body.pop("fields", None)
             if nested is not None:
                 if not isinstance(nested, dict):
                     raise FieldError("fields 必须是 JSON 对象")
-                fields.update(clean_fields(nested))
+                fields.update(clean(nested))
             if body:
-                fields.update(clean_fields(body))
+                fields.update(clean(body))
         except FieldError as exc:
             self._error(400, "bad_field", str(exc))
+            return
+        if mode == "uninstall":
+            self._start_uninstall(fields)
             return
         if fields:
             self.app.state.update_form(fields)
         stored = self.app.state.snapshot()["form"]
         try:
             snapshot = self.app.runner.start_install(stored)
+        except TaskConflict as exc:
+            self._error(409, "busy", str(exc))
+            return
+        except DriverError as exc:
+            self.app.log.write("driver error: %s" % str(exc)[:800])
+            self._error(502, "driver_error", "驱动脚本执行失败，请查看服务日志")
+            return
+        self._json(200, {"task": snapshot})
+
+    def _start_uninstall(self, fields):
+        if fields:
+            self.app.state.update_uninstall_form(fields)
+        try:
+            plan = self.app.state.uninstall_plan()
+        except ValueError as exc:
+            self._error(400, "bad_field", str(exc))
+            return
+        try:
+            snapshot = self.app.runner.start_uninstall(
+                keep=plan["keep"], purge=plan["purge"], purge_data=plan["purge_data"]
+            )
         except TaskConflict as exc:
             self._error(409, "busy", str(exc))
             return
