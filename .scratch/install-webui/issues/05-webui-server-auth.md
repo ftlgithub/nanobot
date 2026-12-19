@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/05-webui-server-auth
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/4 head `c6fd0ba`（base `sync/v0.4.2`）
@@ -37,14 +37,23 @@
 
 - 服务以 root 运行且默认监听 `0.0.0.0`：token/会话/同源校验任一疏漏都是高权限暴露，见 ADR-0002。
 
+## Review Digest
+
+- 改动面：`packaging/webui/server/{http,auth,task,state,__main__}.py`、`start-installer-webui.sh`、`static/*`、`tests/*`（11 文件 +1493：非测试 9 文件 +955，测试 2 文件 +538）
+- 风险点：token 交换、写接口信任校验、静态路径守卫、字段 allowlist、驱动子进程
+- 建议先测：非 ASCII token；超长整数 JSON；坏 Host POST 后同连接复用；`resident_mode=pm2`
+- 已知未覆盖：服务空闲退出未实现（已提问）；CI 未触发（ci.yml 只监听 main）
+- QA 建议：full（非测试 9 文件 955 行 > T0；且涉及 root/鉴权敏感面）
+
 ## 交接
 
-- 阶段：dev → in-review
-- 结论：**完成**，票面 7 条验收由 worker 自检全覆盖（启动器参数与提示、0.0.0.0 内网警告、缺 python3 报错；token 单次换 cookie + 303、复用错误页不回显、退出即失效；无会话 401、写接口 JSON/Origin/Host/Sec-Fetch-Site；静态路径守卫与四个安全头；detect/validate 桩驱动、服务端状态可刷新读回；请求日志脱敏；仅标准库、并发 409 锁壳），另有真实 install-stack.sh 驱动的 curl 冒烟
+- 阶段：review → qa
+- 结论：**APPROVE（建议）**，无 Blocker；5 建议修 + 1 小问题 + 1 提问，见 review 正文与 7 条 inline
 - head：`c6fd0ba`（PR #4，base `sync/v0.4.2`）
-- 测试：`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` → Ran 20 tests OK (5.6s)；`bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0
-- 门禁：PR #4 review thread 0 未解决（GraphQL `reviewThreads.nodes=[]`）
-- 风险：无 HTTPS/账号体系为 ADR-0002 明示接受；服务以 root 运行，HTTP 边界已做字段允许列表，子进程一律 argv 数组
+- 评审：review `6422741091` @c6fd0ba（https://github.com/ftlgithub/nanobot/pull/4#pullrequestreview-6422741091）
+- 测试：`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` → 20 tests OK；`bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0；真实驱动 `POST /api/detect` → 200
+- 门禁：7 条 inline thread 待作者回帖/resolve；CI 未触发（base 是 sync/v0.4.2），交 merge-butler 在 head 复测
+- QA: full
 - 链接：https://github.com/ftlgithub/nanobot/pull/4 / spec `.scratch/install-webui/spec.md`
 
 ## Worker Report
