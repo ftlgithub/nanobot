@@ -12,19 +12,19 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/05-webui-server-auth
 
-> ✅
-**Status:** review-approved
+> 🚀
+**Status:** ready-to-merge
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/4 head `6ee0e03b0`（base `sync/v0.4.2`）
 
-- [ ] `start-installer-webui.sh --port <n> --bind <addr>` 启动并打印访问地址、提示与日志路径；绑定 `0.0.0.0` 时明确提示仅可信内网；缺 `python3` 时报可行动的错。
-- [ ] 正确 token 首次访问设置 `HttpOnly; SameSite=Strict; Path=/` cookie 并 303 到 `/`；同一 token 再用显示同一错误页且不回显 token；服务退出后会话全部失效。
-- [ ] 无会话访问 API 返回 401；写接口要求 `application/json`，校验 `Origin`、`Host`、`Sec-Fetch-Site`，不通过时拒绝。
-- [ ] 静态资源路径守卫拒绝 `..`、编码变体与 NUL，不越出静态目录；响应带 `Cache-Control: no-store`、`Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`Content-Security-Policy: default-src 'self'`。
-- [ ] `POST /api/detect` 与 `POST /api/validate` 通过 `INSTALL_STACK_BIN` 指向的桩驱动返回结构化结果；页面状态保存在服务端，刷新可读回。
-- [ ] 请求日志不含 token、query string 或 cookie。
-- [ ] 只用 Python 标准库；已有任务时开始新任务返回 409 的锁壳已就位。
+- [x] `start-installer-webui.sh --port <n> --bind <addr>` 启动并打印访问地址、提示与日志路径；绑定 `0.0.0.0` 时明确提示仅可信内网；缺 `python3` 时报可行动的错。
+- [x] 正确 token 首次访问设置 `HttpOnly; SameSite=Strict; Path=/` cookie 并 303 到 `/`；同一 token 再用显示同一错误页且不回显 token；服务退出后会话全部失效。
+- [x] 无会话访问 API 返回 401；写接口要求 `application/json`，校验 `Origin`、`Host`、`Sec-Fetch-Site`，不通过时拒绝。
+- [x] 静态资源路径守卫拒绝 `..`、编码变体与 NUL，不越出静态目录；响应带 `Cache-Control: no-store`、`Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`Content-Security-Policy: default-src 'self'`。
+- [x] `POST /api/detect` 与 `POST /api/validate` 通过 `INSTALL_STACK_BIN` 指向的桩驱动返回结构化结果；页面状态保存在服务端，刷新可读回。
+- [x] 请求日志不含 token、query string 或 cookie。
+- [x] 只用 Python 标准库；已有任务时开始新任务返回 409 的锁壳已就位。
 
 **Part of:** `.scratch/install-webui/spec.md`
 
@@ -48,13 +48,12 @@
 
 ## 交接
 
-- 阶段：review → qa
-- head：`6ee0e03b0`（PR #4，base `sync/v0.4.2`）
-- 结论：APPROVE（建议），review `6423090393` @`6ee0e03b0`；上轮 7 条 inline 全部 resolve，QA P1 已修
-- 验证：`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` → 26 tests OK；`bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0；反证 ×4 承重（pm2 / Host / 连接关闭 / JSON 异常面）
-- 遗留：`--bind ::` 时机器全局 IPv6 字面量 Host 会被 403（默认 0.0.0.0 不受影响）；`test_hostile_json_bodies_...` 名字略超行为（Nit）
-- QA: full
-- 链接：https://github.com/ftlgithub/nanobot/pull/4 / spec `.scratch/install-webui/spec.md`
+- 阶段：qa → merge
+- MR：https://github.com/ftlgithub/nanobot/pull/4 head `6ee0e03b0`（base `sync/v0.4.2`）
+- QA：PASS_WITH_RISK（full）7/7 → ready-to-merge；上轮 P1（resident_mode=pm2）已修并复验
+- 验证：unittest 26 OK；install-stack 套件 PASS=79 FAIL=0；独立 harness 64/64 + 连接层 6/6；反证 ×4 承重（pm2 / Host / 连接关闭 / JSON 异常面）
+- 风险：P3×4（`--bind ::` 全局 IPv6 字面量 Host 403、默认日志目录留 /tmp、`--keep-alive` 语义收窄、gh 未登录）
+- 链接：`## QA Evidence` / PR #4 / spec `.scratch/install-webui/spec.md`
 
 ## Worker Report
 
@@ -70,37 +69,27 @@ design-delta: n/a（票面 Design 为 n/a；本票为后端骨架，无视觉设
 
 ## QA Evidence
 
-- run 1 · head `c6fd0ba` · 2026-12-19 17:45
-- **结论：** FAIL
-- **范围：** full（非测试 9 文件 +955 行，涉 root/鉴权敏感面；交接 `QA: full`）
-- MR 元数据：`gh` 未登录，未取到 PR 线程；按本地产物 head `c6fd0ba`（worktree `feat/05-webui-server-auth`）验收
+- run 1797678891 · head `6ee0e03b0` · 2026-12-19 19:27 CST
+- **结论：** PASS_WITH_RISK
+- **范围：** full（非测试 9 文件 955 行，涉 root/鉴权敏感面；Review Digest 建议 full）
+- MR 元数据：`gh` 未登录，PR #4 线程未独立核；head 经 `ls-remote` 复核 `6ee0e03b0`
 
 | # | 验收标准 | 结果 | 证据 |
 |---|---|---|---|
-| 1 | 启动器 --port/--bind/--keep-alive、地址/提示/日志、0.0.0.0 警告、缺 python3 | ✅ | 自建 harness `qa05.out`；缺 python3 exit=1 且报可行动的命令；0.0.0.0 banner 有内网警告；非法端口 exit=2 |
-| 2 | token 单次换取 HttpOnly/SameSite=Strict cookie + 303；复用同错误页不回显；退出会话失效 | ✅ | 303 + `Set-Cookie: … HttpOnly; SameSite=Strict; Path=/` + `Location: /`；二次使用 403 同一错误页；重启后旧 cookie 401 |
-| 3 | 无会话 401；写接口要求 JSON 并校验 Origin/Host/Sec-Fetch-Site | ✅ | 无会话 401；无 Content-Type/text/plain 415；坏 Origin/cross-site/坏 Host 403；合法 Origin 200 |
-| 4 | 静态路径守卫（`..`、编码变体、NUL）不越界；四个安全头 | ✅ | `..`、`%2e%2e`、`..%2f`、`%00`、`%c0%ae`、子目录回溯、symlink escape 全 404 且不泄漏；`no-store`/`no-referrer`/`nosniff`/`CSP default-src 'self'` 齐全 |
-| 5 | detect/validate 经 INSTALL_STACK_BIN 返回结构化结果；状态服务端保存可刷新读回 | ✅ | 桩驱动 detect → 200 items/components；validate → 200 fields；`GET /api/state` 读回 detect/form/validation |
-| 6 | 请求日志不含 token、query string、cookie | ✅ | 日志 grep token / session / `?` 均无命中 |
-| 7 | 只用标准库；并发开始新任务 409 | ✅ | 第二个并发 detect 409；驱动坏协议 502 后服务仍正常响应 |
+| 1 | 启动器参数/banner/日志/0.0.0.0 警告/缺 python3 | ✅ | `qa05.out` banner；`launcher-extra.log` 0.0.0.0 警告、非法端口 rc2；`missing-python3.out` rc1 + 可行动命令 |
+| 2 | token 单次→303+HttpOnly/SameSite=Strict；复用错误页不回显；退出失效 | ✅ | `qa05.out` 303/cookie/403/错误页；重启后旧会话 401；非 ASCII token 亦 403 错误页不闪断（`qa05_raw.out`） |
+| 3 | 无会话 401；JSON/Origin/Host/Sec-Fetch-Site 校验 | ✅ | `qa05.out` 401、415×2、坏 Origin/cross-site/Host 403、同源 200；`Host: 8.8.8.8` 403、`localhost` 200 |
+| 4 | 静态守卫（`..`/编码/NUL）+ 四个安全头 | ✅ | `qa05.out` 7 变体全 404、4 头齐全、无会话 403；symlink escape 404 不泄漏（`qa05_extra.out`） |
+| 5 | detect/validate 经 `INSTALL_STACK_BIN`；状态刷新可读回 | ✅ | `qa05.out` detect/validate 结构化 + `/api/state` 读回；`resident_mode=pm2` 200 且 argv `--resident pm2`（上轮 P1 已修） |
+| 6 | 日志不含 token/query/cookie | ✅ | `qa05.out` 三项全无；日志权限 600；`--log-file` 符号链接拒启动且目标不变 |
+| 7 | 仅标准库；并发 409 锁壳 | ✅ | `stdlib-imports.log` 无非标准库导入；`qa05.out` 并发 409、坏驱动 502 后服务仍 200 |
 
-### 缺陷
+**测试：** head 官方套件 `unittest` 26 OK + `install-stack.test.sh` PASS=79 FAIL=0；我的 harness `qa05.sh` 64/64、`qa05_raw.py` 6/6；反证 cpA（pm2 白名单回退→3 红）、cpB（Host 守卫回退→1 红）、cpC（不关连接→2 响应/夹带请求被服务）、cpD（JSON 异常面收窄→连接断）均承重。
 
-**P1 · `resident_mode=pm2` 被字段 allowlist 拒绝**
-- 环境：head `c6fd0ba`，127.0.0.1 随机端口 + `packaging/webui/tests/stub-driver.sh`
-- 步骤：带会话 `POST /api/validate`，body `{"resident_mode":"pm2"}`
-- 预期：200 并把 `--resident pm2` 交给驱动（`install-stack.sh --help`：`--resident MODE  常驻方式：pm2 或 manual`；原型 UI 默认就是 PM2）
-- 实际：400 `{"error":"bad_field","message":"字段 resident_mode 含有非法字符"}`；`manual` 对照 200
-- 证据：`~/.orca/bots/qa-butler/evidence/install-webui-05-20261219/pm2-repro.txt`；根因 `server/task.py:39` `re.compile(r"[a-z]+")`
-- 影响：WebUI 无法以 PM2 常驻方式提交（默认方式），只能改选手工或走 CLI
+**证据：** `~/.orca/bots/qa-butler/evidence/qa-iw05-6ee0e03b0/`（qa05.out、qa05_raw.out、qa05_extra.out、launcher-extra.log、missing-python3.out、stdlib-imports.log、unittest.log、install-stack-suite.log、cpA–D.log、full.diff、incremental.diff）
 
-### 遗留风险（P3）
-- 坏 Host 的 POST 在 `_host_guard` 就返回 403，未读 body 且保持连接；同连接下一请求被残留 body 污染返回 501（直连无放大，将来放反向代理后需修）。
-- 非 ASCII `INSTALLER_WEBUI_TOKEN`（仅直接 `python -m server` 可达，启动器总生成 ASCII token）：`compare_digest` 抛 TypeError，连接无响应关闭。
-
-### 建议
-- 修 `resident_mode` 正则（如 `[a-z0-9]+`）并补 `pm2` 用例；顺手处理坏 Host POST 的 body/连接。
-- 复测只需重跑 harness 的 pm2 行与既有单测。
-
-**遗留风险：** 上述两条 P3；PR 线程本轮未能读取（gh 未登录）。
+**遗留风险：**
+- P3 `--bind ::` 时机器全局 IPv6 字面量 Host 被 403（默认 0.0.0.0 不受影响；域名本就被拒，DNS rebinding 防线不变）。
+- P3 默认请求日志落在 `mkdtemp` 私有目录，目录本身留 /tmp（依赖系统清理）。
+- P3 `--keep-alive` 只表示会话不因空闲过期；服务空闲退出属 07。
+- P3 未在 Kylin 真机验证（无 root 安装/GPU/真实 PM2）。
