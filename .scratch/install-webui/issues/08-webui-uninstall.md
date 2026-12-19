@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-webui-uninstall
 
-> 🔴
-**Status:** changes-requested
+> 🟡
+**Status:** in-progress
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/10
@@ -74,6 +74,8 @@ design-delta: 通过：进度屏复用既有 .bars/.hint/.step/.pill/.log 与失
 - 2026-12-20 review REQUEST_CHANGES（PR #10 `6425364603` @ head `23da88ab1`）→ `changes-requested`：Blocker `packaging/webui/app/app.js:1010` `updateProgressView()` 引用未定义的 `uninstall`（仅为 `renderProgress()` 局部变量），进度屏渲染（安装/卸载）抛 `ReferenceError: uninstall is not defined`，验收 5 不满足；thread `PRRT_kwDOTbCFTc7GiRS_`（discussion `r4989148495`）。
 - 2026-12-20 返工派工：worker `ctx_83e26017a0fa`（`opencode-go/deepseek-v4.1-flash`），复用原 worktree `/Users/ftl/orca/workspaces/nanobot/08-webui-uninstall`，定向只修该 thread（`updateProgressView()` 内取 `uninstall = app.state.mode === "uninstall"` + 补进度屏 DOM 回归用例）；允许改动面 `packaging/webui/app/`、`packaging/webui/tests/`；PR #10 自动更新，不新建 MR。
 - 2026-12-20 返工收口：worker `ctx_83e26017a0fa` done，head `7a7fd5e7d`（PR #10 自动更新）；`updateProgressView()` 内定义 `uninstall`（app.js:1003），新增安装/卸载进度屏 DOM 回归用例（前端 34/34、HTTP 41/41，report-check rc=0）；端口 pass 置 in-review，thread `PRRT_kwDOTbCFTc7GiRS_` 待 reviewer 复核 resolve。
+- 2026-12-20 merge 门禁退回 `changes-requested`（PR #10 `issuecomment-7872647434` @ head `7a7fd5e7d`）：`mergeable=false`/`dirty`，与 `origin/sync/v0.4.2 656c0bfa0` 在 `packaging/webui/app/app.js`（`loadState`：main 侧 result `schedulePoll()` vs 本票 `needsDetect`）与 `packaging/webui/tests/test_state.mjs` 冲突。
+- 2026-12-20 返工派工（解冲突）：worker `ctx_c9beeba53448`（`opencode-go/deepseek-v4.1-flash`，run `run_b8bf4df9387e`/task `task_ed039444e1f2`），复用原 worktree `/Users/ftl/orca/workspaces/nanobot/08-webui-uninstall`，只做合并 `origin/sync/v0.4.2` 并保留双方语义（`schedulePoll()` + `needsDetect`，两侧测试都保留），允许改动面 `packaging/webui/app/app.js`、`packaging/webui/tests/test_state.mjs`；PR #10 自动更新，不新建 MR。
 
 ## QA Evidence
 
