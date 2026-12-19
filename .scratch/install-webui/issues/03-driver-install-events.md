@@ -40,25 +40,25 @@
 
 ## 交接
 
-- 阶段：qa → merge
-- MR：https://github.com/ftlgithub/nanobot/pull/5 head `4d1832e7d`（base `sync/v0.4.2`）
-- QA：复验 **PASS_WITH_RISK (full) 5/5**，run 1797687310 @ `4d1832e7d`（相对上轮 `2507f1b60` 为共享 `run_steps` 重构 + 两项返工修复；重跑全量 `bash packaging/tests/install-stack.test.sh` PASS=110 FAIL=0）
-- 反证 ×3：禁 KILL → 1 红（abort-kill leftover）、去 install 预检 → 6 红（preflight-enums×5、tts-host×1）、skip 分支不写 STATUS=failed → 2 红（report-skip/skip report）
-- 遗留：PR #5 5 条 review thread 全未 resolve（3 outdated / 2 current，含仓库测试仍未补 KILL 用例）；merge 门禁会打回，需 dev 回帖 + 补用例闭环
-- 链接：`## QA Evidence` / `## Worker Report` / PR #5 / spec `.scratch/install-webui/spec.md`
+- 阶段：rework → review
+- MR：https://github.com/ftlgithub/nanobot/pull/5 head `34adf8438`（base `sync/v0.4.2`）
+- 本轮返工（merge gate GATE FAIL，5 条 thread）：3 条 outdated 由 dev 回帖并 resolve（`PRRT_kwDOTbCFTc7GeM9q` 共享 `run_steps` 循环 / `M9r` 有界 KILL / `M9w` 报告 skipped 词汇）；2 条 current 已补齐仓库测试并回帖 resolve（`M9t` install 预检复用 validate 字段检查、`M9v` `trap '' TERM` KILL 兜底用例），PR #5 全部 5 条 thread `isResolved=true`。
+- 测试：`bash packaging/tests/install-stack.test.sh` → PASS=127 FAIL=0（worker 全量；反证删 install 预检 → FAIL=10、禁 KILL 兜底 → FAIL=2）
+- 改动面：worker 仅改 `packaging/tests/install-stack.test.sh`（+71）；production 预检/KILL 代码 `4d1832e7d` 已有，无行为改动。
+- 遗留：既有环境/交互路径风险未变（Kylin 真机/GPU/docker、TUI 交互式 skip/abort、tts/asr 组合 result 地址、`protocol-v1.jsonl` install 事件覆盖）；既有 `abort-mid-step` no-leftover 的 `ps|grep -q` SIGPIPE 竞态未改旧断言（新用例已读取完整 ps 输出规避）。
+- 链接：`## Worker Report` / `## Rework Log` / `## QA Evidence` / PR #5 / spec `.scratch/install-webui/spec.md`
 - QA: full
-- 待收口：本轮自 claim 被拒（锁由 session 5537fbc6-e9bd-40e5-807e-e05522e875c3 持有，round 1797690466，正在处理本票），未写状态（下一轮 SCAN 对账接手）
 
 ## Worker Report
 
 status: done
-branch: feat/03-driver-install-events head 4d1832e7d（已 push，PR #5 自动更新，未开新 MR）
+branch: feat/03-driver-install-events head 34adf8438
 mr: https://github.com/ftlgithub/nanobot/pull/5
-tests: bash packaging/tests/install-stack.test.sh → PASS=110 FAIL=0（全量收尾跑一次，tail -25；定向两项 report marks failed / driver has no polling timer 均 ok）
-acceptance: 返工只修两项，未改断言：失败终态在 run_steps 里正确写 STATUS[$i]=failed，报告含 main（见日志）；driver.sh 注释去掉字面量 timeout，abort 的 TERM→KILL 兜底仍走原有有界 SECONDS 截止逻辑，无真实 sleep/轮询/定时器。
-risks: 既有 P3 风险未变（abort 的 KILL 兜底假设进程组在 TERM 后可回收；未在 Kylin 真机验证）。
+tests: bash packaging/tests/install-stack.test.sh → PASS=127 FAIL=0（全量跑完，无残留进程）；反证（临时副本）：删 install 预检行 → PASS=38 FAIL=10（bad enums/nopm2/tts-host 全部被新用例抓住），禁 driver_kill_step 的 KILL → PASS=47 FAIL=2（TERM-ignored no leftover/group gone）
+acceptance: thread 1（PRRT_kwDOTbCFTc7GeM9t）：install 预检复用 check_field 的代码已在 4d1832e7d（driver_action_install 调 driver_check_fields 0），本轮补齐仓库测试——--resident bogus --lan maybe、无 pm2 时 --resident bogus（不被静默改成 manual）、--components tts --tts-host 8.8.8.8 均 rc=1、仅 hello→end、无 plan/step/log/result、零写入且 stderr 指明字段；thread 2（PRRT_kwDOTbCFTc7GeM9v）：新增 trap '' TERM 桩步骤用例（touch 标记确认已进步骤后发 abort），断言有界（≤10s）返回 rc=1、aborted 事件、不发后续步、无 sleep 272 残留且无该 prefix 进程组残留；实现无挂起缺陷，未改 production 代码，本轮改动仅 packaging/tests/install-stack.test.sh
+risks: 两条 current review thread 仍需 dev 回帖 resolve；既有 abort-mid-step 的 no leftover 断言在 set -o pipefail 下仍有 ps|grep -q 的 SIGPIPE 竞态（新用例已改为读取完整 ps 输出规避，未改旧断言）；TUI 交互 skip/abort 路径、tts/asr 组合 result 地址、Kylin 真机/GPU/docker 未验证（沿用前轮）；既有 suite 全量耗时约 6.5 分钟（skip 用例走 gateway 健康检查超时）
 questions: 无
-poteto: poteto-mode（bug-fix playbook）, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
+poteto: poteto-mode, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
 design-delta: n/a
 
 ## QA Evidence
