@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/05-webui-server-auth
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/4 head `6ee0e03b0`（base `sync/v0.4.2`）
@@ -48,7 +48,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - MR：https://github.com/ftlgithub/nanobot/pull/4 head `6ee0e03b0`（base `sync/v0.4.2`）
 - QA：PASS_WITH_RISK（full）7/7 → ready-to-merge；上轮 P1（resident_mode=pm2）已修并复验
 - 验证：unittest 26 OK；install-stack 套件 PASS=79 FAIL=0；独立 harness 64/64 + 连接层 6/6；反证 ×4 承重（pm2 / Host / 连接关闭 / JSON 异常面）
@@ -93,3 +93,7 @@ design-delta: n/a（票面 Design 为 n/a；本票为后端骨架，无视觉设
 - P3 默认请求日志落在 `mkdtemp` 私有目录，目录本身留 /tmp（依赖系统清理）。
 - P3 `--keep-alive` 只表示会话不因空闲过期；服务空闲退出属 07。
 - P3 未在 Kylin 真机验证（无 root 安装/GPU/真实 PM2）。
+
+## Outcome
+
+MR #4 merged by merge-butler at 85b4e4fb9; tests: python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py' (26 OK) + bash packaging/tests/install-stack.test.sh (PASS=79 FAIL=0)
