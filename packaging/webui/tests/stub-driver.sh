@@ -65,7 +65,8 @@ if [ "$action" = install ]; then
       emit '{"v":1,"type":"step","id":"config","state":"failed","duration_ms":70}'
       emit '{"v":1,"type":"log","line":"等待失败处理命令"}'
       IFS= read -r cmdline || cmdline=""
-      printf '%s\n' "$cmdline" > "$dir/commands.log"
+      printf '%s\n' "$cmdline" > "$dir/commands.log.tmp"
+      mv "$dir/commands.log.tmp" "$dir/commands.log"
       case "$cmdline" in
         *retry*)
           emit '{"v":1,"type":"log","line":"==> retry config"}'
@@ -205,7 +206,8 @@ if [ "$action" = uninstall ]; then
       emit '{"v":1,"type":"log","line":"PM2 应用 nanobot-gateway 不属于本栈（/srv/other），保留"}'
       emit "{\"v\":1,\"type\":\"step\",\"id\":\"uninstall_$c\",\"state\":\"failed\",\"duration_ms\":10}"
       IFS= read -r cmdline || cmdline=""
-      printf '%s\n' "$cmdline" > "$dir/commands.log"
+      printf '%s\n' "$cmdline" > "$dir/commands.log.tmp"
+      mv "$dir/commands.log.tmp" "$dir/commands.log"
       case "$cmdline" in
         *skip*)
           emit "{\"v\":1,\"type\":\"step\",\"id\":\"uninstall_$c\",\"state\":\"skipped\",\"duration_ms\":10}"

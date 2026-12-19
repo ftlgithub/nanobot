@@ -4,13 +4,13 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | 交互稿（2026-12-18 确定采用六屏分步表单原型，待实现） |
+| 状态 | 已实现（2026-12-20；六屏分步表单，含卸载六屏；驱动协议 v1） |
 | 入口 | `start-installer-webui.sh`（随统一交付目录提供） |
 | 服务 | 目标机上的轻量 Web 服务，默认 `0.0.0.0:8090` |
 | 覆盖范围 | 与 TUI 完全一致：环境检测、组件选择、路径/端口/语音选项、摘要确认、执行、报告；含卸载模式 |
-| 后端 | 复用 `install-stack.sh`（驱动协议：`--driver --action detect/validate/install/uninstall`），不复制安装逻辑 |
+| 后端 | 复用 `install-stack.sh` 的 NDJSON 驱动协议（`--driver --action detect/validate/install/uninstall`；协议实现为同级 `install-stack-driver.sh`），不复制安装逻辑 |
 | 前端 | 原生 HTML/CSS/JS，资源全部内置，完全离线 |
-| 原型 | 采用 `packaging/webui/prototype/index.html`（六屏分步表单：步骤条 + 表单 + 右侧摘要）；`timeline.html` 仅保留作参考 |
+| 原型 | 安装采用 `packaging/webui/prototype/index.html`（六屏分步表单：步骤条 + 表单 + 右侧摘要）；卸载对照 `packaging/webui/prototype/uninstall.html`；`timeline.html` 仅保留作参考 |
 | 鉴权 | 启动时生成一次性 token，换取会话后失效；服务退出即作废 |
 
 ## 1. 设计原则
@@ -19,7 +19,7 @@
 2. Web 服务只在本次安装期间运行，默认安装结束、用户退出或空闲超时后自动停止。
 3. 默认绑定 `0.0.0.0`（仅内网使用），但必须携带有效 token 才能访问。
 4. 不执行破坏性操作：不碰其他 PM2 应用、不改 `dump.pm2`、不删用户数据（卸载时按 TUI 同样的显式选项）。
-5. 所有默认值来自环境探测；每一步先检测，已就绪则显示「已安装，跳过」。
+5. 所有默认值来自环境探测；每一步先检测，已就绪则报 `already_ready`（页面显示「已就绪跳过」），与失败后跳过的 `skipped` 分开显示。
 6. 页面刷新不丢状态：进度与配置保存在服务端会话中。
 
 ## 2. 启动与鉴权
@@ -28,16 +28,18 @@
 cd nanobot-delivery-v0.4.2
 ./start-installer-webui.sh                 # 默认 0.0.0.0:8090
 ./start-installer-webui.sh --port 8090 --bind 0.0.0.0
+./start-installer-webui.sh --port 8091 --bind 0.0.0.0   # 与其他实例隔离时使用独立端口
 ./start-installer-webui.sh --keep-alive     # 安装结束后不自动退出
 ```
 
-启动后终端输出：
+启动后终端输出（绑定 `0.0.0.0` 时带局域网警告）：
 
 ```text
-安装向导已启动：
-  访问地址  http://192.168.12.26:8090/?token=7f3c9a...
-  提示      仅在可信内网使用；安装完成后请关闭服务
-  日志      /tmp/installer-webui-<时间戳>.log
+安装向导 WebUI 已启动
+  访问地址: http://192.168.12.26:8090/?token=7f3c9a...
+  提示: 链接中的 token 只能使用一次，请用打开它的同一个浏览器继续操作；Ctrl+C 停止服务。
+  警告: 已绑定 0.0.0.0，局域网内任何主机都能访问；仅限可信内网，切勿暴露到公网。
+  日志: /tmp/installer-webui-XXXXXX/server.log
 ```
 
 鉴权流程：
@@ -114,17 +116,18 @@ cd nanobot-delivery-v0.4.2
 
 ### 4.6 执行进度
 
-- 步骤列表，每项状态：`等待 / 执行中 / ✔ 成功 / 跳过 / ✘ 失败`，显示耗时。
+- 步骤列表，每项状态：`等待（pending） / 执行中（running） / ✔ 成功（done） / 已就绪跳过（already_ready） / 失败后跳过（skipped） / ✘ 失败（failed） / 已中止（aborted）`，显示耗时。
+- `already_ready` 表示检测已就绪、未执行；`skipped` 表示某步失败后由用户选择跳过继续，两者在结果页分开显示。
 - 实时日志面板（默认自动滚动，可暂停）。
-- 失败时弹出操作条：`[重试该项] [跳过继续] [查看日志] [中止]`，与 TUI 相同。
+- 失败时弹出操作条：`[重试该项] [跳过继续] [查看日志] [中止]`，与 TUI 相同；分别向驱动 stdin 发送 `{"cmd":"retry|skip|abort"}`。
 - 页面刷新后从服务端恢复进度。
 - 同一时间只允许一个安装任务，重复打开页面显示「已有任务在执行」。
 
 ### 4.7 结果
 
-- 成功/失败汇总与退出码。
+- 成功/失败汇总与退出码；「已就绪跳过」与「失败后跳过」分开显示。
 - 服务地址列表（网关、TTS、ASR）。
-- 浏览器扩展需填写的三项值（网关地址、TTS 地址、客户端标识），每项带复制按钮；平台地址由扩展自身选项页填写，安装器不展示。
+- 浏览器扩展需填写的三项扩展配置值（网关地址、TTS 地址、客户端标识），每项带复制按钮；平台地址由扩展自身选项页填写，安装器不展示。
 - 网关转写配置 JSON 片段，带复制按钮。
 - `[下载报告]`（Markdown）、`[查看完整日志]`、`[退出服务]`。
 - 无操作 15 分钟后服务自动停止（`--keep-alive` 可关闭）。
@@ -133,12 +136,12 @@ cd nanobot-delivery-v0.4.2
 
 与安装模式共用检测与摘要组件：
 
-1. **组件清单**：只列出检测到的本栈组件，默认全选；取消勾选表示保留。
+1. **组件清单**：只列出检测到的本栈组件，默认全选；取消勾选表示保留；未安装的组件报 `already_ready` 且不执行。
 2. **选项**：
    - 删除程序文件（默认否）
-   - 删除数据目录（默认否，二次确认，显示路径）
+   - 删除数据目录（默认否，需勾选「我确认删除（不可恢复）」并显示路径后才能前进）
 3. **摘要确认**：列出将删除的 PM2 应用、systemd 单元、容器、目录；注明「不会改动其他 PM2 应用」。
-4. **执行进度**：同 4.6。
+4. **执行进度**：同 4.6（复用同一任务锁、事件、日志与刷新恢复）。
 5. **结果**：已删除项、保留项、失败项与日志。
 
 同名但不属于本栈的 PM2 应用会显示「已拒绝并保留」，并计入失败项。
@@ -186,3 +189,19 @@ cd nanobot-delivery-v0.4.2
 | 4 | `start-installer-webui.sh`、打包、文档 | 0.5 人日 |
 | 5 | 在 Kylin 主机端到端验证（含其他 PM2 应用不受影响） | 1 人日 |
 | 合计 | | 约 5.5 人日 |
+
+## 10. 驱动协议（v1，冻结）
+
+WebUI 服务只消费 `install-stack.sh` 的 NDJSON 驱动协议，不解析人类可读日志，也不复制安装规则。
+
+```bash
+install-stack.sh --driver --action <detect|validate|install|uninstall> [既有参数]
+```
+
+- `--driver` 隐含非交互；协议实现位于同级 `install-stack-driver.sh`，仅在 `--driver` 下由 `install-stack.sh` source。只复制 `install-stack.sh` 运行 `--driver` 会明确报缺驱动文件；非 `--driver` 的 TUI 行为与输出不变。
+- stdout 每行一个 JSON：首行 `{"v":1,"type":"hello",...}`，末行 `{"v":1,"type":"end","rc":N}`。
+- 事件类型（v1 冻结）：`items`（`id,label,value,state:ok|warn|blocked,reason,component?`）、`components`（可用性与原因）、`field`（`field,ok,reason`）、`plan`（步骤与影响范围）、`step`（`id,state,duration_ms`）、`log`（`line`）、`result`（`exit_code,report_path,log_path,addresses,extension_values,transcript_json`，卸载另含 `kept,failed`）。
+- 步骤状态：`pending / running / done / already_ready / failed / skipped / aborted`。`already_ready` 与 `skipped` 语义不同：前者为检测已就绪、未执行（页面显示「已就绪跳过」），后者为失败后用户选择跳过（页面显示「失败后跳过」）。
+- stdin 仅在 `install` / `uninstall` 运行中按行接收命令：`{"cmd":"retry|skip|abort"}`。`retry` 只对当前失败步有效；`skip` 把当前失败步记为 `skipped` 并继续后续步骤；`abort` 终止当前步（先 TERM 后 KILL）并以失败结束。
+- `result.extension_values` 恰好包含三项扩展配置值：`gateway`（网关地址）、`tts`（TTS 地址）、`client_id`（客户端标识）；平台地址不进入 WebUI 结果页，由扩展自身选项页填写（Markdown 报告保留现有平台地址行）。
+- 卸载动作只接受组件枚举、`--keep <comps>`、`--purge`、`--purge-data`；删除路径只来自检测值/默认值/本次安装会话，客户端不能传路径；`remove_dir` 拒绝 `/`、`$HOME`、空路径与 `/etc /usr /var /opt /root /home /tmp` 本身。

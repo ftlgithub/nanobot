@@ -2,7 +2,8 @@
 # start-installer-webui.sh - thin launcher for the installer WebUI.
 #
 # Checks Python 3, generates the one-time launch token and starts the
-# stdlib-only server in packaging/webui/server/. See ADR-0002 for the trust
+# stdlib-only server. Runs from either the source tree (packaging/webui/)
+# or the flat delivery root (./webui/server). See ADR-0002 for the trust
 # boundary: plain HTTP, one-time token, trusted network only.
 set -euo pipefail
 
@@ -12,6 +13,16 @@ case "$_here" in
   *) _dir="." ;;
 esac
 SCRIPT_DIR="$(cd -- "$_dir" && pwd)"
+
+# The flat delivery root keeps the runtime under ./webui/; the source tree
+# keeps it next to this launcher.
+SERVER_DIR="$SCRIPT_DIR"
+if [ -f "$SCRIPT_DIR/webui/server/__main__.py" ]; then
+  SERVER_DIR="$SCRIPT_DIR/webui"
+elif [ ! -f "$SCRIPT_DIR/server/__main__.py" ]; then
+  printf 'installer-webui: 缺少服务端：%s/server/__main__.py\n' "$SCRIPT_DIR" >&2
+  exit 2
+fi
 
 PORT=8090
 BIND=0.0.0.0
@@ -75,7 +86,7 @@ fi
 TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export INSTALLER_WEBUI_TOKEN="$TOKEN"
 
-cd "$SCRIPT_DIR"
+cd "$SERVER_DIR"
 if [ "$KEEP_ALIVE" = 1 ]; then
   exec python3 -m server --port "$PORT" --bind "$BIND" --keep-alive
 fi
