@@ -18,6 +18,29 @@ export const STEPS = [
 export const PRE_TASK_SCREENS = ["detect", "select", "params", "summary"];
 export const ACTIVE_SCREENS = ["detect", "select", "params", "summary", "progress", "result"];
 
+export const UNINSTALL_STEPS = [
+  { id: "detect", label: "1 检测" },
+  { id: "select", label: "2 清单" },
+  { id: "options", label: "3 选项" },
+  { id: "summary", label: "4 确认" },
+  { id: "progress", label: "5 执行" },
+  { id: "result", label: "6 结果" },
+];
+
+export const UNINSTALL_PRE_TASK_SCREENS = ["detect", "select", "options", "summary"];
+export const UNINSTALL_ACTIVE_SCREENS = ["detect", "select", "options", "summary", "progress", "result"];
+
+export const UNINSTALL_COMPONENT_ORDER = ["gateway", "tts", "stt", "asr"];
+
+export const UNINSTALL_COMPONENTS = {
+  gateway: { title: "网关", desc: "PM2 应用 / 守护进程 / systemd 单元" },
+  tts: { title: "TTS 语音合成", desc: "PM2 应用 / systemd 单元 / 程序目录" },
+  stt: { title: "STT 语音转写", desc: "PM2 应用 / systemd 单元 / 程序目录" },
+  asr: { title: "ASR 语音识别", desc: "容器 qwen3-asr / 程序目录" },
+};
+
+const UNINSTALL_SHORT = { gateway: "网关", tts: "TTS", stt: "STT", asr: "ASR" };
+
 // Component order and the copy the prototype shows. The availability itself
 // always comes from the driver's detect events, never from this table.
 export const COMPONENT_ORDER = ["main", "extras", "tts", "asr"];
@@ -108,23 +131,30 @@ function taskIsFinished(task) {
   return Boolean(task && (task.status === "succeeded" || task.status === "failed"));
 }
 
+function isUninstallMode(state = {}) {
+  return state.mode === "uninstall";
+}
+
 export function screenOf(state = {}) {
   const task = state.task;
   if (taskIsActive(task)) return "progress";
   if (taskIsFinished(task)) return "result";
-  return ACTIVE_SCREENS.includes(state.screen) ? state.screen : "detect";
+  const screens = isUninstallMode(state) ? UNINSTALL_ACTIVE_SCREENS : ACTIVE_SCREENS;
+  return screens.includes(state.screen) ? state.screen : "detect";
 }
 
 export function stepsModel(screen, state = {}) {
   const task = state.task;
   const active = taskIsActive(task);
   const finished = taskIsFinished(task);
-  return STEPS.map((step) => {
+  const steps = isUninstallMode(state) ? UNINSTALL_STEPS : STEPS;
+  const preTask = isUninstallMode(state) ? UNINSTALL_PRE_TASK_SCREENS : PRE_TASK_SCREENS;
+  return steps.map((step) => {
     let enabled;
     if (task) {
       enabled = active ? step.id === "progress" : finished ? step.id === "result" : false;
     } else {
-      enabled = PRE_TASK_SCREENS.includes(step.id);
+      enabled = preTask.includes(step.id);
     }
     return {
       id: step.id,
@@ -166,6 +196,7 @@ export function effectiveSelection(selected, available) {
 }
 
 export function initialView(state = {}) {
+  if (isUninstallMode(state)) return initialUninstallView(state);
   const form = state.form || {};
   const values = {};
   for (const field of FIELDS) {
@@ -325,6 +356,7 @@ export function facts(state = {}, view) {
 }
 
 export function summaryModel(state = {}, view) {
+  if (isUninstallMode(state)) return uninstallAsideModel(state, view);
   return {
     rows: facts(state, view).filter((row) => row.label !== "数据目录"),
     note: SUMMARY_NOTE,
@@ -340,6 +372,16 @@ export function confirmModel(state = {}, view) {
 
 export function canContinue(screen, state = {}, view) {
   if (view.pending) return false;
+  if (isUninstallMode(state)) {
+    if (screen === "detect") return uninstallInstalled(state).length > 0;
+    if (screen === "select") return effectiveUninstallSelection(state, view).length > 0;
+    if (screen === "options") {
+      if (!effectiveUninstallSelection(state, view).length) return false;
+      if (view.purge_data && !view.data_confirm) return false;
+      return true;
+    }
+    return false;
+  }
   if (screen === "select") {
     return effectiveSelection(view.selected, availability(state)).length > 0;
   }
@@ -358,6 +400,12 @@ export function nextScreen(screen) {
 export function canStart(state = {}, view) {
   if (!view || view.screen !== "summary") return false;
   if (state.task) return false;
+  if (view.pending) return false;
+  if (isUninstallMode(state)) {
+    if (!effectiveUninstallSelection(state, view).length) return false;
+    if (view.purge_data && !view.data_confirm) return false;
+    return true;
+  }
   if (view.pending || !view.validated) return false;
   if (!effectiveSelection(view.selected, availability(state)).length) return false;
   return Object.keys(fieldErrors(state, view.selected)).length === 0;
@@ -376,6 +424,307 @@ export function formPayload(state = {}, view) {
   const components = serializeComponents(selected);
   if (components) payload.components = components;
   return payload;
+}
+
+// ---------------------------------------------------------------- uninstall models
+
+function uninstallDetected(state = {}) {
+  const map = {};
+  for (const entry of (state.detect && state.detect.components) || []) {
+    if (!UNINSTALL_COMPONENTS[entry.id]) continue;
+    map[entry.id] = { ok: Boolean(entry.ok), reason: String(entry.reason || "") };
+  }
+  return map;
+}
+
+export function uninstallInstalled(state = {}) {
+  const detected = uninstallDetected(state);
+  return UNINSTALL_COMPONENT_ORDER.filter((id) => detected[id] && detected[id].ok);
+}
+
+export function uninstallTargets(state = {}) {
+  const raw = (state.uninstall && state.uninstall.targets) || {};
+  const pm2 = raw.pm2 || {};
+  const units = raw.units || {};
+  return {
+    prefix: String(raw.prefix || ""),
+    data_dir: String(raw.data_dir || ""),
+    tts_dir: String(raw.tts_dir || ""),
+    stt_dir: String(raw.stt_dir || ""),
+    asr_dir: String(raw.asr_dir || ""),
+    container: String(raw.container || ""),
+    pm2: { gateway: String(pm2.gateway || ""), tts: String(pm2.tts || ""), stt: String(pm2.stt || "") },
+    units: { gateway: String(units.gateway || ""), tts: String(units.tts || ""), stt: String(units.stt || "") },
+  };
+}
+
+export function parseUninstallComponents(text) {
+  const picked = String(text || "")
+    .split(",")
+    .map((part) => part.trim());
+  return UNINSTALL_COMPONENT_ORDER.filter((id) => picked.includes(id));
+}
+
+export function serializeUninstallComponents(selected) {
+  return UNINSTALL_COMPONENT_ORDER.filter((id) => selected.includes(id)).join(",");
+}
+
+export function initialUninstallView(state = {}) {
+  const form = (state.uninstall && state.uninstall.form) || {};
+  const installed = uninstallInstalled(state);
+  const selected =
+    typeof form.components === "string"
+      ? parseUninstallComponents(form.components).filter((id) => installed.includes(id))
+      : installed.slice();
+  return {
+    screen: screenOf(state),
+    selected,
+    purge: Boolean(form.purge),
+    purge_data: Boolean(form.purge_data),
+    data_confirm: Boolean(form.data_confirm),
+    values: {},
+    pending: null,
+    validated: true,
+  };
+}
+
+export function needsDetect(state = {}) {
+  if (isUninstallMode(state)) return !((state.detect && state.detect.components) || []).length;
+  return detectModel(state).empty;
+}
+
+export function uninstallDetectModel(state = {}) {
+  const detected = uninstallDetected(state);
+  const targets = uninstallTargets(state);
+  const rows = UNINSTALL_COMPONENT_ORDER.map((id) => {
+    const info = detected[id];
+    const installed = Boolean(info && info.ok);
+    let value;
+    if (!installed) {
+      value = id === "asr" ? "未检测到容器或目录" : "未检测到 PM2 应用、单元或目录";
+    } else if (id === "asr") {
+      value = `容器 ${targets.container} · ${targets.asr_dir}`;
+    } else if (id === "gateway") {
+      value = `PM2 应用 ${targets.pm2.gateway} · systemd ${targets.units.gateway}`;
+    } else {
+      value = `PM2 应用 ${targets.pm2[id]} · ${id === "tts" ? targets.tts_dir : targets.stt_dir}`;
+    }
+    return {
+      id,
+      label: UNINSTALL_COMPONENTS[id].title,
+      value,
+      installed,
+      pill: installed ? { tone: "ok", text: "已安装" } : { tone: "plain", text: "未检测到" },
+    };
+  });
+  const installed = rows.filter((row) => row.installed).map((row) => row.id);
+  return { rows, installed, empty: installed.length === 0 };
+}
+
+export function uninstallChoiceModel(state = {}, selected = []) {
+  const detected = uninstallDetected(state);
+  return UNINSTALL_COMPONENT_ORDER.map((id) => {
+    const info = detected[id];
+    const installed = Boolean(info && info.ok);
+    return {
+      id,
+      title: UNINSTALL_COMPONENTS[id].title,
+      desc: UNINSTALL_COMPONENTS[id].desc,
+      checked: installed && selected.includes(id),
+      disabled: !installed,
+      reason: installed ? "" : "未检测到该组件",
+      tag: installed ? { tone: "ok", text: "已安装" } : { tone: "plain", text: "未安装" },
+    };
+  });
+}
+
+function effectiveUninstallSelection(state, view) {
+  const installed = uninstallInstalled(state);
+  return UNINSTALL_COMPONENT_ORDER.filter((id) => installed.includes(id) && (view.selected || []).includes(id));
+}
+
+function isNestedPath(child, parent) {
+  const base = String(parent || "").replace(/\/+$/, "");
+  if (!base || !child) return false;
+  return String(child).startsWith(base + "/");
+}
+
+export function uninstallFormPayload(view = {}) {
+  return {
+    components: serializeUninstallComponents(view.selected || []),
+    purge: Boolean(view.purge),
+    purge_data: Boolean(view.purge_data),
+    data_confirm: Boolean(view.data_confirm),
+  };
+}
+
+export function uninstallProgramDirs(state = {}, view = {}) {
+  const targets = uninstallTargets(state);
+  const selected = effectiveUninstallSelection(state, view);
+  const purgeData = Boolean(view.purge_data && view.data_confirm);
+  const dirs = [];
+  if (selected.includes("gateway") && !(isNestedPath(targets.data_dir, targets.prefix) && !purgeData)) {
+    dirs.push(targets.prefix);
+  }
+  if (selected.includes("tts")) dirs.push(targets.tts_dir);
+  if (selected.includes("stt")) dirs.push(targets.stt_dir);
+  if (selected.includes("asr")) dirs.push(targets.asr_dir);
+  return dirs.filter(Boolean);
+}
+
+export function uninstallOptionsModel(state = {}, view = {}) {
+  const targets = uninstallTargets(state);
+  const dirs = uninstallProgramDirs(state, view);
+  const purgeData = Boolean(view.purge_data);
+  return {
+    purge: Boolean(view.purge || purgeData),
+    purgeData,
+    dataConfirm: Boolean(view.data_confirm),
+    dataPath: targets.data_dir,
+    dirs,
+    dirsText: dirs.length ? dirs.join("、") : "无",
+    hint: "同名但不属于本栈的 PM2 应用会被拒绝并保留。",
+  };
+}
+
+export function uninstallSummaryModel(state = {}, view = {}) {
+  const targets = uninstallTargets(state);
+  const selected = effectiveUninstallSelection(state, view);
+  const purgeData = Boolean(view.purge_data && view.data_confirm);
+  const purge = Boolean(view.purge || purgeData);
+  const rows = [];
+  const apps = selected
+    .filter((id) => id !== "asr")
+    .map((id) => targets.pm2[id])
+    .filter(Boolean);
+  const units = selected
+    .filter((id) => id !== "asr")
+    .map((id) => targets.units[id])
+    .filter(Boolean);
+  if (apps.length) rows.push({ label: "停止并移除 PM2 应用", value: apps.join("、"), mono: true });
+  if (units.length) rows.push({ label: "移除 systemd 单元", value: units.join("、"), mono: true });
+  if (selected.includes("asr")) {
+    rows.push({ label: "删除 ASR 容器", value: `${targets.container}（保留镜像）`, mono: true });
+  }
+  const dirs = uninstallProgramDirs(state, view);
+  if (purge && dirs.length) rows.push({ label: "删除程序目录", value: dirs.join("、"), mono: true });
+  if (purgeData) rows.push({ label: "删除数据目录", value: `${targets.data_dir}（已二次确认）`, mono: true });
+  let note = "影响范围：只操作本栈应用；不会改动其他 PM2 应用与 dump.pm2。";
+  if (purge && selected.includes("gateway") && isNestedPath(targets.data_dir, targets.prefix) && !purgeData) {
+    note += ` 数据目录位于安装目录内（${targets.data_dir}），未选择删除数据，安装目录 ${targets.prefix} 保留。`;
+  }
+  return { rows: rows.map((row, index) => ({ ...row, index: String(index + 1) })), note, apps, units, dirs };
+}
+
+export function uninstallAsideModel(state = {}, view = {}) {
+  const selected = effectiveUninstallSelection(state, view);
+  return {
+    rows: [
+      {
+        label: "组件",
+        value: selected.length ? selected.map((id) => UNINSTALL_SHORT[id]).join("、") : "未选择",
+      },
+      { label: "程序文件", value: view.purge || view.purge_data ? "删除" : "保留" },
+      { label: "数据目录", value: view.purge_data ? "删除" : "保留" },
+      { label: "影响范围", value: "仅本栈应用" },
+    ],
+    note: "不会改动其他 PM2 应用与 dump.pm2。",
+  };
+}
+
+const UNINSTALL_RESULT_PILLS = {
+  deleted: { tone: "ok", text: "已删除" },
+  kept: { tone: "plain", text: "保留" },
+  failed: { tone: "err", text: "失败" },
+};
+
+function uninstallSelectionFromState(state = {}) {
+  const installed = uninstallInstalled(state);
+  const form = (state.uninstall && state.uninstall.form) || {};
+  if (typeof form.components !== "string") return installed;
+  const chosen = parseUninstallComponents(form.components);
+  return installed.filter((id) => chosen.includes(id));
+}
+
+export function uninstallResultModel(state = {}) {
+  const task = state.task || {};
+  const result = task.result || null;
+  const status = String(task.status || "failed");
+  const exitRaw = task.exit_code != null ? task.exit_code : result ? result.exit_code : null;
+  const exitCode = exitRaw == null ? null : Number(exitRaw);
+  const exitCodeText = exitCode === null || Number.isNaN(exitCode) ? "—" : String(exitCode);
+  const steps = Array.isArray(task.steps) ? task.steps : [];
+  const stepById = new Map(steps.map((step) => [String(step.id || ""), step]));
+  const installed = uninstallInstalled(state);
+  const selected = uninstallSelectionFromState(state);
+  const rows = UNINSTALL_COMPONENT_ORDER.map((id) => {
+    const step = stepById.get(`uninstall_${id}`) || null;
+    let key;
+    let detail;
+    if (step) {
+      const stepState = String(step.state || "");
+      if (stepState === "done") {
+        key = "deleted";
+        detail = String(step.detail || "") || "已移除";
+      } else if (stepState === "already_ready") {
+        key = "kept";
+        detail = "未安装";
+      } else if (stepState === "failed" || stepState === "skipped" || stepState === "aborted") {
+        key = "failed";
+        detail = "执行失败，已保留，详见日志";
+      } else {
+        key = "kept";
+        detail = "未执行，已保留";
+      }
+    } else if (installed.includes(id) && selected.includes(id)) {
+      key = "kept";
+      detail = "未执行，已保留";
+    } else if (installed.includes(id)) {
+      key = "kept";
+      detail = "按选择保留";
+    } else {
+      key = "kept";
+      detail = "未安装";
+    }
+    return { id, label: UNINSTALL_SHORT[id], value: detail, status: key, pill: UNINSTALL_RESULT_PILLS[key] };
+  });
+  const purgeStep = stepById.get("purge") || null;
+  if (purgeStep) {
+    let key = "kept";
+    let detail = "未执行";
+    if (purgeStep.state === "done") {
+      key = "deleted";
+      detail = "程序目录与数据目录已清理";
+    } else if (["failed", "skipped", "aborted"].includes(String(purgeStep.state))) {
+      key = "failed";
+      detail = "清理失败，详见日志";
+    }
+    rows.push({ id: "purge", label: "程序与数据", value: detail, status: key, pill: UNINSTALL_RESULT_PILLS[key] });
+  }
+  const failedCount = rows.filter((row) => row.status === "failed").length;
+  const deletedCount = rows.filter((row) => row.status === "deleted").length;
+  const keptCount = rows.filter((row) => row.status === "kept").length;
+  const succeeded = status === "succeeded" && (exitCode === null || exitCode === 0) && failedCount === 0;
+  const title = failedCount > 0 ? `卸载完成（${failedCount} 项失败）` : succeeded ? "卸载完成" : "卸载失败";
+  const lede =
+    failedCount > 0
+      ? `退出码 ${exitCodeText} · 失败项已保留，可查看日志后重试。`
+      : succeeded
+        ? `退出码 ${exitCodeText} · 已删除 ${deletedCount} 项，保留 ${keptCount} 项。`
+        : `退出码 ${exitCodeText} · 存在失败或中止的步骤，请查看日志。`;
+  return {
+    present: Boolean(state.task),
+    status,
+    succeeded,
+    title,
+    lede,
+    exitCode,
+    exitCodeText,
+    rows,
+    steps: stepModels(steps),
+    failed: result && Array.isArray(result.failed) ? result.failed.map(String) : [],
+    kept: result && Array.isArray(result.kept) ? result.kept.map(String) : [],
+  };
 }
 
 // ---------------------------------------------------------------- execution / result
@@ -448,7 +797,7 @@ export function progressModel(state = {}) {
   const failure = awaiting
     ? {
         title: `步骤 ${failedStep || "未知"} 执行失败`,
-        message: "请选择重试该项、跳过继续，或中止安装。",
+        message: `请选择重试该项、跳过继续，或中止${isUninstallMode(state) ? "卸载" : "安装"}。`,
         actions: FAILURE_ACTIONS.slice(),
       }
     : null;
@@ -485,6 +834,7 @@ const EXTENSION_LABELS = [
 ];
 
 export function resultModel(state = {}) {
+  if (isUninstallMode(state)) return uninstallResultModel(state);
   const task = state.task || {};
   const result = task.result || null;
   const status = String(task.status || "failed");
