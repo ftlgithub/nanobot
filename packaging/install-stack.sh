@@ -216,10 +216,26 @@ ui_gauge() {
   esac
 }
 
+# Step-engine hooks. run_steps owns the loop; a frontend overrides only the
+# hooks whose behavior differs (the driver adapter does this in
+# install-stack-driver.sh).
+
 # ui_step <id> <state> [duration_ms]: step lifecycle event.
 # text and whiptail already show steps through ui_gauge, so this is a no-op
 # here; the driver adapter overrides it to emit structured step events.
 ui_step() { :; }
+
+# ui_progress <percent> <text>: coarse progress display.
+ui_progress() { ui_gauge "$1" "$2"; }
+
+# ui_run_step <id>: run one step. Sets UI_STEP_MS (duration) and
+# UI_STEP_ABORTED (1 when the run was stopped mid-step).
+UI_STEP_MS=0
+UI_STEP_ABORTED=0
+ui_run_step() { "run_$1" >> "$LOG_FILE" 2>&1; }
+
+# ui_stop_requested: return 0 when the run must stop before the next step.
+ui_stop_requested() { return 1; }
 
 # ---------------------------------------------------------------- arguments
 usage() {
@@ -1148,9 +1164,11 @@ ui_textfile() {
   esac
 }
 
+# handle_step_failure <id>: ask what to do after a failed step.
+# Returns 0 retry, 1 skip, 2 abort, 3 stop (no way to ask).
 handle_step_failure() {
   local name="$1" choice
-  if noninteractive_or_no_tty; then return 1; fi
+  if noninteractive_or_no_tty; then return 3; fi
   while :; do
     choice="$(ui_menu "步骤失败：$name" "如何处理？（日志：$(log_file_path)）" \
       retry "重试该项" skip "跳过继续" log "查看日志" abort "中止安装")"
@@ -1158,55 +1176,78 @@ handle_step_failure() {
       retry) return 0 ;;
       skip) return 1 ;;
       log) ui_textfile "日志" "$LOG_FILE" ;;
-      *) ui_step "$name" aborted; exit "$EXIT_FAIL" ;;
+      *) return 2 ;;
     esac
   done
 }
 
+# The shared step loop. TUI and driver run this same engine and differ only
+# through the hooks above. STATUS is the report vocabulary: skipped means
+# already ready (the step event still tells already_ready from a user skip),
+# failed needs attention, aborted was stopped.
 run_steps() {
   build_steps
-  local n=${#STEPS[@]} i name percent failed=0
+  local n=${#STEPS[@]} i name percent failed=0 stop=0 rc decision
   STATUS=()
   for ((i = 0; i < n; i++)); do
     STATUS[$i]="pending"
-    ui_step "${STEPS[$i]}" pending
+    ui_step "${STEPS[$i]}" pending 0
   done
   say "开始执行 ${n} 个步骤"
   for ((i = 0; i < n; i++)); do
     name="${STEPS[$i]}"
     percent=$((i * 100 / n))
+    if ui_stop_requested; then
+      STATUS[$i]="aborted"
+      ui_step "$name" aborted 0
+      failed=1
+      break
+    fi
     if "detect_${name}"; then
       STATUS[$i]="skipped"
-      ui_step "$name" already_ready
-      ui_gauge "$percent" "已就绪，跳过：${name}"
+      ui_step "$name" already_ready 0
+      ui_progress "$percent" "已就绪，跳过：${name}"
       continue
     fi
     while :; do
-      ui_gauge "$percent" "执行：${name}"
-      ui_step "$name" running
+      ui_progress "$percent" "执行：${name}"
+      ui_step "$name" running 0
       log "==== step ${name} start"
-      if "run_${name}" >> "$LOG_FILE" 2>&1; then
+      UI_STEP_MS=0
+      UI_STEP_ABORTED=0
+      if ui_run_step "$name"; then rc=0; else rc=$?; fi
+      if [ "$UI_STEP_ABORTED" = 1 ]; then
+        STATUS[$i]="aborted"
+        ui_step "$name" aborted "$UI_STEP_MS"
+        failed=1
+        stop=1
+        break
+      fi
+      if [ "$rc" = 0 ]; then
         STATUS[$i]="done"
-        ui_step "$name" done
+        ui_step "$name" done "$UI_STEP_MS"
         say "✔ ${name}"
         break
       fi
       log "==== step ${name} failed"
       say "✘ ${name}"
-      ui_step "$name" failed
-      if handle_step_failure "$name"; then continue; fi
-      STATUS[$i]="failed"
-      ui_step "$name" skipped
-      failed=1
-      break
+      ui_step "$name" failed "$UI_STEP_MS"
+      decision=0
+      handle_step_failure "$name" || decision=$?
+      case "$decision" in
+        0) continue ;;
+        1) STATUS[$i]="failed"; ui_step "$name" skipped "$UI_STEP_MS"; failed=1; break ;;
+        2) STATUS[$i]="aborted"; ui_step "$name" aborted "$UI_STEP_MS"; failed=1; stop=1; break ;;
+        *) STATUS[$i]="failed"; failed=1; stop=1; break ;;
+      esac
     done
-    [ "$failed" = 1 ] && break
+    [ "$stop" = 1 ] && break
   done
 
   say ""
   say "执行结果："
   for ((i = 0; i < n; i++)); do
-    printf '  %-8s %s\n' "${STEPS[$i]}" "${STATUS[$i]}"
+    say "$(printf '  %-8s %s' "${STEPS[$i]}" "${STATUS[$i]}")"
   done
   say "日志：$(log_file_path)"
   [ "$failed" = 0 ]

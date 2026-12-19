@@ -77,43 +77,53 @@ driver_action_detect() {
   return 0
 }
 
-# driver_validate_field <field> <value>: one field event; returns the rule result.
-driver_validate_field() {
-  local field="$1" value="$2" ok=0
+# driver_check_field <emit> <field> <value>: apply one shared field rule.
+# emit=1 prints a field event (validate); emit=0 stays silent and reports the
+# reason on stderr (install preflight).
+driver_check_field() {
+  local emit="$1" field="$2" value="$3" ok=0
   if check_field "$field" "$value"; then ok=1; fi
-  driver_emit_field "$field" "$ok" "$FIELD_REASON"
+  if [ "$emit" = 1 ]; then
+    driver_emit_field "$field" "$ok" "$FIELD_REASON"
+  elif [ "$ok" = 0 ]; then
+    printf 'install-stack: %s：%s\n' "$field" "$FIELD_REASON" >&2
+  fi
   [ "$ok" = 1 ]
+}
+
+# The field set shared by the validate action and the install preflight.
+driver_check_fields() { # <emit>
+  local emit="$1" rc=0
+  driver_check_field "$emit" prefix "$PREFIX" || rc=1
+  if selected main; then
+    driver_check_field "$emit" data_dir "$DATA_DIR" || rc=1
+    driver_check_field "$emit" gw_port "$GW_PORT" || rc=1
+    driver_check_field "$emit" ws_port "$WS_PORT" || rc=1
+  fi
+  if selected tts; then
+    driver_check_field "$emit" tts_dir "$TTS_DIR" || rc=1
+    driver_check_field "$emit" tts_port "$TTS_PORT" || rc=1
+    driver_check_field "$emit" tts_host "$TTS_HOST" || rc=1
+  fi
+  if selected asr; then
+    driver_check_field "$emit" asr_dir "$ASR_DIR" || rc=1
+    driver_check_field "$emit" asr_model_dir "$ASR_MODEL_DIR" || rc=1
+    driver_check_field "$emit" asr_gpu "$ASR_GPU" || rc=1
+    driver_check_field "$emit" asr_port "$ASR_PORT" || rc=1
+    driver_check_field "$emit" metax_image "$METAX_IMAGE" || rc=1
+  fi
+  driver_check_field "$emit" resident_mode "$RESIDENT_MODE" || rc=1
+  driver_check_field "$emit" lan_mode "$LAN_MODE" || rc=1
+  driver_check_field "$emit" components "$COMPONENTS" || rc=1
+  return "$rc"
 }
 
 # validate: 只读字段校验，字段范围与 TUI 的屏幕流程一致。
 driver_action_validate() {
-  local rc=0
   detect_env
   init_defaults
   SELECTED="$(printf '%s' "$COMPONENTS" | tr ',' ' ')"
-
-  driver_validate_field prefix "$PREFIX" || rc=1
-  if selected main; then
-    driver_validate_field data_dir "$DATA_DIR" || rc=1
-    driver_validate_field gw_port "$GW_PORT" || rc=1
-    driver_validate_field ws_port "$WS_PORT" || rc=1
-  fi
-  if selected tts; then
-    driver_validate_field tts_dir "$TTS_DIR" || rc=1
-    driver_validate_field tts_port "$TTS_PORT" || rc=1
-    driver_validate_field tts_host "$TTS_HOST" || rc=1
-  fi
-  if selected asr; then
-    driver_validate_field asr_dir "$ASR_DIR" || rc=1
-    driver_validate_field asr_model_dir "$ASR_MODEL_DIR" || rc=1
-    driver_validate_field asr_gpu "$ASR_GPU" || rc=1
-    driver_validate_field asr_port "$ASR_PORT" || rc=1
-    driver_validate_field metax_image "$METAX_IMAGE" || rc=1
-  fi
-  driver_validate_field resident_mode "$RESIDENT_MODE" || rc=1
-  driver_validate_field lan_mode "$LAN_MODE" || rc=1
-  driver_validate_field components "$COMPONENTS" || rc=1
-  return "$rc"
+  driver_check_fields 1
 }
 
 # ---------------------------------------------------------------- install action
@@ -124,7 +134,6 @@ DRV_CMD_DIR=""
 DRV_READER_PID=""
 DRV_STEP_PID=""
 DRV_ABORT=0
-DRV_STEP_ABORTED=0
 DRV_CMD=""
 DRV_KEPT=()
 DRV_FAILED=()
@@ -278,104 +287,75 @@ driver_launch_step() {
   set +m
 }
 
+# A group that ignores TERM must not block abort: poll it for a bounded grace,
+# then KILL unconditionally instead of letting KILL depend on wait returning.
+# bash 3.2 cannot bound wait directly, so the grace is a SECONDS deadline.
+DRIVER_KILL_GRACE_SECS=2
+
 driver_kill_step() {
-  local pid="$DRV_STEP_PID"
+  local pid="$DRV_STEP_PID" deadline
   [ -n "$pid" ] || return 0
   kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
-  while kill -0 "$pid" 2>/dev/null; do
-    wait "$pid" 2>/dev/null || true
-  done
-  kill -KILL -- "-$pid" 2>/dev/null || true
+  deadline=$((SECONDS + DRIVER_KILL_GRACE_SECS))
+  while kill -0 -- "-$pid" 2>/dev/null && [ "$SECONDS" -lt "$deadline" ]; do :; done
+  kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
   DRV_STEP_PID=""
   return 0
 }
 
-driver_run_step() {
-  local rc=0
-  DRV_STEP_ABORTED=0
+# ui_run_step <id>: run one step, recording its duration (UI_STEP_MS) and
+# whether abort stopped it (UI_STEP_ABORTED).
+ui_run_step() {
+  local rc=0 start end
+  start="$(driver_now_ms)"
   driver_launch_step "$1"
   if [ "$DRV_ABORT" = 1 ]; then
     driver_kill_step
-    DRV_STEP_ABORTED=1
-    return 130
+    UI_STEP_ABORTED=1
+  elif wait "$DRV_STEP_PID"; then
+    rc=0
+  else
+    rc=$?
   fi
-  if wait "$DRV_STEP_PID"; then rc=0; else rc=$?; fi
-  if [ "$DRV_ABORT" = 1 ]; then
+  if [ "$UI_STEP_ABORTED" != 1 ] && [ "$DRV_ABORT" = 1 ]; then
     driver_kill_step
-    DRV_STEP_ABORTED=1
-    return 130
+    UI_STEP_ABORTED=1
   fi
+  end="$(driver_now_ms)"
+  UI_STEP_MS=$((end - start))
+  if [ "$UI_STEP_ABORTED" = 1 ]; then rc=130; fi
   DRV_STEP_PID=""
   return "$rc"
 }
 
-# STATUS keeps the report vocabulary (skipped = already ready, failed = needs
-# attention); step events carry the precise protocol state.
-driver_run_steps_events() {
-  local i n=${#STEPS[@]} name rc start end dur cmd
-  DRV_KEPT=()
-  DRV_FAILED=()
-  for ((i = 0; i < n; i++)); do
-    STATUS[$i]="pending"
-    driver_emit_step "${STEPS[$i]}" pending 0
-  done
-  for ((i = 0; i < n; i++)); do
-    name="${STEPS[$i]}"
-    if [ "$DRV_ABORT" = 1 ]; then
-      STATUS[$i]="aborted"
-      driver_emit_step "$name" aborted 0
-      DRV_FAILED+=("$name")
-      return 1
-    fi
-    if "detect_${name}"; then
-      STATUS[$i]="already_ready"
-      driver_emit_step "$name" already_ready 0
-      DRV_KEPT+=("$name")
-      driver_log "已就绪：${name}"
-      continue
-    fi
-    while :; do
-      driver_log "执行：${name}"
-      driver_emit_step "$name" running 0
-      start="$(driver_now_ms)"
-      if driver_run_step "$name"; then rc=0; else rc=$?; fi
-      end="$(driver_now_ms)"
-      dur=$((end - start))
-      if [ "$DRV_STEP_ABORTED" = 1 ]; then
-        STATUS[$i]="aborted"
-        driver_emit_step "$name" aborted "$dur"
-        DRV_FAILED+=("$name")
-        return 1
-      fi
-      if [ "$rc" = 0 ]; then
-        STATUS[$i]="done"
-        driver_emit_step "$name" done "$dur"
-        driver_log "完成：${name}"
-        break
-      fi
-      STATUS[$i]="failed"
-      driver_emit_step "$name" failed "$dur"
-      driver_log "失败：${name}"
-      driver_read_command
-      cmd="$DRV_CMD"
-      case "$cmd" in
-        retry) continue ;;
-        skip)
-          driver_emit_step "$name" skipped "$dur"
-          DRV_FAILED+=("$name")
-          break ;;
-        abort)
-          STATUS[$i]="aborted"
-          driver_emit_step "$name" aborted "$dur"
-          DRV_FAILED+=("$name")
-          return 1 ;;
-        *)
-          DRV_FAILED+=("$name")
-          return 1 ;;
-      esac
-    done
-  done
-  [ "${#DRV_FAILED[@]}" = 0 ]
+# The driver half of run_steps (install-stack.sh owns the loop).
+
+ui_step() {
+  local id="$1" state="$2" dur="${3:-0}"
+  if [ "$state" = running ]; then driver_log "执行：$id"; fi
+  driver_emit_step "$id" "$state" "$dur"
+  case "$state" in
+    already_ready) driver_log "已就绪：$id"; DRV_KEPT+=("$id") ;;
+    done) driver_log "完成：$id" ;;
+    failed) driver_log "失败：$id" ;;
+    aborted) DRV_FAILED+=("$id") ;;
+  esac
+}
+
+ui_progress() { :; }
+
+ui_stop_requested() { [ "$DRV_ABORT" = 1 ]; }
+
+# handle_step_failure <id>: stdin decides. 0 retry, 1 skip, 2 abort, 3 stop.
+handle_step_failure() {
+  driver_read_command
+  case "$DRV_CMD" in
+    retry) return 0 ;;
+    skip) DRV_FAILED+=("$1"); return 1 ;;
+    abort) return 2 ;;
+    *) DRV_FAILED+=("$1"); return 3 ;;
+  esac
 }
 
 driver_emit_result() {
@@ -407,13 +387,19 @@ driver_emit_result() {
 # install: hello → plan → step/log → result → end；参数预检失败时只有 hello → end。
 driver_action_install() {
   local rc=0
+  # Same field rules as --action validate, before screen_voice can coerce or
+  # drop invalid values (resident_mode, lan_mode, tts_host).
+  detect_env
+  init_defaults
+  SELECTED="$(printf '%s' "$COMPONENTS" | tr ',' ' ')"
+  driver_check_fields 0 || return 1
   prepare_install || return $?
   build_steps
   driver_emit_plan
   init_log
   trap 'DRV_ABORT=1' USR1
   driver_start_commands || return 1
-  if driver_run_steps_events; then rc=0; else rc=$?; fi
+  if run_steps; then rc=0; else rc=$?; fi
   driver_stop_commands
   write_report || true
   driver_emit_result "$rc"
