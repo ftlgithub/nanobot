@@ -300,6 +300,7 @@ chmod +x "$CASE/prefix/python/bin/"* "$CASE/prefix/bin/nanobot"
 export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt"
 echo "DBG tts=$TTS_DIR exists=$([ -d "$TTS_DIR" ] && echo yes || echo no) stt=$STT_DIR exists=$([ -d "$STT_DIR" ] && echo yes || echo no)"
 check "uninstall exits 0"      '[ "$(run_wiz --uninstall --yes --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 0 ]'
+check "uninstall copy kept"    'grep -q "卸载：gateway" "$OUT" && grep -q "卸载完成" "$OUT" && grep -q "已删除 PM2 应用 nanobot-gateway" "$OUT"'
 check "owned apps deleted"    'grep -q "pm2 delete nanobot-gateway" "$FAKE_PM2_LOG" && grep -q "pm2 delete nanobot-tts" "$FAKE_PM2_LOG"'
 check "foreign app untouched" '! grep -q "delete other-app" "$FAKE_PM2_LOG"'
 check "uninstall no globals"  '! grep -qE "pm2 (save|resurrect|kill|update|startup|delete all)" "$FAKE_PM2_LOG" && [ ! -s "$FAKE_FORBIDDEN" ]'
@@ -632,6 +633,11 @@ for number, event in rows:
             value = event.get(key, "")
             if not value or not os.path.exists(value):
                 errors.append("%s: %s does not exist: %r" % (where, key, value))
+    elif kind == "components":
+        if not isinstance(event.get("id"), str) or not isinstance(event.get("ok"), bool):
+            errors.append("%s: bad components event" % where)
+        if not isinstance(event.get("reason"), str):
+            errors.append("%s: components reason is not a string" % where)
     elif kind == "end":
         if not isinstance(event.get("rc"), int):
             errors.append("%s: end rc is not an int" % where)
@@ -808,6 +814,158 @@ reset_case driver-off
 check "non-driver check has no protocol" '[ "$(run_wiz --check --components main)" = 0 ] && ! grep -qF "\"type\":\"hello\"" "$OUT"'
 check "--action requires --driver"       '[ "$(run_wiz --action detect)" = 2 ]'
 check "--driver requires an action"      '[ "$(run_driver --driver)" = 2 ] && grep -q "需要 --action" "$CASE/err"'
+
+reset_case driver-uninstall-help
+check "help lists uninstall action" '[ "$(run_wiz --help)" = 0 ] && grep -q -- "--action detect|validate|install|uninstall" "$OUT"'
+
+# ---------------------------------------------------------------- driver uninstall
+reset_case driver-uninstall-empty
+check "driver uninstall empty exits 0" '[ "$(run_driver --driver --action uninstall --report-dir "$CASE/report")" = 0 ]'
+check "driver uninstall empty protocol ok" 'python3 "$INSTALL_PROTO" "$OUT"'
+check "driver uninstall empty components already_ready" 'for c in gateway tts stt asr; do grep -Fq "\"type\":\"components\",\"id\":\"$c\",\"ok\":false,\"reason\":\"already_ready\"" "$OUT" || exit 1; done'
+check "driver uninstall empty steps already_ready" 'for c in gateway tts stt asr; do grep -Fq "\"id\":\"uninstall_$c\",\"state\":\"already_ready\"" "$OUT" || exit 1; done'
+check "driver uninstall empty kept result" 'grep -Fq "\"kept\":[\"uninstall_gateway\",\"uninstall_tts\",\"uninstall_stt\",\"uninstall_asr\"]" "$OUT" && grep -Fq "\"failed\":[]" "$OUT"'
+check "driver uninstall empty no pm2 changes" '! grep -qE "pm2 (delete|start|stop|restart)" "$FAKE_PM2_LOG" && [ ! -s "$FAKE_FORBIDDEN" ]'
+
+reset_case driver-uninstall
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/dct-ai/data/config.json"
+export TTS_DIR="$CASE/tts"
+{
+  echo "nanobot-gateway=$HOME/dct-ai/bin/nanobot"
+  echo "nanobot-tts=$CASE/tts/python/bin/python"
+  echo "other-app=/opt/other/app.js"
+} > "$FAKE_PM2_APPS"
+check "driver uninstall exits 0" '[ "$(run_driver --driver --action uninstall --report-dir "$CASE/report")" = 0 ]'
+check "driver uninstall protocol ok" 'python3 "$INSTALL_PROTO" "$OUT"'
+check "driver uninstall hello action" 'head -1 "$OUT" | grep -Fq "\"action\":\"uninstall\""'
+check "driver uninstall components detected" 'grep -Fq "\"type\":\"components\",\"id\":\"gateway\",\"ok\":true,\"reason\":\"\"" "$OUT" && grep -Fq "\"type\":\"components\",\"id\":\"tts\",\"ok\":true,\"reason\":\"\"" "$OUT" && grep -Fq "\"type\":\"components\",\"id\":\"stt\",\"ok\":false,\"reason\":\"already_ready\"" "$OUT" && grep -Fq "\"type\":\"components\",\"id\":\"asr\",\"ok\":false,\"reason\":\"already_ready\"" "$OUT"'
+check "driver uninstall steps" 'grep -Fq "\"id\":\"uninstall_gateway\",\"state\":\"done\"" "$OUT" && grep -Fq "\"id\":\"uninstall_tts\",\"state\":\"done\"" "$OUT" && grep -Fq "\"id\":\"uninstall_stt\",\"state\":\"already_ready\"" "$OUT" && grep -Fq "\"id\":\"uninstall_asr\",\"state\":\"already_ready\"" "$OUT" && ! grep -q "\"id\":\"purge\"" "$OUT"'
+check "driver uninstall owned deleted" 'grep -q "pm2 delete nanobot-gateway" "$FAKE_PM2_LOG" && grep -q "pm2 delete nanobot-tts" "$FAKE_PM2_LOG" && ! grep -q "delete other-app" "$FAKE_PM2_LOG"'
+check "driver uninstall no forbidden pm2" '! grep -qE "pm2 (save|resurrect|kill|update|startup|delete all)" "$FAKE_PM2_LOG" && [ ! -s "$FAKE_FORBIDDEN" ]'
+check "driver uninstall result kept" 'grep -Fq "\"kept\":[\"uninstall_stt\",\"uninstall_asr\"]" "$OUT" && grep -Fq "\"failed\":[]" "$OUT" && grep -Fq "\"exit_code\":0" "$OUT"'
+check "driver uninstall report" '[ -f "$(report_of)" ] && grep -q "uninstall_gateway：done" "$(report_of)"'
+
+reset_case driver-uninstall-keep
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/dct-ai/data/config.json"
+export TTS_DIR="$CASE/tts"
+{
+  echo "nanobot-gateway=$HOME/dct-ai/bin/nanobot"
+  echo "nanobot-tts=$CASE/tts/python/bin/python"
+} > "$FAKE_PM2_APPS"
+check "driver uninstall keep exits 0" '[ "$(run_driver --driver --action uninstall --keep tts --report-dir "$CASE/report")" = 0 ]'
+check "driver uninstall keep no tts step" '! grep -q "\"id\":\"uninstall_tts\"" "$OUT"'
+check "driver uninstall keep gateway deleted" 'grep -q "pm2 delete nanobot-gateway" "$FAKE_PM2_LOG" && ! grep -q "pm2 delete nanobot-tts" "$FAKE_PM2_LOG"'
+check "driver uninstall keep tts dir" '[ -d "$CASE/tts" ]'
+check "driver uninstall keep result" 'grep -Fq "\"kept\":[\"uninstall_tts\",\"uninstall_stt\",\"uninstall_asr\"]" "$OUT" && grep -Fq "\"failed\":[]" "$OUT"'
+
+reset_case driver-uninstall-purge
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts" "$CASE/stt" "$CASE/asr"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/dct-ai/data/config.json"
+export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
+check "driver uninstall purge exits 0" '[ "$(run_driver --driver --action uninstall --purge --report-dir "$CASE/report")" = 0 ]'
+check "driver uninstall purge protocol ok" 'python3 "$INSTALL_PROTO" "$OUT"'
+check "driver uninstall purge independent step" 'grep -Fq "\"id\":\"purge\",\"state\":\"pending\"" "$OUT" && grep -Fq "\"id\":\"purge\",\"state\":\"running\"" "$OUT" && grep -Fq "\"id\":\"purge\",\"state\":\"done\"" "$OUT"'
+check "driver uninstall purge removes dirs" '[ ! -d "$CASE/tts" ] && [ ! -d "$CASE/stt" ] && [ ! -d "$CASE/asr" ]'
+check "driver uninstall purge keeps prefix with data" '[ -d "$HOME/dct-ai" ] && [ -f "$HOME/dct-ai/data/config.json" ] && grep -q "未选择删除数据" "$OUT"'
+
+reset_case driver-uninstall-purge-data
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/dct-ai/data/config.json"
+export TTS_DIR="$CASE/tts"
+check "driver uninstall purge-data exits 0" '[ "$(run_driver --driver --action uninstall --purge --purge-data --report-dir "$CASE/report")" = 0 ]'
+check "driver uninstall purge-data removes dirs" '[ ! -d "$HOME/dct-ai" ] && [ ! -d "$CASE/tts" ]'
+check "driver uninstall purge-data step done" 'grep -Fq "\"id\":\"purge\",\"state\":\"done\"" "$OUT" && grep -Fq "\"failed\":[]" "$OUT"'
+
+reset_case driver-uninstall-purge-data-only
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/dct-ai/data/config.json"
+export TTS_DIR="$CASE/tts"
+check "driver uninstall purge-data alone exits 0" '[ "$(run_driver --driver --action uninstall --purge-data --report-dir "$CASE/report")" = 0 ]'
+check "driver uninstall purge-data alone no purge" '! grep -q "\"id\":\"purge\"" "$OUT" && [ -d "$HOME/dct-ai" ] && [ -f "$HOME/dct-ai/data/config.json" ] && [ -d "$CASE/tts" ]'
+
+reset_case driver-uninstall-ignore-paths
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts" \
+         "$CASE/evil/prefix/python/bin" "$CASE/evil/data" "$CASE/evil/tts" "$CASE/evil/asr"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/dct-ai/data/config.json"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/evil/prefix/python/bin/nanobot"; chmod +x "$CASE/evil/prefix/python/bin/nanobot"
+echo '{}' > "$CASE/evil/data/config.json"
+: > "$CASE/evil/tts/ecosystem.tts.config.js"
+: > "$CASE/evil/asr/start-asr.sh"
+export TTS_DIR="$CASE/tts"
+check "driver uninstall ignores client paths" '[ "$(run_driver --driver --action uninstall --purge --purge-data --prefix "$CASE/evil/prefix" --data-dir "$CASE/evil/data" --tts-dir "$CASE/evil/tts" --asr-dir "$CASE/evil/asr" --asr-model-dir "$CASE/evil/model" --report-dir "$CASE/report")" = 0 ]'
+check "client path targets untouched" '[ -d "$CASE/evil/prefix" ] && [ -f "$CASE/evil/data/config.json" ] && [ -d "$CASE/evil/tts" ] && [ -d "$CASE/evil/asr" ]'
+check "default targets deleted" '[ ! -d "$HOME/dct-ai" ] && [ ! -d "$CASE/tts" ]'
+
+reset_case driver-uninstall-foreign
+echo "nanobot-gateway=/opt/other-project/server.js" > "$FAKE_PM2_APPS"
+check "driver uninstall foreign exits 1" '[ "$(run_driver --driver --action uninstall --report-dir "$CASE/report")" = 1 ]'
+check "driver uninstall foreign protocol ok" 'python3 "$INSTALL_PROTO" "$OUT"'
+check "driver uninstall foreign refused" 'grep -Fq "\"id\":\"uninstall_gateway\",\"state\":\"failed\"" "$OUT" && grep -q "不属于本栈" "$OUT" && grep -q "保留" "$OUT"'
+check "driver uninstall foreign never deleted" '! grep -q "pm2 delete" "$FAKE_PM2_LOG" && [ ! -s "$FAKE_FORBIDDEN" ]'
+check "driver uninstall foreign failed result" 'grep -Fq "\"failed\":[\"uninstall_gateway\"]" "$OUT" && grep -Fq "\"exit_code\":1" "$OUT" && tail -1 "$OUT" | grep -Fq "\"rc\":1"'
+check "driver uninstall foreign stops" '! grep -qE "\"id\":\"uninstall_(tts|stt|asr)\",\"state\":\"(running|done)\"" "$OUT"'
+
+reset_case driver-uninstall-foreign-skip
+mkdir -p "$CASE/tts" "$HOME/dct-ai/data"
+echo '{}' > "$HOME/dct-ai/data/config.json"
+export TTS_DIR="$CASE/tts"
+{
+  echo "nanobot-gateway=/opt/other-project/server.js"
+  echo "nanobot-tts=$CASE/tts/python/bin/python"
+} > "$FAKE_PM2_APPS"
+check "driver uninstall skip exits 1" '[ "$(run_driver_cmds "$CMD_SKIP" --driver --action uninstall --report-dir "$CASE/report")" = 1 ]'
+check "driver uninstall skip runs rest" 'grep -Fq "\"id\":\"uninstall_gateway\",\"state\":\"skipped\"" "$OUT" && grep -Fq "\"id\":\"uninstall_tts\",\"state\":\"done\"" "$OUT" && grep -Fq "\"id\":\"uninstall_stt\",\"state\":\"already_ready\"" "$OUT"'
+check "driver uninstall skip result" 'grep -q "pm2 delete nanobot-tts" "$FAKE_PM2_LOG" && ! grep -q "pm2 delete nanobot-gateway" "$FAKE_PM2_LOG" && grep -Fq "\"failed\":[\"uninstall_gateway\"]" "$OUT" && grep -Fq "\"kept\":[\"uninstall_stt\",\"uninstall_asr\"]" "$OUT"'
+
+reset_case remove-dir-guard
+sed '$d' "$WIZ" > "$CASE/funcs.sh"
+cat > "$CASE/guard.sh" <<'EOS'
+#!/bin/bash
+set -uo pipefail
+source "$1"
+set +e
+LOG_FILE="$2"; : > "$LOG_FILE"
+rc_all=0
+for p in / /etc /usr /var /opt /root /home /tmp "$HOME" ""; do
+  o="$(remove_dir "$p" "测试" 2>&1)"; r=$?
+  printf 'CASE=[%s] RC=%s OUT=%s\n' "$p" "$r" "$o"
+  [ "$r" -ne 0 ] || rc_all=1
+  case "$o" in *"拒绝删除"*) ;; *) rc_all=1 ;; esac
+done
+mkdir -p "$3"
+printf x > "$3/keep"
+o="$(remove_dir "$3" "测试目录" 2>&1)"; r=$?
+printf 'CASE=[removable] RC=%s OUT=%s\n' "$r" "$o"
+[ "$r" -eq 0 ] && [ ! -d "$3" ] || rc_all=1
+exit "$rc_all"
+EOS
+guard_rc=0
+bash "$CASE/guard.sh" "$CASE/funcs.sh" "$CASE/guard.log" "$CASE/removable" > "$CASE/guard.out" 2>&1 || guard_rc=$?
+check "remove_dir rejects forbidden and empty" '[ "$guard_rc" = 0 ] && [ "$(grep -c "RC=1" "$CASE/guard.out")" = 10 ] && grep -q "拒绝删除空路径" "$CASE/guard.out"'
+check "remove_dir allowed subdir still removed" 'grep -qF "CASE=[removable] RC=0" "$CASE/guard.out" && [ ! -d "$CASE/removable" ]'
+check "remove_dir guard leaves protected dirs" '[ -d /etc ] && [ -d /tmp ] && [ -d "$HOME" ]'
+
+reset_case remove-dir-purge-guard
+export TTS_DIR=/etc
+echo "nanobot-tts=/etc/python/bin/python" > "$FAKE_PM2_APPS"
+check "driver purge guard exits 1" '[ "$(run_driver --driver --action uninstall --purge --keep gateway,stt,asr --report-dir "$CASE/report")" = 1 ]'
+check "driver purge guard protocol ok" 'python3 "$INSTALL_PROTO" "$OUT"'
+check "driver purge guard refuses" 'grep -Fq "\"id\":\"purge\",\"state\":\"failed\"" "$OUT" && grep -q "拒绝删除 /etc" "$OUT" && grep -Fq "\"failed\":[\"purge\"]" "$OUT"'
+check "driver purge guard leaves /etc" '[ -d /etc ] && grep -q "pm2 delete nanobot-tts" "$FAKE_PM2_LOG"'
+
+reset_case driver-uninstall-invalid
+check "driver uninstall invalid keep exits 1" '[ "$(run_driver --driver --action uninstall --keep bogus --report-dir "$CASE/report")" = 1 ]'
+check "driver uninstall invalid keep no events" 'head -1 "$OUT" | grep -Fq "\"type\":\"hello\"" && ! grep -qE "\"type\":\"(plan|step|log|result)\"" "$OUT" && tail -1 "$OUT" | grep -Fq "\"rc\":1" && grep -q "无效的保留组件：bogus" "$CASE/err" && [ ! -e "$CASE/report" ]'
+check "driver uninstall invalid components exits 1" '[ "$(run_driver --driver --action uninstall --components main --report-dir "$CASE/report")" = 1 ]'
+check "driver uninstall invalid components no events" 'head -1 "$OUT" | grep -Fq "\"type\":\"hello\"" && ! grep -qE "\"type\":\"(plan|step|log|result)\"" "$OUT" && tail -1 "$OUT" | grep -Fq "\"rc\":1" && grep -q "无效的卸载组件：main" "$CASE/err" && [ ! -e "$CASE/report" ]'
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"

@@ -176,6 +176,11 @@ driver_step_title() {
     extras) printf '安装 extras' ;;
     tts) printf '安装 TTS' ;;
     asr) printf '安装 ASR' ;;
+    uninstall_gateway) printf '卸载网关' ;;
+    uninstall_tts) printf '卸载 TTS' ;;
+    uninstall_stt) printf '卸载 STT' ;;
+    uninstall_asr) printf '卸载 ASR' ;;
+    purge) printf '清理程序文件' ;;
     *) printf '%s' "$1" ;;
   esac
 }
@@ -190,6 +195,11 @@ driver_step_detail() {
     extras) printf '安装到 %s' "$WS_DIR" ;;
     tts) printf '%s（端口 %s，绑定 %s）' "$TTS_DIR" "$TTS_PORT" "$TTS_HOST" ;;
     asr) printf '容器 qwen3-asr（GPU%s，端口 %s）' "$ASR_GPU" "$ASR_PORT" ;;
+    uninstall_gateway) printf '停止守护进程，移除 PM2 应用 %s 与 systemd 单元' "${PM2_NS:-nanobot}-gateway" ;;
+    uninstall_tts) printf '%s（%s）' "$TTS_NAME" "$TTS_DIR" ;;
+    uninstall_stt) printf '%s（%s）' "$STT_NAME" "$STT_DIR" ;;
+    uninstall_asr) printf '容器 qwen3-asr（保留镜像）' ;;
+    purge) printf '程序目录：%s、%s、%s、%s（数据目录：%s）' "$PREFIX" "$TTS_DIR" "$STT_DIR" "$ASR_DIR" "$([ "$PURGE_DATA" = 1 ] && echo 删除 || echo 保留)" ;;
     *) printf '' ;;
   esac
 }
@@ -387,6 +397,7 @@ driver_emit_result() {
 # install: hello → plan → step/log → result → end；参数预检失败时只有 hello → end。
 driver_action_install() {
   local rc=0
+  MODE="install"
   # Same field rules as --action validate, before screen_voice can coerce or
   # drop invalid values (resident_mode, lan_mode, tts_host).
   detect_env
@@ -406,11 +417,79 @@ driver_action_install() {
   return "$rc"
 }
 
+# ---------------------------------------------------------------- uninstall action
+driver_uninstall_validate() {
+  local k c
+  for k in $KEEP_LIST; do
+    case "$k" in
+      gateway|tts|stt|asr) ;;
+      *) printf 'install-stack: 无效的保留组件：%s\n' "$k" >&2; return 1 ;;
+    esac
+  done
+  if [ "$COMPONENTS_GIVEN" = 1 ]; then
+    case "$COMPONENTS" in
+      ''|*[!a-z,]*|,*|*,|*,,*)
+        printf 'install-stack: 无效的组件列表：%s\n' "$COMPONENTS" >&2; return 1 ;;
+    esac
+    for c in $(printf '%s' "$COMPONENTS" | tr ',' ' '); do
+      case "$c" in
+        gateway|tts|stt|asr) ;;
+        *) printf 'install-stack: 无效的卸载组件：%s\n' "$c" >&2; return 1 ;;
+      esac
+    done
+  fi
+  return 0
+}
+
+# uninstall: hello → components（检测到的本栈组件）→ plan → step/log → result → end。
+# 删除目标只来自检测/默认值，客户端传入的路径等参数在 parse_args 已忽略。
+driver_action_uninstall() {
+  local rc=0 c requested=""
+  MODE="uninstall"
+  detect_env
+  init_defaults
+  driver_uninstall_validate || return 1
+  for c in gateway tts stt asr; do
+    if "${c}_installed"; then
+      driver_emit_component "$c" 1 ""
+    else
+      driver_emit_component "$c" 0 "already_ready"
+    fi
+  done
+  if [ "$COMPONENTS_GIVEN" = 1 ]; then
+    requested="$(printf '%s' "$COMPONENTS" | tr ',' ' ')"
+  else
+    requested="gateway tts stt asr"
+  fi
+  UNINSTALL_SELECTED=""
+  UNINSTALL_PURGE=""
+  DRV_KEPT=()
+  for c in $requested; do
+    case " $KEEP_LIST " in
+      *" $c "*) DRV_KEPT+=("uninstall_$c") ;;
+      *) UNINSTALL_SELECTED+="$c " ;;
+    esac
+  done
+  for c in $UNINSTALL_SELECTED; do
+    if "${c}_installed"; then UNINSTALL_PURGE+="$c "; fi
+  done
+  build_uninstall_steps
+  driver_emit_plan
+  init_log
+  trap 'DRV_ABORT=1' USR1
+  driver_start_commands || return 1
+  if run_steps; then rc=0; else rc=$?; fi
+  driver_stop_commands
+  write_report || true
+  driver_emit_result "$rc"
+  return "$rc"
+}
+
 # driver_main: dispatch on --action; returns the action's rc and mirrors it in
 # the end event. Unknown actions are a usage error with no protocol output.
 driver_main() {
   case "$DRIVER_ACTION" in
-    detect|validate|install)
+    detect|validate|install|uninstall)
       local action="$DRIVER_ACTION" rc=0
       driver_emit_hello "$action"
       "driver_action_${action}" || rc=$?
@@ -418,7 +497,7 @@ driver_main() {
       return "$rc"
       ;;
     *)
-      printf 'install-stack: --driver 需要 --action detect|validate|install（当前：%s）\n' "${DRIVER_ACTION:-<空>}" >&2
+      printf 'install-stack: --driver 需要 --action detect|validate|install|uninstall（当前：%s）\n' "${DRIVER_ACTION:-<空>}" >&2
       return "$EXIT_USAGE"
       ;;
   esac

@@ -23,10 +23,12 @@ KEEP_LIST=""
 PURGE=0
 PURGE_DATA=0
 UNINSTALL_SELECTED=""
+UNINSTALL_PURGE=""
 UNIT_DIR="/etc/systemd/system"
 TTS_NAME="${TTS_NAME:-${PM2_NS:-nanobot}-tts}"
 STT_NAME="${STT_NAME:-${PM2_NS:-nanobot}-stt}"
 COMPONENTS="main"
+COMPONENTS_GIVEN=0
 USE_PM2=0
 PREFIX=""
 DATA_DIR=""
@@ -252,7 +254,7 @@ usage() {
   --yes                 全部使用默认值或显式参数，不再询问
   --check               只做环境检测并退出
   --driver              进入 NDJSON 驱动模式（隐含非交互）
-  --action detect|validate|install  --driver 模式的动作
+  --action detect|validate|install|uninstall  --driver 模式的动作
   --components LIST     main,extras,tts,asr（逗号分隔，默认 main）
   --pm2                 网关/TTS 交给 PM2 常驻（install-voice.sh）
   --prefix DIR          主程序安装目录
@@ -294,6 +296,26 @@ need_value() {
 }
 
 parse_args() {
+  local drv_uninstall=0 has_driver=0 prev="" a
+  for a in "$@"; do
+    [ "$a" = "--driver" ] && has_driver=1
+    if [ "$prev" = "--action" ] && [ "$a" = "uninstall" ]; then drv_uninstall=1; fi
+    prev="$a"
+  done
+  [ "$has_driver" = 1 ] && [ "$drv_uninstall" = 1 ] || drv_uninstall=0
+  # The driver's uninstall action takes only component enums and boolean
+  # options; path/port/install-form arguments from a client are ignored so
+  # deletion targets come only from detection, defaults or the session env.
+  if [ "$drv_uninstall" = 1 ]; then
+    DRV_ENV_PREFIX="$PREFIX"; DRV_ENV_DATA_DIR="$DATA_DIR"
+    DRV_ENV_TTS_DIR="$TTS_DIR"; DRV_ENV_STT_DIR="$STT_DIR"
+    DRV_ENV_ASR_DIR="$ASR_DIR"; DRV_ENV_ASR_MODEL_DIR="$ASR_MODEL_DIR"
+    DRV_ENV_GW_PORT="$GW_PORT"; DRV_ENV_WS_PORT="$WS_PORT"
+    DRV_ENV_TTS_PORT="$TTS_PORT"; DRV_ENV_TTS_HOST="$TTS_HOST"
+    DRV_ENV_ASR_GPU="$ASR_GPU"; DRV_ENV_ASR_PORT="$ASR_PORT"
+    DRV_ENV_RESIDENT_MODE="$RESIDENT_MODE"; DRV_ENV_LAN_MODE="$LAN_MODE"
+    DRV_ENV_USE_PM2="$USE_PM2"
+  fi
   while [ $# -gt 0 ]; do
     case "$1" in
       --version) MODE="version" ;;
@@ -303,7 +325,7 @@ parse_args() {
       --action) need_value "$@"; DRIVER_ACTION="$2"; shift ;;
       --yes) NONINTERACTIVE=1 ;;
       --pm2) USE_PM2=1; RESIDENT_MODE="pm2" ;;
-      --components) need_value "$@"; COMPONENTS="$2"; shift ;;
+      --components) need_value "$@"; COMPONENTS="$2"; COMPONENTS_GIVEN=1; shift ;;
       --prefix) need_value "$@"; PREFIX="$2"; shift ;;
       --data-dir) need_value "$@"; DATA_DIR="$2"; shift ;;
       --gw-port) need_value "$@"; GW_PORT="$2"; shift ;;
@@ -327,6 +349,16 @@ parse_args() {
     esac
     shift
   done
+  if [ "$drv_uninstall" = 1 ]; then
+    PREFIX="$DRV_ENV_PREFIX"; DATA_DIR="$DRV_ENV_DATA_DIR"
+    TTS_DIR="$DRV_ENV_TTS_DIR"; STT_DIR="$DRV_ENV_STT_DIR"
+    ASR_DIR="$DRV_ENV_ASR_DIR"; ASR_MODEL_DIR="$DRV_ENV_ASR_MODEL_DIR"
+    GW_PORT="$DRV_ENV_GW_PORT"; WS_PORT="$DRV_ENV_WS_PORT"
+    TTS_PORT="$DRV_ENV_TTS_PORT"; TTS_HOST="$DRV_ENV_TTS_HOST"
+    ASR_GPU="$DRV_ENV_ASR_GPU"; ASR_PORT="$DRV_ENV_ASR_PORT"
+    RESIDENT_MODE="$DRV_ENV_RESIDENT_MODE"; LAN_MODE="$DRV_ENV_LAN_MODE"
+    USE_PM2="$DRV_ENV_USE_PM2"
+  fi
   # 驱动模式自带字段级校验（validate）与协议错误，不做 CLI 级校验。
   if [ "$DRIVER" != 1 ]; then
     [ -z "$DRIVER_ACTION" ] || usage_error "--action 只能与 --driver 一起使用"
@@ -833,7 +865,13 @@ build_plan() {
   fi
 }
 
-impact_note() { printf '仅新增/更新上述应用；不修改其他 PM2 应用与 dump.pm2。'; }
+impact_note() {
+  if [ "$MODE" = "uninstall" ]; then
+    printf '仅删除本栈应用与所选目录；不修改其他 PM2 应用与 dump.pm2。'
+  else
+    printf '仅新增/更新上述应用；不修改其他 PM2 应用与 dump.pm2。'
+  fi
+}
 
 summary_text() {
   local text item i=1
@@ -1156,6 +1194,15 @@ build_steps() {
   selected asr && STEPS+=(asr)
 }
 
+build_uninstall_steps() {
+  STEPS=()
+  local c
+  for c in $UNINSTALL_SELECTED; do
+    STEPS+=("uninstall_$c")
+  done
+  [ "$PURGE" = 1 ] && STEPS+=(purge)
+}
+
 ui_textfile() {
   local title="$1" file="$2"
   case "$UI_MODE" in
@@ -1186,7 +1233,7 @@ handle_step_failure() {
 # already ready (the step event still tells already_ready from a user skip),
 # failed needs attention, aborted was stopped.
 run_steps() {
-  build_steps
+  if [ "$MODE" = "uninstall" ]; then build_uninstall_steps; else build_steps; fi
   local n=${#STEPS[@]} i name percent failed=0 stop=0 rc decision
   STATUS=()
   for ((i = 0; i < n; i++)); do
@@ -1370,11 +1417,21 @@ remove_unit() {
 }
 
 remove_dir() {
-  local d="$1" label="$2"
-  [ -n "$d" ] && [ -d "$d" ] || return 0
-  case "$d" in /|"$HOME"|"") say "拒绝删除 ${d}"; return 1 ;; esac
-  rm -rf -- "$d"
-  say "已删除 ${label}：$d"
+  local d="$1" label="${2:-}" raw="$1"
+  [ -n "$d" ] || { say "拒绝删除空路径"; return 1; }
+  # Normalize trailing slashes and "." so "/etc/" and "/etc/." hit the guard.
+  while [ "$d" != "/" ] && { [ "${d%/}" != "$d" ] || [ "${d%/.}" != "$d" ]; }; do
+    d="${d%/}"; [ -n "$d" ] || d="/"
+    [ "$d" = "/" ] && break
+    d="${d%/.}"; [ -n "$d" ] || d="/"
+  done
+  case "$d" in
+    /|/etc|/usr|/var|/opt|/root|/home|/tmp|"${HOME%/}")
+      say "拒绝删除 ${raw}"; return 1 ;;
+  esac
+  [ -d "$d" ] || return 0
+  rm -rf -- "$raw"
+  say "已删除 ${label}：${raw}"
 }
 
 remove_asr() {
@@ -1403,29 +1460,42 @@ uninstall_one() {
 }
 
 purge_files() {
-  local c
-  for c in $UNINSTALL_SELECTED; do
+  local c rc=0
+  for c in $UNINSTALL_PURGE; do
     case "$c" in
       gateway)
         case "$DATA_DIR/" in
           "$PREFIX"/*)
             if [ "$PURGE_DATA" = 1 ]; then
-              remove_dir "$DATA_DIR" "数据目录" || true
-              remove_dir "$PREFIX" "程序目录" || true
+              remove_dir "$DATA_DIR" "数据目录" || rc=1
+              remove_dir "$PREFIX" "程序目录" || rc=1
             else
               say "数据目录位于安装目录内（${DATA_DIR}），未选择删除数据，保留 ${PREFIX}"
             fi ;;
-          *) remove_dir "$PREFIX" "程序目录" || true ;;
+          *) remove_dir "$PREFIX" "程序目录" || rc=1 ;;
         esac ;;
-      tts) remove_dir "$TTS_DIR" "TTS 目录" || true ;;
-      stt) remove_dir "$STT_DIR" "STT 目录" || true ;;
-      asr) remove_dir "$ASR_DIR" "ASR 目录" || true ;;
+      tts) remove_dir "$TTS_DIR" "TTS 目录" || rc=1 ;;
+      stt) remove_dir "$STT_DIR" "STT 目录" || rc=1 ;;
+      asr) remove_dir "$ASR_DIR" "ASR 目录" || rc=1 ;;
     esac
   done
   if [ "$PURGE_DATA" = 1 ]; then
-    case "$DATA_DIR" in "$PREFIX"/*) ;; *) remove_dir "$DATA_DIR" "数据目录" || true ;; esac
+    case "$DATA_DIR" in "$PREFIX"/*) ;; *) remove_dir "$DATA_DIR" "数据目录" || rc=1 ;; esac
   fi
+  return "$rc"
 }
+
+detect_uninstall_gateway() { ! gateway_installed; }
+detect_uninstall_tts() { ! tts_installed; }
+detect_uninstall_stt() { ! stt_installed; }
+detect_uninstall_asr() { ! asr_installed; }
+detect_purge() { return 1; }
+
+run_uninstall_gateway() { uninstall_one gateway; }
+run_uninstall_tts() { uninstall_one tts; }
+run_uninstall_stt() { uninstall_one stt; }
+run_uninstall_asr() { uninstall_one asr; }
+run_purge() { purge_files; }
 
 screen_uninstall() {
   init_defaults
@@ -1456,6 +1526,7 @@ screen_uninstall() {
     UNINSTALL_SELECTED="$(ui_checklist "卸载组件" "默认全部勾选；取消勾选表示保留。" "$installed" "${args[@]}")"
   fi
   [ -n "$(printf '%s' "$UNINSTALL_SELECTED" | tr -d ' ')" ] || { say "未选择任何组件"; return 0; }
+  UNINSTALL_PURGE="$UNINSTALL_SELECTED"
   labels="$UNINSTALL_SELECTED"
 
   if [ "$NONINTERACTIVE" = 0 ] && [ -t 0 ]; then
@@ -1484,7 +1555,7 @@ screen_uninstall() {
     say "卸载：$c"
     uninstall_one "$c" || failed=1
   done
-  [ "$PURGE" = 1 ] && purge_files
+  if [ "$PURGE" = 1 ]; then purge_files || failed=1; fi
   say "卸载完成$([ "$failed" = 1 ] && echo '（存在失败项，见上）' || echo '')"
   return "$failed"
 }
