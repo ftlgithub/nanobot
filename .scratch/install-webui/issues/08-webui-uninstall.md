@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-webui-uninstall
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/10
@@ -39,7 +39,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - 结论：PASS_WITH_RISK（full，7/7）→ ready-to-merge
 - head：`04061fa34`（PR #10 merge commit，parents `7a7fd5e7d` + `5933e3470`；base `sync/v0.4.2` 5933e3470；9 文件 +1878/−56，非测试 6 文件 +1012/−53；交接 `QA: full`）
 - 复核：delta 仅解冲突合并——`app.js` +31（合入 ticket 10 已验 result 屏 `schedulePoll()`/`clearError`/`pollOnce`/`downloadReport`）与 `test_state.mjs` +275（incoming harness + 两侧用例），`state.js`/`styles.css`/server/其余测试零改动；`loadState` 同时保留 result `schedulePoll()` 与 detect `needsDetect()`；`updateProgressView()` 内 `const uninstall` 仍在（app.js:1014）
@@ -110,3 +110,7 @@ design-delta: 顶栏胶囊模式切换+切换确认重置 通过(未改动，合
 ### 证据
 - `~/.orca/bots/qa-butler/evidence/qa-iw08-04061fa34/`：`SUMMARY.md`、`brief.txt`、`delta-stat.txt`/`delta-code.diff`、`merge-tree-check.txt`、`node-test.log`（38/38）、`unittest-py3.log`/`unittest-python3.11.log`（41/41）、`unittest-python3.12.log`+`unittest-py312-rerun1/2.log`（既有 flaky）、`http-probe.log`+`http-probe-results.json`（84/84）、`real-driver-probe.log`+`real-driver-results.json`（27/28）、`ui-probe.log`+`ui-probe-results.json`（42/42）、`t10/ui-probe-t10.log`+`t10/ui-probe-results.json`（20/20）、截图 `01`–`17`/`proto-*`/`t10/01`–`06`、`cpA-node.log`/`cpB-node.log`/`cpC-node.log`、`pr10.json`/`pr10-files.json`/`pr10-graphql.json`
 - 隔离 worktree `/Users/ftl/.qa-nanobot-iw08-04061fa34`（head `04061fa34`）
+
+## Outcome
+
+MR !10 merged by merge-butler at 4417feb6d (head 04061fa34, base sync/v0.4.2); tests: node --test packaging/webui/tests/test_state.mjs 38/38 PASS + python3.11 -m unittest discover -s packaging/webui/tests -p 'test_*.py' 41/41 PASS, verified on clean worktrees of both head 04061fa34 and merge commit 4417feb6d
