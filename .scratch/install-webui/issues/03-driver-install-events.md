@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-driver-install-events
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/5 head `34adf8438`（base `sync/v0.4.2`）
@@ -41,7 +41,7 @@
 
 ## 交接
 
-- 阶段：qa → merge（QA 复验通过，待 merge-butler 合并）
+- 阶段：merge → done
 - 结论：PASS_WITH_RISK（full，5/5）；本轮为测试增量返工，上轮 2 条 P3（仓库缺 install 预检/KILL 兜底用例、5 条 review thread 未 resolve）已闭环
 - head：`34adf8438`（PR #5，base `sync/v0.4.2`；增量仅 `packaging/tests/install-stack.test.sh` +71/−0，production 未动）
 - 独立复测：隔离 worktree head 全量 PASS=127 FAIL=0；独立探针 53/53；新用例定向 20/0；反证 ×2：删 install 预检→11/11 新预检断言红，禁 KILL→2 断言红（TERM-ignored no leftover / group gone）
@@ -99,3 +99,7 @@ design-delta: n/a
 - 2026-12-19 merge gate GATE FAIL（github PR #5 `issuecomment-7868270144`，5 条未 resolve threads，head `4d1832e7d`）→ `changes-requested`：3 条 outdated（共享 `run_steps` 循环 / 有界 KILL / 报告 skipped 词汇，前轮已修，dev 回帖 resolve）；2 条 current 代码类（`install-stack-driver.sh:396` install 预检复用 validate 字段检查；`install-stack.test.sh:695` 补 `trap '' TERM` KILL 兜底用例）。
 - 2026-12-19 返工派工：worker `ctx_7397c3b4d312`（`opencode-go/deepseek-v4.1-flash`），复用原 worktree `/Users/ftl/orca/workspaces/nanobot/03-driver-install-events`，定向只修上述 2 条 current code threads；允许改动面 `packaging/install-stack-driver.sh`、`packaging/install-stack.sh`、`packaging/tests/install-stack.test.sh`；PR #5 自动更新，不新建 MR。
 - 2026-12-19 第四次返工完成（dispatch `ctx_7397c3b4d312`，deepseek-v4.1-flash）：production 预检/KILL 代码 `4d1832e7d` 已有，worker 仅补 `packaging/tests/install-stack.test.sh`（+71）并 push `34adf8438`（PR #5 自动更新）；全量 PASS=127 FAIL=0，反证删预检 FAIL=10 / 禁 KILL FAIL=2。5 条 review thread 全部回帖并 resolve，票端口 pass 置 `in-review`。
+
+## Outcome
+
+MR !5 merged by merge-butler at 76f24d989 (head 34adf8438) into sync/v0.4.2; tests: bash packaging/tests/install-stack.test.sh PASS=127 FAIL=0 at head and merge commit; gate OK 5/5 threads
