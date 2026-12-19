@@ -5,7 +5,6 @@ import os
 import socket
 import sys
 import tempfile
-import time
 
 from .auth import Auth
 from .http import InstallerHTTPServer, RequestLog
@@ -20,7 +19,7 @@ def parse_args(argv):
     parser = argparse.ArgumentParser(prog="installer-webui", description="安装向导 WebUI 服务")
     parser.add_argument("--bind", default="0.0.0.0", help="绑定地址（默认 0.0.0.0）")
     parser.add_argument("--port", type=int, default=8090, help="监听端口（默认 8090，0 为随机空闲端口）")
-    parser.add_argument("--keep-alive", action="store_true", help="不因空闲而退出")
+    parser.add_argument("--keep-alive", action="store_true", help="会话不因空闲而过期")
     parser.add_argument("--static-dir", default=os.path.join(HERE, "static"), help="静态资源目录")
     parser.add_argument("--log-file", default="", help="请求日志路径（默认写到临时目录）")
     parser.add_argument("--idle-timeout", type=float, default=900.0, help="会话空闲超时秒数")
@@ -57,8 +56,7 @@ def _addresses(host):
     return unique
 
 
-def print_banner(host, port, token, log_path):
-    addresses = _addresses(host)
+def print_banner(host, port, token, log_path, addresses):
     lines = ["安装向导 WebUI 已启动"]
     for address in addresses:
         lines.append("  访问地址: http://%s:%d/?token=%s" % (_url_host(address), port, token))
@@ -81,11 +79,13 @@ def main(argv=None):
     if not os.path.isfile(driver_bin) or not os.access(driver_bin, os.X_OK):
         print("installer-webui: 驱动脚本不存在或不可执行：%s（可用 INSTALL_STACK_BIN 指定）" % driver_bin, file=sys.stderr)
         return 2
-    log_path = args.log_file or os.path.join(
-        tempfile.gettempdir(),
-        "installer-webui-%s-%d.log" % (time.strftime("%Y%m%d-%H%M%S"), os.getpid()),
-    )
-    log = RequestLog(log_path)
+    try:
+        log_path = args.log_file or os.path.join(tempfile.mkdtemp(prefix="installer-webui-"), "server.log")
+        log = RequestLog(log_path)
+    except OSError as exc:
+        print("installer-webui: 无法打开请求日志：%s" % exc, file=sys.stderr)
+        return 1
+    addresses = _addresses(args.bind)
     try:
         httpd = InstallerHTTPServer(
             (args.bind, args.port),
@@ -95,13 +95,14 @@ def main(argv=None):
             driver=Driver(driver_bin),
             static_dir=args.static_dir,
             log=log,
+            allowed_hosts=set(addresses) | {"localhost", "127.0.0.1", "::1"},
         )
     except OSError as exc:
         log.close()
         print("installer-webui: 无法监听 %s:%s：%s" % (args.bind, args.port, exc), file=sys.stderr)
         return 1
     try:
-        print_banner(args.bind, httpd.server_port, token, log_path)
+        print_banner(args.bind, httpd.server_port, token, log_path, addresses)
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass

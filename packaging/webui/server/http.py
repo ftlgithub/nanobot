@@ -84,7 +84,10 @@ class RequestLog:
 
     def __init__(self, path=None):
         self._lock = threading.Lock()
-        self._stream = open(path, "a", encoding="utf-8", buffering=1) if path else None
+        self._stream = None
+        if path:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW
+            self._stream = os.fdopen(os.open(path, flags, 0o600), "a", encoding="utf-8", buffering=1)
 
     def write(self, line):
         stamp = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -111,19 +114,21 @@ class _AppServer(Protocol):
     static_dir: str
     log: RequestLog
     server_port: int
+    allowed_hosts: frozenset
 
 
 class InstallerHTTPServer(http.server.ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, *, auth, state, tasks, driver, static_dir, log):
+    def __init__(self, address, *, auth, state, tasks, driver, static_dir, log, allowed_hosts):
         self.auth = auth
         self.state = state
         self.tasks = tasks
         self.driver = driver
         self.static_dir = os.path.realpath(static_dir)
         self.log = log
+        self.allowed_hosts = frozenset(allowed_hosts)
         super().__init__(address, InstallerRequestHandler)
 
 
@@ -207,11 +212,13 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
             if end < 0:
                 return False
             try:
-                ipaddress.IPv6Address(value[1:end])
+                ip = ipaddress.IPv6Address(value[1:end])
             except ValueError:
                 return False
             rest = value[end + 1:]
-            return rest == "" or (rest.startswith(":") and rest[1:].isdigit())
+            if rest and not (rest.startswith(":") and rest[1:].isdigit()):
+                return False
+            return str(ip) in self.app.allowed_hosts
         name, sep, port = value.rpartition(":")
         if not sep:
             name, port = value, ""
@@ -220,18 +227,21 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
         if name == "localhost":
             return True
         try:
-            ipaddress.ip_address(name)
+            ip = ipaddress.ip_address(name)
         except ValueError:
             return False
-        return True
+        return str(ip) in self.app.allowed_hosts
 
     def _host_guard(self, is_api):
         if self._host_ok():
             return True
+        # The body has not been read; close so a reused HTTP/1.1 connection
+        # cannot parse it as the next request.
+        self.close_connection = True
         if is_api:
-            self._error(403, "bad_host", "Host 必须是本机 IP 字面量或 localhost")
+            self._error(403, "bad_host", "Host 必须是本机 IP 字面量或 localhost", close=True)
         else:
-            self._page(403, ERROR_PAGE)
+            self._page(403, ERROR_PAGE, {"Connection": "close"})
         return False
 
     # ------------------------------------------------------------ GET
@@ -323,7 +333,9 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
             return
         try:
             payload = json.loads(raw.decode("utf-8")) if raw else {}
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (ValueError, RecursionError):
+            # ValueError covers UnicodeDecodeError, JSONDecodeError and the
+            # integer-literal digit limit; deep nesting raises RecursionError.
             self._error(400, "bad_json", "请求体不是合法 JSON")
             return
         try:

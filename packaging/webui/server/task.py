@@ -6,7 +6,6 @@ in this ticket; the install/uninstall task grows on the same slot and decoder.
 """
 
 import json
-import re
 import subprocess
 import threading
 
@@ -34,10 +33,10 @@ FIELD_FLAGS = (
 )
 FIELD_NAMES = frozenset(name for name, _ in FIELD_FLAGS)
 PORT_FIELDS = frozenset({"gw_port", "ws_port", "tts_port", "asr_port", "asr_gpu"})
-ENUM_PATTERNS = {
-    "components": re.compile(r"[a-z,]+"),
-    "resident_mode": re.compile(r"[a-z]+"),
-    "lan_mode": re.compile(r"[a-z]+"),
+COMPONENT_VALUES = ("main", "extras", "tts", "asr")
+ENUM_VALUES = {
+    "resident_mode": ("pm2", "manual"),
+    "lan_mode": ("on", "off"),
 }
 
 
@@ -70,9 +69,15 @@ def clean_fields(payload):
             raise FieldError("字段 %s 不能以 - 开头" % name)
         if name in PORT_FIELDS and not text.isdigit():
             raise FieldError("字段 %s 必须是数字" % name)
-        pattern = ENUM_PATTERNS.get(name)
-        if pattern is not None and not pattern.fullmatch(text):
-            raise FieldError("字段 %s 含有非法字符" % name)
+        if name == "components":
+            parts = text.split(",")
+            if len(parts) != len(set(parts)) or any(part not in COMPONENT_VALUES for part in parts):
+                raise FieldError(
+                    "字段 components 只允许 %s，逗号分隔且不重复" % ",".join(COMPONENT_VALUES)
+                )
+        allowed = ENUM_VALUES.get(name)
+        if allowed is not None and text not in allowed:
+            raise FieldError("字段 %s 只允许 %s" % (name, "|".join(allowed)))
         clean[name] = text
     return clean
 

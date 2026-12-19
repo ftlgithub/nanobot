@@ -26,7 +26,7 @@ usage() {
 选项:
   --port N       监听端口（默认 8090；0 表示随机空闲端口）
   --bind ADDR    绑定地址（默认 0.0.0.0）
-  --keep-alive   空闲 15 分钟也不退出
+  --keep-alive   会话不因空闲而过期
   --help         打印本帮助
 EOF
 }

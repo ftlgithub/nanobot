@@ -21,7 +21,9 @@ class Auth:
     def __init__(self, token, idle_timeout: Optional[float] = DEFAULT_IDLE_TIMEOUT, clock=time.monotonic):
         if not token:
             raise ValueError("token must not be empty")
-        self._token = token
+        # Bytes, not str: compare_digest only accepts ASCII str, so a non-ASCII
+        # token from the query string would raise TypeError in the handler.
+        self._token = token.encode("utf-8")
         self._idle_timeout = idle_timeout
         self._clock = clock
         self._lock = threading.Lock()
@@ -38,7 +40,7 @@ class Auth:
         if not token:
             return None
         with self._lock:
-            if self._consumed or not secrets.compare_digest(token, self._token):
+            if self._consumed or not secrets.compare_digest(token.encode("utf-8"), self._token):
                 return None
             self._consumed = True
             session = secrets.token_urlsafe(32)

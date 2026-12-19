@@ -12,6 +12,7 @@ import json
 import os
 import queue
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -223,7 +224,7 @@ class LauncherTests(unittest.TestCase):
         try:
             self.assertTrue(os.path.isfile(log_path), log_path)
         finally:
-            os.unlink(log_path)
+            shutil.rmtree(os.path.dirname(log_path), ignore_errors=True)
 
     def test_loopback_bind_has_no_lan_warning(self):
         lines = self._banner("127.0.0.1")
@@ -256,6 +257,12 @@ class HttpTests(unittest.TestCase):
             self.assertNotIn(server.token, reused.text())
             self.assertNotIn("not-the-token", bogus.text())
             self.assertNotIn("INDEX-MARKER", reused.text())
+
+    def test_non_ascii_token_gets_error_page_instead_of_disconnect(self):
+        with InstallerServer() as server:
+            response = server.request("GET", "/?token=%C3%A9")
+            self.assertEqual(response.status, 403)
+            self.assertEqual(response.headers["content-type"], "text/html; charset=utf-8")
 
     def test_api_requires_session(self):
         with InstallerServer() as server:
@@ -301,6 +308,47 @@ class HttpTests(unittest.TestCase):
                 cookie=cookie,
             )
             self.assertEqual(same_origin.status, 200)
+
+    def test_host_must_be_local_ip_literal_or_localhost(self):
+        with InstallerServer() as server:
+            cookie = server.exchange()
+            external = "8.8.8.8:%d" % server.port
+            rejected = server.request(
+                "POST",
+                "/api/detect",
+                body="{}",
+                headers={"Host": external, "Origin": "http://" + external},
+                cookie=cookie,
+            )
+            self.assertEqual(rejected.status, 403)
+            localhost = "localhost:%d" % server.port
+            accepted = server.request(
+                "POST",
+                "/api/detect",
+                body="{}",
+                headers={"Host": localhost, "Origin": "http://" + localhost},
+                cookie=cookie,
+            )
+            self.assertEqual(accepted.status, 200)
+
+    def test_bad_host_post_closes_connection_instead_of_reparsing_body(self):
+        with InstallerServer() as server:
+            smuggled = "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n\r\n" % server.port
+            request = (
+                "POST /api/detect HTTP/1.1\r\nHost: evil.example\r\n"
+                "Content-Type: application/json\r\nContent-Length: %d\r\n\r\n%s"
+                % (len(smuggled), smuggled)
+            )
+            with socket.create_connection(("127.0.0.1", server.port), timeout=5) as sock:
+                sock.sendall(request.encode("ascii"))
+                data = b""
+                while True:
+                    chunk = sock.recv(4096)
+                    if not chunk:
+                        break
+                    data += chunk
+            self.assertEqual(data.count(b"HTTP/1.1 "), 1)
+            self.assertIn(b"HTTP/1.1 403", data)
 
     def test_detect_returns_structured_result_and_stores_it(self):
         with InstallerServer() as server:
@@ -360,6 +408,36 @@ class HttpTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status, 400, payload)
             self.assertIsNone(server.stub("argv.last"))
+
+    def test_enum_fields_accept_only_known_values(self):
+        with InstallerServer() as server:
+            cookie = server.exchange()
+
+            def post(payload):
+                return server.request("POST", "/api/validate", body=json.dumps(payload), cookie=cookie)
+
+            accepted = post({"resident_mode": "pm2", "components": "main,tts", "lan_mode": "off"})
+            self.assertEqual(accepted.status, 200)
+            argv = server.stub_argv()
+            self.assertEqual(argv[argv.index("--resident") + 1], "pm2")
+            self.assertEqual(argv[argv.index("--components") + 1], "main,tts")
+            self.assertEqual(argv[argv.index("--lan") + 1], "off")
+            for payload in (
+                {"resident_mode": "zzz"},
+                {"components": ",,,"},
+                {"components": "zzz"},
+                {"components": "main,main"},
+                {"lan_mode": "maybe"},
+            ):
+                self.assertEqual(post(payload).status, 400, payload)
+
+    def test_hostile_json_bodies_get_400_without_dropping_connection(self):
+        with InstallerServer() as server:
+            cookie = server.exchange()
+            for body in ("1" * 5000, "[" * 10000 + "]" * 10000):
+                response = server.request("POST", "/api/detect", body=body, cookie=cookie)
+                self.assertEqual(response.status, 400, body[:8])
+                self.assertEqual(response.json()["error"], "bad_json")
 
     def test_static_files_are_served_within_root(self):
         with InstallerServer() as server:
@@ -430,6 +508,27 @@ class HttpTests(unittest.TestCase):
             self.assertIn("GET / 303", log)
             self.assertIn("POST /api/detect 200", log)
             self.assertIn("GET /api/state 200", log)
+
+    def test_log_file_refuses_symlinks_and_is_private(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            victim = os.path.join(tmp, "victim.txt")
+            write(victim, "KEEP")
+            link = os.path.join(tmp, "requests.log")
+            os.symlink(victim, link)
+            env = dict(os.environ, INSTALLER_WEBUI_TOKEN=TOKEN, INSTALL_STACK_BIN=STUB_DRIVER)
+            proc = subprocess.run(
+                [sys.executable, "-m", "server", "--port", "0", "--log-file", link],
+                cwd=WEBUI_DIR,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            with open(victim, encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), "KEEP")
+        with InstallerServer() as server:
+            self.assertEqual(os.stat(server.log_path).st_mode & 0o777, 0o600)
 
     def test_concurrent_driver_start_returns_409(self):
         with InstallerServer() as server:
