@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-webui-uninstall
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/10
@@ -39,21 +39,22 @@
 
 ## 交接
 
-- 阶段：dev（返工收口）→ review
-- 结论：返工完成——Blocker `app.js:1010` 已修（`updateProgressView()` 内 `const uninstall = app.state.mode === "uninstall"`，head `7a7fd5e7d`），新增安装/卸载进度屏 DOM 回归用例 2 条；前端 34/34、HTTP 41/41
-- 改动面：`packaging/webui/app/`、`packaging/webui/tests/`
-- 验证：worker 自报 `node --test packaging/webui/tests/test_state.mjs` 34/34 pass（原 32 + 2 进度屏 DOM 用例）；`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` 41/41 OK；未做真实浏览器逐屏视觉对照
-- 线程：PR #10 review threads 1 未 resolve（`PRRT_kwDOTbCFTc7GiRS_` @ `app.js:1011`，代码类，worker 已按 thread 意见修复并有回归测试覆盖，待 reviewer 复核 resolve）
-- 风险：真实浏览器逐屏视觉对照未做，留 09/QA
+- 阶段：review → qa
+- 结论：返工增量复评 **APPROVE（建议）**——上轮 Blocker `app.js:1010/1011` `uninstall` 未定义已修（`updateProgressView()` 内 `const uninstall = app.state.mode === "uninstall"`，head `7a7fd5e7d`），新增安装/卸载进度屏 DOM 回归用例 2 条；前端 34/34、HTTP 41/41
+- 改动面：`packaging/webui/app/`、`packaging/webui/tests/`（返工 delta 2 文件 +93/−0）
+- 验证：隔离 worktree @ `7a7fd5e7d` 前端 `node --test test_state.mjs` 34/34、`python3 -m unittest discover` 41/41（Python 3.9.6）；反证删该行→#32/#33 恰 2 红 `ReferenceError: uninstall is not defined`（32/34），恢复 34/34（修复与回归用例均承重）
+- 线程：PR #10 我开的 thread `PRRT_kwDOTbCFTc7GiRS_`（@ `app.js:1011`）已 resolve，无未解决 conversation
+- 风险：真实浏览器逐屏视觉对照未做，留 09/QA；无 CI，merge-butler 在 head 复测
 - QA: full
 - 链接：https://github.com/ftlgithub/nanobot/pull/10
 
 ## Review Digest
-- 改动面：app.js/state.js/styles.css + server http/state/task + tests（9 文件；非测试 6 文件 +1011/−53）
+- 改动面：app.js/state.js/styles.css + server http/state/task + tests（9 文件；非测试 6 文件 +1012/−53）
+- 返工 delta：app.js +1（updateProgressView 内定义 uninstall）、test_state.mjs +92（2 条安装/卸载进度屏 DOM 回归）
 - 风险点：进度屏渲染（安装/卸载共用）、数据目录二次确认前后端口径、客户端路径拒绝
-- 建议先测（返工后）：启动卸载任务→进度屏渲染/日志轮询/失败重试/刷新恢复；模式切换重置；`data_dir` 字段 400
+- 建议先测：启动卸载任务→进度屏渲染/日志轮询/失败重试/刷新恢复；模式切换重置；`data_dir` 字段 400
 - 已知未覆盖：真实浏览器逐屏视觉对照未做
-- Blocker：`app.js:1010` 引用未定义的 `uninstall`，进度屏渲染即抛 ReferenceError，验收 5 不满足（返工已修 head `7a7fd5e7d`）
+- Blocker：上轮 `app.js:1010` `uninstall` 未定义已修（head `7a7fd5e7d`），反证删行→2 红证实承重，已 resolve thread；本次 APPROVE
 - 反证：删服务端二次确认 gate / 放行 `data_dir` 字段各恰红 1 条；HTTP 41/41 + 前端 34/34 全绿
 - QA 建议：full（复评进度屏 DOM 路径 + 补 uninstall.html 视觉对照）
 
