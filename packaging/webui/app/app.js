@@ -7,11 +7,12 @@
 // through textContent, never innerHTML.
 
 import {
-  ACTIVE_SCREENS,
   COMPONENT_ORDER,
   FIELDS,
   availability,
   canContinue,
+  canNavigate,
+  canStart,
   choiceModel,
   confirmModel,
   detectModel,
@@ -20,7 +21,11 @@ import {
   formPayload,
   hostLine,
   initialView,
+  logLinesModel,
   paramsModel,
+  progressModel,
+  resultModel,
+  screenOf,
   stepsModel,
   summaryModel,
 } from "./state.js";
@@ -32,13 +37,19 @@ const summaryRoot = document.getElementById("summary");
 const summaryNote = document.getElementById("summary-note");
 const errorRoot = document.getElementById("app-error");
 
+const POLL_MS = 250;
+
 const app = {
   state: null,
   view: null,
-  nodes: { fieldErrors: new Map(), orphans: null, next: null },
+  nodes: { fieldErrors: new Map(), orphans: null, next: null, start: null },
   busy: null,
   validating: false,
   queued: false,
+  pollTimer: null,
+  taskCommandBusy: false,
+  progressNodes: null,
+  log: null,
 };
 
 function el(tag, attrs = {}, ...children) {
@@ -81,6 +92,21 @@ async function api(path, payload) {
   }
 }
 
+async function apiText(path) {
+  try {
+    const response = await fetch(path, { method: "GET", headers: {} });
+    let text = "";
+    try {
+      text = await response.text();
+    } catch {
+      text = "";
+    }
+    return { status: response.status, text };
+  } catch {
+    return { status: 0, text: "" };
+  }
+}
+
 // ---------------------------------------------------------------- errors
 
 function showError(message) {
@@ -91,12 +117,25 @@ function clearError() {
   errorRoot.replaceChildren();
 }
 
+function stopPolling() {
+  if (app.pollTimer) {
+    clearTimeout(app.pollTimer);
+    app.pollTimer = null;
+  }
+}
+
 function showFatal(title, message) {
+  stopPolling();
   app.view = null;
+  app.progressNodes = null;
   stepsRoot.replaceChildren();
   summaryRoot.replaceChildren();
   summaryNote.textContent = "";
   screensRoot.replaceChildren(el("div", { class: "card" }, el("h2", {}, title), el("p", { class: "hint" }, message)));
+}
+
+function showClosed() {
+  showFatal("安装向导已关闭", "服务已停止，可以关闭此页面。");
 }
 
 function handleFailure(response, fallback) {
@@ -105,7 +144,7 @@ function handleFailure(response, fallback) {
     return;
   }
   if (response.status === 0) {
-    showError("无法连接安装向导服务，请确认服务仍在运行。");
+    showClosed();
     return;
   }
   showError((response.body && response.body.message) || fallback);
@@ -114,6 +153,7 @@ function handleFailure(response, fallback) {
 // ---------------------------------------------------------------- server
 
 async function loadState() {
+  stopPolling();
   const response = await api("/api/state");
   if (response.status !== 200) {
     handleFailure(response, "读取页面状态失败");
@@ -122,7 +162,12 @@ async function loadState() {
   app.state = response.body;
   app.view = initialView(app.state);
   renderAll();
-  if (detectModel(app.state).empty) await runDetect();
+  if (app.view.screen === "progress") {
+    await syncLog();
+    schedulePoll();
+  } else if (app.view.screen === "detect" && detectModel(app.state).empty) {
+    await runDetect();
+  }
 }
 
 async function runDetect() {
@@ -174,6 +219,109 @@ async function validate() {
   }
 }
 
+async function startInstall() {
+  if (app.busy || !app.view || app.view.screen !== "summary") return;
+  app.busy = "start";
+  renderScreen();
+  const response = await api("/api/task", { action: "start" });
+  app.busy = null;
+  if (response.status === 200 || response.status === 409) {
+    clearError();
+    await loadState();
+    return;
+  }
+  handleFailure(response, "启动安装任务失败");
+  if (app.view) renderScreen();
+}
+
+// ---------------------------------------------------------------- polling
+
+function schedulePoll() {
+  if (app.pollTimer) return;
+  app.pollTimer = setTimeout(pollOnce, POLL_MS);
+}
+
+async function pollOnce() {
+  app.pollTimer = null;
+  if (!app.view || app.view.screen !== "progress") return;
+  const response = await api("/api/state");
+  if (response.status !== 200) {
+    if (response.status === 0) showClosed();
+    else handleFailure(response, "读取任务状态失败");
+    return;
+  }
+  app.state = response.body;
+  const nextScreen = screenOf(app.state);
+  if (nextScreen !== "progress") {
+    app.view = initialView(app.state);
+    renderAll();
+    stopPolling();
+    return;
+  }
+  await syncLog();
+  updateProgressView();
+  if (app.view && app.view.screen === "progress") schedulePoll();
+}
+
+function resetLogState() {
+  app.log = {
+    offset: 0,
+    autoScroll: true,
+    syncing: false,
+    again: false,
+    toggle: null,
+  };
+}
+
+function appendLogLines(lines) {
+  if (!app.log || !app.progressNodes || !app.progressNodes.log) return;
+  const node = app.progressNodes.log;
+  const entries = logLinesModel(lines);
+  for (const entry of entries) {
+    node.append(el("div", entry.tone ? { class: entry.tone } : {}, entry.text));
+  }
+  if (entries.length && app.log.autoScroll && typeof node.scrollHeight === "number") {
+    node.scrollTop = node.scrollHeight;
+  }
+}
+
+async function syncLog() {
+  if (!app.log) return;
+  if (app.log.syncing) {
+    app.log.again = true;
+    return;
+  }
+  app.log.syncing = true;
+  try {
+    do {
+      app.log.again = false;
+      const task = app.state && app.state.task;
+      if (!task || !app.progressNodes) break;
+      const target = Number(task.log_offset) || 0;
+      while (app.log.offset < target) {
+        const response = await api(`/api/log?offset=${app.log.offset}`);
+        if (response.status !== 200 || !response.body) break;
+        appendLogLines(response.body.lines || []);
+        const next = Number(response.body.next_offset);
+        if (!Number.isFinite(next) || next <= app.log.offset) break;
+        app.log.offset = next;
+      }
+    } while (app.log.again);
+  } finally {
+    app.log.syncing = false;
+  }
+}
+
+function toggleAutoScroll() {
+  if (!app.log) return;
+  app.log.autoScroll = !app.log.autoScroll;
+  if (app.log.toggle) app.log.toggle.textContent = app.log.autoScroll ? "暂停自动滚动" : "恢复自动滚动";
+  if (app.log.autoScroll && app.progressNodes && app.progressNodes.log) {
+    const node = app.progressNodes.log;
+    if (typeof node.scrollHeight === "number") node.scrollTop = node.scrollHeight;
+  }
+}
+
 // ---------------------------------------------------------------- render
 
 function renderAll() {
@@ -186,7 +334,7 @@ function renderAll() {
 
 function renderSteps() {
   stepsRoot.replaceChildren(
-    ...stepsModel(app.view.screen).map((step) =>
+    ...stepsModel(app.view.screen, app.state).map((step) =>
       el(
         "button",
         {
@@ -201,7 +349,7 @@ function renderSteps() {
 }
 
 function go(screen) {
-  if (!app.view || !ACTIVE_SCREENS.includes(screen)) return;
+  if (!app.view || screen === app.view.screen || !canNavigate(screen, app.state)) return;
   app.view.screen = screen;
   if (screen === "params") app.view.validated = false;
   clearError();
@@ -211,8 +359,16 @@ function go(screen) {
 
 function renderScreen() {
   if (!app.view) return;
-  app.nodes = { fieldErrors: new Map(), orphans: null, next: null };
-  const builders = { detect: renderDetect, select: renderSelect, params: renderParams, summary: renderConfirm };
+  app.nodes = { fieldErrors: new Map(), orphans: null, next: null, start: null };
+  app.progressNodes = null;
+  const builders = {
+    detect: renderDetect,
+    select: renderSelect,
+    params: renderParams,
+    summary: renderConfirm,
+    progress: renderProgress,
+    result: renderResult,
+  };
   screensRoot.replaceChildren(builders[app.view.screen]());
   updateActions();
 }
@@ -412,14 +568,29 @@ function syncErrors() {
 const ORPHAN_LABELS = { metax_image: "ASR 镜像" };
 
 function updateActions() {
-  if (!app.nodes.next || !app.view) return;
-  app.nodes.next.disabled = Boolean(app.busy) || !canContinue(app.view.screen, app.state, app.view);
+  if (!app.view) return;
+  if (app.nodes.next) {
+    app.nodes.next.disabled = Boolean(app.busy) || !canContinue(app.view.screen, app.state, app.view);
+  }
+  if (app.nodes.start) {
+    app.nodes.start.disabled = Boolean(app.busy) || !canStart(app.state, app.view);
+  }
 }
 
 // ---------------------------------------------------------------- summary screen
 
 function renderConfirm() {
   const model = confirmModel(app.state, app.view);
+  const start = el(
+    "button",
+    {
+      class: "btn primary",
+      disabled: Boolean(app.busy) || !canStart(app.state, app.view),
+      on: { click: startInstall },
+    },
+    app.busy === "start" ? "启动中…" : "开始安装",
+  );
+  app.nodes.start = start;
   return el(
     "div",
     {},
@@ -441,9 +612,295 @@ function renderConfirm() {
     ),
     actionRow(
       el("button", { class: "btn", on: { click: () => go("params") } }, "返回修改"),
-      el("button", { class: "btn primary", disabled: true }, "开始安装"),
+      start,
     ),
-    el("p", { class: "hint" }, "当前版本只覆盖检测、选择、参数与确认；执行安装请在服务器终端运行 install-stack.sh。"),
+  );
+}
+
+// ---------------------------------------------------------------- progress screen
+
+function renderProgress() {
+  resetLogState();
+  const model = progressModel(app.state);
+  const bar = el("i", {});
+  const hint = el("p", { class: "hint" }, model.hint);
+  const steps = el("div", {});
+  const failure = el("div", {});
+  const log = el("div", { class: "log" });
+  const toggle = el(
+    "button",
+    { class: "btn", on: { click: toggleAutoScroll } },
+    "暂停自动滚动",
+  );
+  app.log.toggle = toggle;
+  app.progressNodes = { bar, hint, steps, failure, log, toggle };
+  const view = el(
+    "div",
+    {},
+    el("h1", {}, "正在安装"),
+    el("p", { class: "lede" }, "可以关闭页面，任务在服务器上继续；重新打开会恢复进度。"),
+    failure,
+    el("div", { class: "card" }, el("div", { class: "bars" }, bar), hint, steps),
+    el(
+      "div",
+      { class: "card" },
+      el("h2", {}, "实时日志"),
+      log,
+      el("div", { class: "actions" }, toggle),
+    ),
+  );
+  updateProgressView();
+  return view;
+}
+
+function updateProgressView() {
+  if (!app.progressNodes || !app.view || app.view.screen !== "progress") return;
+  const pn = app.progressNodes;
+  const model = progressModel(app.state);
+  if (pn.bar && pn.bar.style) pn.bar.style.width = `${model.percent}%`;
+  pn.hint.textContent = model.hint;
+  pn.steps.replaceChildren(
+    ...model.steps.map((step) =>
+      el(
+        "div",
+        { class: "step" },
+        el("span", { class: "name" }, step.name),
+        el("span", { class: "msg" }, step.msg),
+        pill(step.pill),
+      ),
+    ),
+  );
+  if (model.failure) {
+    pn.failure.replaceChildren(
+      el(
+        "div",
+        { class: "card" },
+        el("h2", {}, model.failure.title),
+        el("div", { class: "note" }, model.failure.message),
+        actionRow(
+          ...model.failure.actions.map((action) =>
+            el(
+              "button",
+              {
+                class: action.id === "abort" ? "btn danger" : action.id === "retry" ? "btn primary" : "btn",
+                disabled: Boolean(app.taskCommandBusy),
+                on: { click: () => onFailureAction(action.id) },
+              },
+              action.label,
+            ),
+          ),
+        ),
+      ),
+    );
+  } else {
+    pn.failure.replaceChildren();
+  }
+}
+
+function onFailureAction(actionId) {
+  if (actionId === "view-log") {
+    if (app.progressNodes && app.progressNodes.log && app.progressNodes.log.scrollIntoView) {
+      app.progressNodes.log.scrollIntoView({ block: "nearest" });
+    }
+    return;
+  }
+  sendTaskCommand(actionId);
+}
+
+async function sendTaskCommand(action) {
+  if (app.taskCommandBusy) return;
+  app.taskCommandBusy = true;
+  updateProgressView();
+  const response = await api("/api/task", { action });
+  app.taskCommandBusy = false;
+  if (response.status === 200) {
+    clearError();
+  } else if (response.status === 0) {
+    showClosed();
+    return;
+  } else {
+    handleFailure(response, "发送任务指令失败");
+  }
+  if (app.view && app.view.screen === "progress") {
+    updateProgressView();
+    schedulePoll();
+  }
+}
+
+// ---------------------------------------------------------------- result screen
+
+function kvRow(label, value, copyValue) {
+  return el(
+    "div",
+    { class: "kv" },
+    el("span", { class: "k" }, label),
+    el("span", { class: "v" }, value),
+    el(
+      "button",
+      {
+        class: "copy",
+        disabled: !copyValue,
+        on: { click: () => copyText(copyValue) },
+      },
+      "复制",
+    ),
+  );
+}
+
+function textLines(text) {
+  if (!text) return [];
+  const trimmed = text.endsWith("\n") ? text.slice(0, -1) : text;
+  return trimmed ? trimmed.split("\n") : [];
+}
+
+async function copyText(text) {
+  const value = String(text == null ? "" : text);
+  if (!value) return;
+  let copied = false;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      copied = true;
+    } catch {
+      copied = false;
+    }
+  }
+  if (copied) return;
+  try {
+    const area = document.createElement("textarea");
+    area.value = value;
+    document.body.appendChild(area);
+    if (area.select) area.select();
+    copied = Boolean(document.execCommand("copy"));
+    area.remove();
+  } catch {
+    copied = false;
+  }
+  if (!copied) showError("复制失败，请手动选择文本复制。");
+}
+
+async function downloadReport() {
+  try {
+    const response = await fetch("/api/report", { method: "GET", headers: {} });
+    if (!response.ok) {
+      showError(response.status === 404 ? "报告尚未生成" : "下载报告失败");
+      return;
+    }
+    const blob = await response.blob();
+    if (typeof URL !== "undefined" && URL.createObjectURL) {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "install-report.md";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return;
+    }
+  } catch {
+    showError("下载报告失败");
+    return;
+  }
+  if (typeof location !== "undefined" && location.assign) location.assign("/api/report");
+}
+
+async function toggleFullLog(card, body, button) {
+  if (!card.hidden) {
+    card.hidden = true;
+    button.textContent = "查看完整日志";
+    return;
+  }
+  const response = await apiText("/api/log");
+  if (response.status !== 200) {
+    if (response.status === 0) showClosed();
+    else showError("读取完整日志失败");
+    return;
+  }
+  const lines = logLinesModel(textLines(response.text));
+  body.replaceChildren(...lines.map((line) => el("div", line.tone ? { class: line.tone } : {}, line.text)));
+  card.hidden = false;
+  button.textContent = "隐藏完整日志";
+}
+
+async function exitService() {
+  const response = await api("/api/task", { action: "exit" });
+  if (response.status === 200 || response.status === 0) {
+    showClosed();
+    return;
+  }
+  handleFailure(response, "退出服务失败");
+}
+
+function renderResult() {
+  const model = resultModel(app.state);
+  const stepCard = el(
+    "div",
+    { class: "card" },
+    el("h2", {}, "步骤结果"),
+    model.steps.length
+      ? model.steps.map((step) =>
+          el(
+            "div",
+            { class: "step" },
+            el("span", { class: "name" }, step.name),
+            el("span", { class: "msg" }, step.msg),
+            pill(step.pill),
+          ),
+        )
+      : el("p", { class: "hint" }, "没有步骤记录。"),
+  );
+  const addressCard = el(
+    "div",
+    { class: "card" },
+    el("h2", {}, "服务地址"),
+    model.addresses.length
+      ? model.addresses.map((row) => kvRow(row.label, row.value, row.value))
+      : el("p", { class: "hint" }, "本次没有服务地址。"),
+  );
+  const extensionCard = el(
+    "div",
+    { class: "card" },
+    el("h2", {}, "浏览器扩展选项"),
+    model.extensionValues.map((row) => kvRow(row.label, row.value || "—", row.value)),
+  );
+  const transcriptCard = el(
+    "div",
+    { class: "card" },
+    el("h2", {}, "网关转写配置（config.json）"),
+    el("pre", {}, model.transcriptJson || "（无）"),
+    actionRow(
+      el(
+        "button",
+        {
+          class: "btn",
+          disabled: !model.transcriptJson,
+          on: { click: () => copyText(model.transcriptJson) },
+        },
+        "复制 JSON",
+      ),
+    ),
+  );
+  const fullLogBody = el("div", { class: "log" });
+  const fullLogCard = el("div", { class: "card", hidden: true }, el("h2", {}, "完整日志"), fullLogBody);
+  const logButton = el(
+    "button",
+    { class: "btn", on: { click: () => toggleFullLog(fullLogCard, fullLogBody, logButton) } },
+    "查看完整日志",
+  );
+  const downloadButton = el("button", { class: "btn", on: { click: downloadReport } }, "下载报告");
+  const exitButton = el("button", { class: "btn primary", on: { click: exitService } }, "退出服务");
+  return el(
+    "div",
+    {},
+    el("h1", {}, model.title),
+    el("p", { class: "lede" }, model.lede),
+    stepCard,
+    addressCard,
+    extensionCard,
+    transcriptCard,
+    fullLogCard,
+    actionRow(logButton, downloadButton, exitButton),
   );
 }
 

@@ -15,8 +15,8 @@ export const STEPS = [
   { id: "result", label: "6 结果" },
 ];
 
-// Screens this ticket renders; progress/result arrive with the install task.
-export const ACTIVE_SCREENS = ["detect", "select", "params", "summary"];
+export const PRE_TASK_SCREENS = ["detect", "select", "params", "summary"];
+export const ACTIVE_SCREENS = ["detect", "select", "params", "summary", "progress", "result"];
 
 // Component order and the copy the prototype shows. The availability itself
 // always comes from the driver's detect events, never from this table.
@@ -100,17 +100,43 @@ const ITEM_PILLS = {
 const SUMMARY_NOTE = "只操作本栈应用，不影响主机上其他 PM2 应用。";
 const CONFIRM_NOTE = "影响范围：仅新增/更新上述应用；不修改其他 PM2 应用与 dump.pm2。";
 
+function taskIsActive(task) {
+  return Boolean(task && (task.status === "running" || task.status === "awaiting"));
+}
+
+function taskIsFinished(task) {
+  return Boolean(task && (task.status === "succeeded" || task.status === "failed"));
+}
+
 export function screenOf(state = {}) {
+  const task = state.task;
+  if (taskIsActive(task)) return "progress";
+  if (taskIsFinished(task)) return "result";
   return ACTIVE_SCREENS.includes(state.screen) ? state.screen : "detect";
 }
 
-export function stepsModel(screen) {
-  return STEPS.map((step) => ({
-    id: step.id,
-    label: step.label,
-    on: step.id === screen,
-    disabled: !ACTIVE_SCREENS.includes(step.id),
-  }));
+export function stepsModel(screen, state = {}) {
+  const task = state.task;
+  const active = taskIsActive(task);
+  const finished = taskIsFinished(task);
+  return STEPS.map((step) => {
+    let enabled;
+    if (task) {
+      enabled = active ? step.id === "progress" : finished ? step.id === "result" : false;
+    } else {
+      enabled = PRE_TASK_SCREENS.includes(step.id);
+    }
+    return {
+      id: step.id,
+      label: step.label,
+      on: step.id === screen,
+      disabled: !enabled,
+    };
+  });
+}
+
+export function canNavigate(screen, state = {}) {
+  return stepsModel(screen, state).some((step) => step.id === screen && !step.disabled);
 }
 
 export function parseComponents(text) {
@@ -325,8 +351,16 @@ export function canContinue(screen, state = {}, view) {
 }
 
 export function nextScreen(screen) {
-  const index = ACTIVE_SCREENS.indexOf(screen);
-  return index >= 0 && index < ACTIVE_SCREENS.length - 1 ? ACTIVE_SCREENS[index + 1] : null;
+  const index = PRE_TASK_SCREENS.indexOf(screen);
+  return index >= 0 && index < PRE_TASK_SCREENS.length - 1 ? PRE_TASK_SCREENS[index + 1] : null;
+}
+
+export function canStart(state = {}, view) {
+  if (!view || view.screen !== "summary") return false;
+  if (state.task) return false;
+  if (view.pending || !view.validated) return false;
+  if (!effectiveSelection(view.selected, availability(state)).length) return false;
+  return Object.keys(fieldErrors(state, view.selected)).length === 0;
 }
 
 // JSON body for /api/validate: every active field plus the effective
@@ -342,4 +376,167 @@ export function formPayload(state = {}, view) {
   const components = serializeComponents(selected);
   if (components) payload.components = components;
   return payload;
+}
+
+// ---------------------------------------------------------------- execution / result
+
+export function formatDuration(ms) {
+  const value = Math.max(0, Math.round(Number(ms) || 0));
+  if (value === 0) return "0 秒";
+  if (value < 10000) return `${(value / 1000).toFixed(1)} 秒`;
+  if (value < 60000) return `${Math.round(value / 1000)} 秒`;
+  const wholeSeconds = Math.round(value / 1000);
+  const minutes = Math.floor(wholeSeconds / 60);
+  const seconds = wholeSeconds % 60;
+  if (minutes < 60) return `${minutes} 分 ${seconds} 秒`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours} 小时 ${minutes % 60} 分`;
+}
+
+const STEP_PILLS = {
+  pending: { tone: "plain", text: "等待" },
+  running: { tone: "info", text: "进行中" },
+  done: { tone: "ok", text: "✔ 成功" },
+  already_ready: { tone: "plain", text: "已就绪跳过" },
+  skipped: { tone: "warn", text: "失败后跳过" },
+  failed: { tone: "err", text: "✘ 失败" },
+  aborted: { tone: "err", text: "已中止" },
+};
+
+export function stepModels(steps = []) {
+  return (Array.isArray(steps) ? steps : []).map((raw) => {
+    const stateName = STEP_PILLS[raw.state] ? raw.state : "pending";
+    const durationMs = Math.max(0, Number(raw.duration_ms) || 0);
+    const terminal = stateName !== "pending" && stateName !== "running";
+    const base =
+      String(raw.detail || "") ||
+      String(raw.title || "") ||
+      (stateName === "pending" ? "等待上一步" : stateName === "running" ? "正在执行…" : stateName);
+    const durationText = terminal ? formatDuration(durationMs) : "";
+    const msg = terminal ? `${base} · 耗时 ${durationText}` : base;
+    return {
+      id: String(raw.id || ""),
+      name: String(raw.id || ""),
+      title: String(raw.title || raw.id || ""),
+      detail: String(raw.detail || ""),
+      state: stateName,
+      duration_ms: durationMs,
+      durationText,
+      msg,
+      pill: STEP_PILLS[stateName],
+    };
+  });
+}
+
+const FAILURE_ACTIONS = [
+  { id: "retry", label: "重试该项" },
+  { id: "skip", label: "跳过继续" },
+  { id: "view-log", label: "查看日志" },
+  { id: "abort", label: "中止" },
+];
+
+export function progressModel(state = {}) {
+  const task = state.task || null;
+  const percentRaw = task && task.progress ? Number(task.progress.percent) : 0;
+  const percent = Math.max(0, Math.min(100, Math.round(Number.isFinite(percentRaw) ? percentRaw : 0)));
+  const elapsed = task ? Number(task.elapsed_ms) || 0 : 0;
+  const steps = stepModels(task && task.steps ? task.steps : []);
+  const status = task ? String(task.status || "running") : "running";
+  const awaiting = status === "awaiting";
+  const failedStep =
+    (task && task.failed_step) || (steps.find((step) => step.state === "failed") || {}).id || "";
+  const failure = awaiting
+    ? {
+        title: `步骤 ${failedStep || "未知"} 执行失败`,
+        message: "请选择重试该项、跳过继续，或中止安装。",
+        actions: FAILURE_ACTIONS.slice(),
+      }
+    : null;
+  return {
+    present: Boolean(task),
+    status,
+    running: status === "running",
+    awaiting,
+    finished: status === "succeeded" || status === "failed",
+    succeeded: status === "succeeded",
+    percent,
+    percentText: `${percent}%`,
+    elapsed_ms: elapsed,
+    elapsedText: formatDuration(elapsed),
+    hint: `${percent}% · 已用时 ${formatDuration(elapsed)}`,
+    steps,
+    failedStep,
+    failure,
+    exitCode: task ? task.exit_code : null,
+  };
+}
+
+const ADDRESS_LABELS = [
+  ["gateway", "网关 / WebUI"],
+  ["health", "网关健康"],
+  ["tts", "TTS"],
+  ["asr", "ASR"],
+];
+
+const EXTENSION_LABELS = [
+  ["gateway", "网关地址"],
+  ["tts", "语音合成地址"],
+  ["client_id", "客户端标识"],
+];
+
+export function resultModel(state = {}) {
+  const task = state.task || {};
+  const result = task.result || null;
+  const status = String(task.status || "failed");
+  const exitRaw = task.exit_code != null ? task.exit_code : result ? result.exit_code : null;
+  const exitCode = exitRaw == null ? null : Number(exitRaw);
+  const succeeded = status === "succeeded" && (exitCode === null || exitCode === 0);
+  const steps = stepModels(task.steps || []);
+  const exitCodeText = exitCode === null || Number.isNaN(exitCode) ? "—" : String(exitCode);
+  const addressesRaw = result && result.addresses ? result.addresses : {};
+  const addresses = [];
+  for (const [key, label] of ADDRESS_LABELS) {
+    if (addressesRaw[key]) addresses.push({ key, label, value: String(addressesRaw[key]) });
+  }
+  const extensionRaw = result && result.extension_values ? result.extension_values : {};
+  const extensionValues = EXTENSION_LABELS.map(([key, label]) => ({
+    key,
+    label,
+    value: String(extensionRaw[key] == null ? "" : extensionRaw[key]),
+  }));
+  const failed = result && Array.isArray(result.failed) ? result.failed.map(String) : [];
+  const kept = result && Array.isArray(result.kept) ? result.kept.map(String) : [];
+  return {
+    present: Boolean(state.task),
+    status,
+    succeeded,
+    hasResult: Boolean(result),
+    title: succeeded ? "安装完成" : "安装失败",
+    lede: succeeded
+      ? `退出码 ${exitCodeText} · 全部 ${steps.length} 个步骤成功。`
+      : `退出码 ${exitCodeText} · 存在失败或中止的步骤，请查看日志。`,
+    exitCode,
+    exitCodeText,
+    steps,
+    addresses,
+    extensionValues,
+    transcriptJson: result ? String(result.transcript_json || "") : "",
+    failed,
+    kept,
+  };
+}
+
+export function logLineTone(line) {
+  const text = String(line == null ? "" : line).trim();
+  if (text.startsWith("==>") || text.startsWith("执行：")) return "run";
+  if (text.startsWith("✔") || text.startsWith("完成：") || text.startsWith("已就绪：")) return "ok";
+  if (text.startsWith("✘") || text.startsWith("失败：") || text.includes("协议错误")) return "err";
+  return "";
+}
+
+export function logLinesModel(lines = []) {
+  return (Array.isArray(lines) ? lines : []).map((line) => {
+    const text = String(line == null ? "" : line);
+    return { text, tone: logLineTone(text) };
+  });
 }

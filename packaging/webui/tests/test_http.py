@@ -180,6 +180,34 @@ class InstallerServer:
     def set_mode(self, mode):
         write(os.path.join(self.stub_dir, "mode"), mode)
 
+    def set_install_mode(self, mode):
+        write(os.path.join(self.stub_dir, "install_mode"), mode)
+
+    def install_count(self):
+        path = os.path.join(self.stub_dir, "invocations.log")
+        if not os.path.exists(path):
+            return 0
+        with open(path, encoding="utf-8") as handle:
+            return len(handle.read().splitlines())
+
+
+def wait_until(predicate, timeout=10, interval=0.03, message="condition not reached"):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(interval)
+    raise AssertionError(message)
+
+
+def pid_alive(pid):
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
 
 class LauncherTests(unittest.TestCase):
     def test_missing_python3_is_actionable(self):
@@ -571,17 +599,348 @@ class HttpTests(unittest.TestCase):
             self.assertEqual(second.request("GET", "/api/state", cookie=cookie).status, 401)
             self.assertEqual(second.request("GET", "/", cookie=cookie).status, 403)
 
-    def test_idle_timeout_expires_session(self):
-        with InstallerServer(idle_timeout=0.3) as server:
-            cookie = server.exchange()
-            time.sleep(0.6)
-            self.assertEqual(server.request("GET", "/api/state", cookie=cookie).status, 401)
+    def test_idle_timeout_shuts_down_server(self):
+        with InstallerServer(idle_timeout=0.4) as server:
+            server.exchange()
+            try:
+                returncode = server.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.fail("idle server did not exit")
+            self.assertEqual(returncode, 0)
 
     def test_keep_alive_disables_idle_timeout(self):
         with InstallerServer(idle_timeout=0.3, keep_alive=True) as server:
             cookie = server.exchange()
             time.sleep(0.6)
             self.assertEqual(server.request("GET", "/api/state", cookie=cookie).status, 200)
+
+    def _start_install(self, server, cookie, payload=None):
+        response = server.request(
+            "POST",
+            "/api/task",
+            body=json.dumps({"action": "start", **(payload or {})}),
+            cookie=cookie,
+        )
+        self.assertEqual(response.status, 200, response.text())
+        return response.json()["task"]
+
+    def _state(self, server, cookie):
+        response = server.request("GET", "/api/state", cookie=cookie)
+        self.assertEqual(response.status, 200, response.text())
+        return response.json()
+
+    def _wait_task(self, server, cookie, predicate, timeout=10):
+        def check():
+            state = self._state(server, cookie)
+            task = state.get("task")
+            return state if task is not None and predicate(task, state) else None
+
+        return wait_until(check, timeout=timeout, message="task condition not reached")
+
+    def test_install_lock_argv_events_progress_and_one_task(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            seed = server.request(
+                "POST",
+                "/api/validate",
+                body=json.dumps({"prefix": "/srv/dct", "gw_port": "18888", "components": "main,tts"}),
+                cookie=cookie,
+            )
+            self.assertEqual(seed.status, 200)
+            server.set_install_mode("slow")
+            task = self._start_install(server, cookie)
+            self.assertEqual(task["status"], "running")
+            self.assertEqual(task["kind"], "install")
+            planned = self._wait_task(server, cookie, lambda t, s: t["progress"]["total"] == 4)
+            self.assertEqual(planned["screen"], "progress")
+            self.assertEqual(planned["task"]["steps"][0]["id"], "main")
+            argv = server.stub_argv()
+            self.assertEqual(argv[:3], ["--driver", "--action", "install"])
+            self.assertEqual(argv[argv.index("--prefix") + 1], "/srv/dct")
+            self.assertEqual(argv[argv.index("--gw-port") + 1], "18888")
+            self.assertEqual(argv[argv.index("--components") + 1], "main,tts")
+            second = server.request(
+                "POST", "/api/task", body=json.dumps({"action": "start"}), cookie=cookie
+            )
+            self.assertEqual(second.status, 409)
+            detect = server.request("POST", "/api/detect", body="{}", cookie=cookie)
+            self.assertEqual(detect.status, 409)
+            early_retry = server.request(
+                "POST", "/api/task", body=json.dumps({"action": "retry"}), cookie=cookie
+            )
+            self.assertEqual(early_retry.status, 409)
+            state = self._wait_task(server, cookie, lambda t, s: t["status"] == "succeeded")
+            self.assertEqual(state["screen"], "result")
+            final = state["task"]
+            self.assertEqual(final["exit_code"], 0)
+            self.assertEqual(final["progress"], {"done": 4, "total": 4, "percent": 100})
+            self.assertEqual(final["steps"][0]["id"], "main")
+            self.assertEqual(final["steps"][0]["title"], "安装主程序")
+            self.assertEqual(final["steps"][0]["duration_ms"], 350)
+            self.assertTrue(all(step["state"] == "done" for step in final["steps"]))
+            again = server.request(
+                "POST", "/api/task", body=json.dumps({"action": "start"}), cookie=cookie
+            )
+            self.assertEqual(again.status, 409)
+            self.assertEqual(server.install_count(), 1)
+
+    def test_install_start_payload_fields_seed_argv(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            server.set_install_mode("normal")
+            response = server.request(
+                "POST",
+                "/api/task",
+                body=json.dumps(
+                    {"action": "start", "prefix": "/srv/from-start", "components": "main"}
+                ),
+                cookie=cookie,
+            )
+            self.assertEqual(response.status, 200, response.text())
+            wait_until(lambda: server.stub("argv.last"), message="driver never started")
+            argv = server.stub_argv()
+            self.assertEqual(argv[:3], ["--driver", "--action", "install"])
+            self.assertEqual(argv[argv.index("--prefix") + 1], "/srv/from-start")
+            self.assertEqual(argv[argv.index("--components") + 1], "main")
+            self._wait_task(server, cookie, lambda t, s: t["status"] == "succeeded")
+            state = self._state(server, cookie)
+            self.assertEqual(state["form"]["prefix"], "/srv/from-start")
+
+    def test_install_progress_state_and_log_offset_polling_survive_refresh(self):
+        expected = [
+            "line-1 main start",
+            "line-2 main progress",
+            "line-3 config start",
+            "line-4 gateway start",
+            "line-5 tts start",
+            "line-6 tts done",
+        ]
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            server.set_install_mode("slow")
+            first = self._start_install(server, cookie)
+            first_id = first["id"]
+            running = self._wait_task(
+                server,
+                cookie,
+                lambda t, s: t["progress"]["done"] >= 1 and t["log_offset"] > 0,
+            )
+            self.assertEqual(running["screen"], "progress")
+            self.assertEqual(running["task"]["id"], first_id)
+            self.assertGreater(running["task"]["elapsed_ms"], 0)
+            self.assertEqual(running["task"]["progress"]["percent"], 25)
+            self.assertTrue(running["task"]["log_tail"])
+            refreshed = self._state(server, cookie)
+            self.assertEqual(refreshed["screen"], "progress")
+            self.assertEqual(refreshed["task"]["id"], first_id)
+            collected = []
+            offset = 0
+            while True:
+                chunk = server.request("GET", "/api/log?offset=%d" % offset, cookie=cookie)
+                self.assertEqual(chunk.status, 200, chunk.text())
+                payload = chunk.json()
+                self.assertEqual(payload["offset"], offset)
+                self.assertGreaterEqual(payload["next_offset"], offset)
+                collected.extend(payload["lines"])
+                offset = payload["next_offset"]
+                state = self._state(server, cookie)
+                if state["task"]["status"] in ("succeeded", "failed") and offset >= state["task"]["log_offset"]:
+                    break
+                time.sleep(0.04)
+            self.assertEqual(collected, expected)
+            final = self._state(server, cookie)
+            self.assertEqual(final["task"]["status"], "succeeded")
+            self.assertEqual(final["task"]["log_offset"], offset)
+            tail_chunk = server.request("GET", "/api/log?offset=%d" % offset, cookie=cookie).json()
+            self.assertEqual(tail_chunk["lines"], [])
+            self.assertTrue(tail_chunk["complete"])
+            full_log = server.request("GET", "/api/log", cookie=cookie)
+            self.assertEqual(full_log.status, 200)
+            self.assertTrue(full_log.headers["content-type"].startswith("text/plain"))
+            self.assertEqual(full_log.text().splitlines(), expected)
+            self.assertEqual(server.install_count(), 1)
+
+    def test_install_failure_commands_reach_driver_stdin_and_match_state(self):
+        cases = {
+            "retry": {
+                "status": "succeeded",
+                "exit_code": 0,
+                "steps": [("main", "done"), ("config", "done"), ("gateway", "done")],
+                "failed": [],
+                "percent": 100,
+            },
+            "skip": {
+                "status": "failed",
+                "exit_code": 1,
+                "steps": [("main", "done"), ("config", "skipped"), ("gateway", "done")],
+                "failed": ["config"],
+                "percent": 100,
+            },
+            "abort": {
+                "status": "failed",
+                "exit_code": 1,
+                "steps": [("main", "done"), ("config", "aborted"), ("gateway", "pending")],
+                "failed": ["config"],
+                "percent": 67,
+            },
+        }
+        for command, expected in cases.items():
+            with self.subTest(command=command), InstallerServer(keep_alive=True) as server:
+                cookie = server.exchange()
+                server.set_install_mode("fail")
+                self._start_install(server, cookie)
+                waiting = self._wait_task(server, cookie, lambda t, s: t["status"] == "awaiting")
+                self.assertEqual(waiting["task"]["failed_step"], "config")
+                self.assertEqual(waiting["task"]["progress"]["percent"], 33)
+                response = server.request(
+                    "POST", "/api/task", body=json.dumps({"action": command}), cookie=cookie
+                )
+                self.assertEqual(response.status, 200, response.text())
+                commands_path = os.path.join(server.stub_dir, "commands.log")
+                wait_until(lambda: os.path.exists(commands_path), message="driver got no command")
+                with open(commands_path, encoding="utf-8") as handle:
+                    sent = json.loads(handle.read())
+                self.assertEqual(sent, {"cmd": command})
+                state = self._wait_task(
+                    server, cookie, lambda t, s: t["status"] in ("succeeded", "failed")
+                )
+                task = state["task"]
+                self.assertEqual(state["screen"], "result")
+                self.assertEqual(task["status"], expected["status"])
+                self.assertEqual(task["exit_code"], expected["exit_code"])
+                self.assertEqual(
+                    [(step["id"], step["state"]) for step in task["steps"]],
+                    expected["steps"],
+                )
+                self.assertEqual(task["progress"]["percent"], expected["percent"])
+                self.assertEqual(task["result"]["failed"], expected["failed"])
+                if command == "abort":
+                    driver_pid = int((server.stub("install.pid") or "").strip())
+                    wait_until(lambda: not pid_alive(driver_pid), message="aborted driver lingered")
+
+    def test_task_errors_and_invalid_actions(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            self.assertEqual(server.request("GET", "/api/task", cookie=cookie).status, 405)
+            self.assertEqual(
+                server.request("POST", "/api/task", body=json.dumps({"action": "bogus"}), cookie=cookie).status,
+                400,
+            )
+            self.assertEqual(
+                server.request("POST", "/api/task", body=json.dumps({"action": "retry"}), cookie=cookie).status,
+                409,
+            )
+            self.assertEqual(
+                server.request("POST", "/api/task", body=json.dumps({"action": "start", "prefix": "-bad"}), cookie=cookie).status,
+                400,
+            )
+            self.assertEqual(server.request("GET", "/api/log", cookie=cookie).status, 404)
+            self.assertEqual(server.request("GET", "/api/report", cookie=cookie).status, 404)
+            server.set_install_mode("garbage")
+            self._start_install(server, cookie)
+            state = self._wait_task(server, cookie, lambda t, s: t["status"] == "failed")
+            self.assertEqual(state["task"]["exit_code"], 1)
+            self.assertIn("JSON", state["task"]["error"])
+            self.assertEqual(
+                server.request("GET", "/api/log?offset=bad", cookie=cookie).status, 400
+            )
+            self.assertEqual(
+                server.request("GET", "/api/log?offset=999999", cookie=cookie).status, 400
+            )
+            server.set_install_mode("normal")
+            for path in ("/api/task", "/api/log", "/api/report"):
+                method = "POST" if path == "/api/task" else "GET"
+                response = server.request(method, path, body="{}" if method == "POST" else None, cookie="x=y")
+                self.assertEqual(response.status, 401, path)
+
+    def test_install_result_report_full_log_and_platform_hidden(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            server.set_install_mode("normal")
+            started = self._start_install(server, cookie)
+            state = self._wait_task(server, cookie, lambda t, s: t["status"] == "succeeded")
+            task = state["task"]
+            self.assertEqual(task["id"], started["id"])
+            self.assertEqual(state["screen"], "result")
+            self.assertEqual(task["exit_code"], 0)
+            result = task["result"]
+            self.assertEqual(result["exit_code"], 0)
+            self.assertEqual(
+                set(result["extension_values"]), {"gateway", "tts", "client_id"}
+            )
+            self.assertEqual(result["extension_values"]["client_id"], "dct-extension")
+            self.assertNotIn("platform", result["extension_values"])
+            self.assertNotIn("platform.invalid", json.dumps(result, ensure_ascii=False))
+            self.assertEqual(
+                set(result["addresses"]), {"gateway", "health", "tts"}
+            )
+            self.assertEqual(result["transcript_json"], '"transcription": {"enabled": true}')
+            self.assertEqual(result["kept"], ["config"])
+            self.assertEqual(
+                [(step["id"], step["state"]) for step in task["steps"]],
+                [("main", "done"), ("config", "already_ready"), ("gateway", "done")],
+            )
+            report = server.request("GET", "/api/report", cookie=cookie)
+            self.assertEqual(report.status, 200)
+            self.assertTrue(report.headers["content-type"].startswith("text/markdown"))
+            with open(os.path.join(server.stub_dir, "report.md"), "rb") as handle:
+                expected_report = handle.read()
+            self.assertEqual(report.body, expected_report)
+            self.assertIn("STUB-REPORT-MARKER", report.text())
+            with_query = server.request("GET", "/api/report?path=/etc/passwd", cookie=cookie)
+            self.assertEqual(with_query.body, expected_report)
+            full_log = server.request("GET", "/api/log", cookie=cookie)
+            self.assertEqual(
+                full_log.text().splitlines(),
+                ["==> step main start", "main installed", "已就绪：config", "gateway started"],
+            )
+
+    def test_exit_action_stops_running_task_and_reaps_children(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            server.set_install_mode("hang")
+            self._start_install(server, cookie)
+            child_path = os.path.join(server.stub_dir, "child.pid")
+            wait_until(lambda: os.path.exists(child_path), message="stub child did not start")
+            driver_pid = int((server.stub("install.pid") or "").strip())
+            child_pid = int((server.stub("child.pid") or "").strip())
+            response = server.request(
+                "POST", "/api/task", body=json.dumps({"action": "exit"}), cookie=cookie
+            )
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.json(), {"ok": True})
+            try:
+                returncode = server.proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                self.fail("server did not exit after exit action")
+            self.assertEqual(returncode, 0)
+            wait_until(lambda: not pid_alive(driver_pid), message="driver process lingered")
+            wait_until(lambda: not pid_alive(child_pid), message="child process lingered")
+
+    def test_keep_alive_governs_auto_exit_after_task(self):
+        with InstallerServer(keep_alive=False) as server:
+            cookie = server.exchange()
+            self._start_install(server, cookie)
+            try:
+                returncode = server.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.fail("server did not auto-exit after task completion")
+            self.assertEqual(returncode, 0)
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            self._start_install(server, cookie)
+            self._wait_task(server, cookie, lambda t, s: t["status"] == "succeeded")
+            time.sleep(0.3)
+            self.assertIsNone(server.proc.poll(), "keep-alive server exited after task completion")
+            response = server.request(
+                "POST", "/api/task", body=json.dumps({"action": "exit"}), cookie=cookie
+            )
+            self.assertEqual(response.status, 200)
+            try:
+                returncode = server.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.fail("keep-alive server did not exit on explicit exit")
+            self.assertEqual(returncode, 0)
 
 
 if __name__ == "__main__":
