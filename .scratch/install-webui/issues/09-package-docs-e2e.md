@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/09-package-docs-e2e
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/11
@@ -38,14 +38,23 @@
 
 ## 交接
 
-- 2026-12-20 blocked（未收口，Status 保持 `in-progress`）：worker 完成交付目录/文档/测试与本地验收，PR #11 `643c806cf`（base `sync/v0.4.2`）已开。
-- 外部阻塞：当前网络 192.168.2.138 到 Kylin 主机 192.168.12.26 的 ping/nc/ssh 多次探测均超时；8091 真机安装/卸载、其他 PM2 应用与 `dump.pm2` 前后对比、真机逐屏截图及复制/下载/日志/退出未执行。
-- 已升级 owner 决策：item #82（提供可访问 192.168.12.26 的网络/跳板机补跑，或确认按「Kylin 真机 e2e 未执行」风险验收）。
-- 本地已完成：install-stack.test.sh PASS=182 FAIL=0；WebUI HTTP unittest 42/42；`node --test test_state.mjs` 38/38；delivery.test.sh PASS=15 FAIL=0；delivery --check 33 文件 OK；全新解包校验与本地卸载六屏 Chrome 探针 42/42。
-- 2026-12-20 04:09 对账第 2 轮（⚠）：worker `ctx_afe4b7555745` 已结算 `state=failed / liveness=exited`，无活 worker；票仍 blocked，等 owner 裁定 item #82。不重复建 item、不派新工，Status 保持 `in-progress`（裁定后按端口收口）。
-- 2026-12-20 04:44 对账第 3 轮（⚠）：worker `ctx_afe4b7555745` 仍为 `state=failed / liveness=exited`，无活 worker；item #82 仍为 Needs you（owner 未裁定），item #83 已因重复被取消。不重复建 item、不派新工，Status 保持 `in-progress`（裁定后按端口收口）。
-- 2026-12-20 owner 裁定（item #82）：拆独立 Kylin 复验票 #11（`.scratch/install-webui/issues/11-kylin-reverify-e2e.md`，等周一 Kylin 恢复后单独处理）；09 按已完成本地证据推进 review/QA，未执行的 Kylin 真机验收项移入 #11。
-- 收口：PR #11 head `643c806cf`（base `sync/v0.4.2`，OPEN/MERGEABLE/CLEAN），交 in-review（review threads 0，未跑 CI 验收自检）。
+- 阶段：review → qa
+- 结论：APPROVE（建议）→ review-approved；review `6426372814` COMMENTED / 0 inline（无 Blocker、无未解决线程）
+- head：`643c806cf`（PR #11，base `sync/v0.4.2`，9 文件 +814/−40，非测试 6 文件 +711/−38；交接 `QA: full`）
+- 独立复测：隔离 worktree @ `643c806cf`：`install-stack.test.sh` PASS=182 FAIL=0；`test_http.py` 42/42（Python 3.11.15 + 3.12.11 各一遍）；`test_state.mjs` 38/38；`delivery.test.sh` 15/15（`build-delivery.sh --check` 随测试覆盖）
+- 反证：① `start-installer-webui.sh:89` `cd "$SERVER_DIR"` 改回 `cd "$SCRIPT_DIR"` → 新增 `test_launcher_finds_server_under_flat_delivery_webui` 恰 1 红（no READY line），恢复复绿；② 删 `build-delivery.sh:204` 根启动器拷贝 → `delivery.test.sh` 的 `build-delivery exits 0` 恰 1 红，恢复复绿；两次探针后 worktree `git status --porcelain` 为空
+- 验收：6 条中 4 条本地证据通过；Kylin 真机 8091 安装/卸载、其他 PM2 与 `dump.pm2` 前后对比、真机逐屏与复制/下载/日志/退出（owner item #82 裁定拆入独立复验票 #11）未执行，QA 列为待复验，不当本票已覆盖
+- 硬校验：PR #11 `OPEN / MERGEABLE / CLEAN`；reviews 1（本报告）/ comments 0；status pending / 0 checks（head 无 CI，merge-butler head 复测）；diff 无票面文件；`uninstall.html` 与 scratch 原型 SHA256 `c4b7b754…` 逐字节一致；TUI `INSTALL-WIZARD.zh-CN.md` 零 diff
+- QA: full
+- 链接：https://github.com/ftlgithub/nanobot/pull/11 / review `6426372814`
+
+## Review Digest
+- 改动面：`packaging/build-delivery.sh`(+245 新建)、`docs/交付说明.md`(+117 新建)、`docs/INSTALL-WEBUI-WIZARD.zh-CN.md`(+35/−16)、`prototype/README.zh-CN.md`(+36/−20)、`prototype/uninstall.html`(+265，与 scratch 原型逐字节一致)、`start-installer-webui.sh`(+13/−2)、`stub-driver.sh`/`delivery.test.sh`/`test_http.py`（测试）
+- 风险点：扁平交付根启动器 `SERVER_DIR` 定位、各级 `SHA256SUMS` 覆盖与篡改检测、文档驱动协议 v1/三项扩展值与代码语义一致
+- 建议先测：交付根 `./start-installer-webui.sh --port 0` 起服务/握手；`build-delivery.sh --check` 全量；Kylin 真机在 #11
+- 已知未覆盖：Kylin 8091 真机安装/卸载 + PM2/dump.pm2 对比 + 逐屏/复制/下载/日志/退出（owner item #82 拆票 #11）；head 无 CI
+- 反证：×2 均承重（详见交接），全套 182/15/42×2/38 全绿，0 inline
+- QA 建议：full（非测试 6 文件 +711/−38 ≫ T0）
 
 ## Worker Report
 
