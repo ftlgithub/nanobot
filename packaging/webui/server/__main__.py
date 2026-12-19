@@ -2,14 +2,16 @@
 
 import argparse
 import os
+import signal
 import socket
 import sys
 import tempfile
+import threading
 
 from .auth import Auth
 from .http import InstallerHTTPServer, RequestLog
 from .state import PageState
-from .task import Driver, TaskSlot
+from .task import Driver, TaskRunner, TaskSlot
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACKAGING_DIR = os.path.dirname(os.path.dirname(HERE))
@@ -86,12 +88,23 @@ def main(argv=None):
         print("installer-webui: 无法打开请求日志：%s" % exc, file=sys.stderr)
         return 1
     addresses = _addresses(args.bind)
+    slot = TaskSlot()
+    holder = {}
+
+    def on_task_finish(_snapshot):
+        if not args.keep_alive:
+            server = holder.get("server")
+            if server is not None:
+                server.request_shutdown()
+
+    runner = TaskRunner(driver_bin, slot, on_finish=on_task_finish)
     try:
         httpd = InstallerHTTPServer(
             (args.bind, args.port),
             auth=Auth(token, idle_timeout=None if args.keep_alive else args.idle_timeout),
             state=PageState(),
-            tasks=TaskSlot(),
+            tasks=slot,
+            runner=runner,
             driver=Driver(driver_bin),
             static_dir=args.static_dir,
             log=log,
@@ -101,13 +114,36 @@ def main(argv=None):
         log.close()
         print("installer-webui: 无法监听 %s:%s：%s" % (args.bind, args.port, exc), file=sys.stderr)
         return 1
+    holder["server"] = httpd
+
+    stop_idle = threading.Event()
+
+    def idle_watchdog():
+        timeout = args.idle_timeout
+        interval = max(0.05, min(1.0, timeout / 4.0))
+        while not stop_idle.wait(interval):
+            if httpd.idle_seconds() >= timeout:
+                httpd.request_shutdown()
+                return
+
+    def handle_sigterm(_signum, _frame):
+        raise KeyboardInterrupt
+
+    if not args.keep_alive:
+        threading.Thread(target=idle_watchdog, name="installer-idle", daemon=True).start()
+    try:
+        signal.signal(signal.SIGTERM, handle_sigterm)
+    except (ValueError, OSError):
+        pass
     try:
         print_banner(args.bind, httpd.server_port, token, log_path, addresses)
-        httpd.serve_forever()
+        httpd.serve_forever(poll_interval=0.2)
     except KeyboardInterrupt:
         pass
     finally:
+        stop_idle.set()
         httpd.server_close()
+        runner.shutdown()
         log.close()
     return 0
 

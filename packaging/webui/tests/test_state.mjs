@@ -17,18 +17,24 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   ACTIVE_SCREENS,
   canContinue,
+  canNavigate,
+  canStart,
   choiceModel,
   confirmModel,
   detectModel,
   effectiveSelection,
-
   fieldErrors,
+  formatDuration,
   formPayload,
   hostLine,
   initialView,
+  logLineTone,
+  logLinesModel,
   nextScreen,
   paramsModel,
   parseComponents,
+  progressModel,
+  resultModel,
   serializeComponents,
   stepsModel,
   summaryModel,
@@ -44,8 +50,8 @@ const COMPONENTS = [
   { id: "asr", ok: false, reason: "ASR 需要 docker" },
 ];
 
-function makeState({ items = [], components = COMPONENTS, form = {}, validation = {}, screen = "detect" } = {}) {
-  return { mode: "install", screen, form, detect: { items, components }, validation };
+function makeState({ items = [], components = COMPONENTS, form = {}, validation = {}, screen = "detect", task = null } = {}) {
+  return { mode: "install", screen, form, detect: { items, components }, validation, task };
 }
 
 function makeView({ selected = ["main", "tts", "asr"], values = {}, validated = true, pending = null } = {}) {
@@ -54,14 +60,16 @@ function makeView({ selected = ["main", "tts", "asr"], values = {}, validated = 
 
 // ---------------------------------------------------------------- navigation
 
-test("six steps are shown, only the current one is on, unimplemented ones are disabled", () => {
+test("six steps are shown, pre-task navigation allows the four form screens only", () => {
   const steps = stepsModel("params");
   assert.equal(steps.length, 6);
   assert.deepEqual(steps.filter((step) => step.on).map((step) => step.id), ["params"]);
   assert.deepEqual(steps.filter((step) => step.disabled).map((step) => step.id), ["progress", "result"]);
   assert.equal(nextScreen("params"), "summary");
   assert.equal(nextScreen("summary"), null);
-  assert.deepEqual(ACTIVE_SCREENS, ["detect", "select", "params", "summary"]);
+  assert.deepEqual(ACTIVE_SCREENS, ["detect", "select", "params", "summary", "progress", "result"]);
+  assert.equal(canNavigate("summary", makeState()), true);
+  assert.equal(canNavigate("progress", makeState()), false);
 });
 
 // ---------------------------------------------------------------- detect screen
@@ -257,7 +265,182 @@ test("initial view restores the server form and drops unknown values", () => {
   assert.deepEqual(view.values, { prefix: "/srv/dct" });
   assert.equal(view.validated, true);
   const fresh = initialView(makeState({ screen: "progress" }));
-  assert.equal(fresh.screen, "detect");
+  assert.equal(fresh.screen, "progress");
+  const activeTask = {
+    id: "task-1",
+    status: "running",
+    steps: [],
+    progress: { done: 0, total: 0, percent: 0 },
+  };
+  assert.equal(initialView(makeState({ screen: "detect", task: activeTask })).screen, "progress");
+  const finishedTask = { ...activeTask, status: "succeeded" };
+  assert.equal(initialView(makeState({ screen: "progress", task: finishedTask })).screen, "result");
+});
+
+// ---------------------------------------------------------------- execution / result
+
+test("task navigation keeps another tab on progress and then result", () => {
+  const active = makeState({ task: { id: "t", status: "running", steps: [], progress: {} } });
+  assert.deepEqual(
+    stepsModel("progress", active).filter((step) => !step.disabled).map((step) => step.id),
+    ["progress"],
+  );
+  assert.equal(canNavigate("progress", active), true);
+  assert.equal(canNavigate("summary", active), false);
+  const awaiting = makeState({ task: { id: "t", status: "awaiting", steps: [], progress: {} } });
+  assert.equal(canNavigate("progress", awaiting), true);
+  assert.equal(canNavigate("result", awaiting), false);
+  const finished = makeState({ task: { id: "t", status: "failed", steps: [], progress: {} } });
+  assert.deepEqual(
+    stepsModel("result", finished).filter((step) => !step.disabled).map((step) => step.id),
+    ["result"],
+  );
+  assert.equal(canNavigate("progress", finished), false);
+});
+
+test("start is enabled only from a valid confirm view with no existing task", () => {
+  const state = makeState();
+  const view = makeView({
+    selected: ["main", "tts"],
+    values: { prefix: "/srv/dct" },
+    validated: true,
+  });
+  view.screen = "summary";
+  assert.equal(canStart(state, view), true);
+  assert.equal(canStart(state, { ...view, validated: false }), false);
+  assert.equal(canStart(state, { ...view, screen: "params" }), false);
+  assert.equal(canStart({ ...state, task: { id: "t", status: "succeeded" } }, view), false);
+  assert.equal(canStart(makeState({ validation: { prefix: { ok: false, reason: "bad" } } }), view), false);
+  const selectedNone = { ...view, selected: [] };
+  assert.equal(canStart(state, selectedNone), false);
+});
+
+test("duration formatting matches the progress copy", () => {
+  assert.equal(formatDuration(0), "0 秒");
+  assert.equal(formatDuration(500), "0.5 秒");
+  assert.equal(formatDuration(1234), "1.2 秒");
+  assert.equal(formatDuration(45000), "45 秒");
+  assert.equal(formatDuration(72000), "1 分 12 秒");
+  assert.equal(formatDuration(3900000), "1 小时 5 分");
+});
+
+test("progress model maps steps, percent, elapsed and failed-step actions", () => {
+  const state = {
+    ...makeState(),
+    task: {
+      id: "task-1",
+      status: "awaiting",
+      progress: { done: 1, total: 4, percent: 33 },
+      elapsed_ms: 1234,
+      failed_step: "config",
+      steps: [
+        { id: "main", title: "安装主程序", detail: "安装到 /srv/dct", state: "done", duration_ms: 1200 },
+        { id: "config", title: "初始化配置", detail: "生成 config.json", state: "failed", duration_ms: 700 },
+        { id: "gateway", title: "启动网关", detail: "", state: "pending", duration_ms: 0 },
+        { id: "tts", title: "安装 TTS", detail: "语音服务", state: "already_ready", duration_ms: 0 },
+      ],
+    },
+  };
+  const model = progressModel(state);
+  assert.equal(model.percent, 33);
+  assert.equal(model.hint, "33% · 已用时 1.2 秒");
+  assert.equal(model.steps[0].pill.text, "✔ 成功");
+  assert.match(model.steps[0].msg, /耗时 1\.2 秒/);
+  assert.equal(model.steps[1].pill.text, "✘ 失败");
+  assert.equal(model.steps[2].pill.tone, "plain");
+  assert.equal(model.steps[2].pill.text, "等待");
+  assert.equal(model.steps[3].pill.text, "已就绪跳过");
+  assert.equal(model.failedStep, "config");
+  assert.match(model.failure.title, /config/);
+  assert.deepEqual(
+    model.failure.actions.map((action) => action.id),
+    ["retry", "skip", "view-log", "abort"],
+  );
+  assert.deepEqual(
+    model.failure.actions.map((action) => action.label),
+    ["重试该项", "跳过继续", "查看日志", "中止"],
+  );
+  const running = progressModel({
+    task: {
+      status: "running",
+      progress: { done: 1, total: 4, percent: 25 },
+      steps: [
+        { id: "main", state: "done", duration_ms: 100 },
+        { id: "config", state: "running", title: "初始化配置", detail: "生成 config.json" },
+      ],
+    },
+  });
+  assert.equal(running.failure, null);
+  assert.equal(running.steps[1].pill.tone, "info");
+  assert.equal(running.steps[1].msg, "生成 config.json");
+});
+
+test("result model shows exit code, addresses, exactly three extension values and no platform", () => {
+  const state = {
+    ...makeState(),
+    task: {
+      id: "task-1",
+      status: "succeeded",
+      exit_code: 0,
+      steps: [
+        { id: "main", title: "安装主程序", detail: "完成", state: "done", duration_ms: 100 },
+        { id: "config", title: "初始化配置", detail: "已存在", state: "already_ready", duration_ms: 0 },
+        { id: "tts", title: "安装 TTS", detail: "跳过", state: "skipped", duration_ms: 200 },
+      ],
+      result: {
+        exit_code: 0,
+        addresses: {
+          gateway: "192.168.12.26:8765",
+          health: "127.0.0.1:18790/health",
+          tts: "192.168.12.26:8081",
+          asr: "127.0.0.1:9100/v1/audio/transcriptions",
+        },
+        extension_values: {
+          gateway: "192.168.12.26:8765",
+          tts: "192.168.12.26:8081",
+          client_id: "dct-extension",
+          platform: "platform.invalid:9000",
+        },
+        transcript_json: '"transcription": {"enabled": true}',
+        kept: ["config"],
+        failed: ["tts"],
+      },
+    },
+  };
+  const model = resultModel(state);
+  assert.equal(model.title, "安装完成");
+  assert.match(model.lede, /退出码 0/);
+  assert.equal(model.exitCode, 0);
+  assert.equal(model.addresses.length, 4);
+  assert.deepEqual(
+    model.extensionValues.map((row) => [row.key, row.label, row.value]),
+    [
+      ["gateway", "网关地址", "192.168.12.26:8765"],
+      ["tts", "语音合成地址", "192.168.12.26:8081"],
+      ["client_id", "客户端标识", "dct-extension"],
+    ],
+  );
+  assert.equal(JSON.stringify(model).includes("platform"), false);
+  assert.equal(model.transcriptJson, '"transcription": {"enabled": true}');
+  assert.equal(model.steps[1].pill.text, "已就绪跳过");
+  assert.equal(model.steps[2].pill.text, "失败后跳过");
+  assert.equal(model.succeeded, true);
+  const failed = resultModel({ task: { status: "failed", exit_code: 1, steps: [], result: null } });
+  assert.equal(failed.title, "安装失败");
+  assert.match(failed.lede, /退出码 1/);
+  assert.equal(failed.extensionValues.length, 3);
+});
+
+test("log lines keep the prototype tone classes and preserve text", () => {
+  assert.equal(logLineTone("==> step main start"), "run");
+  assert.equal(logLineTone("✔ main"), "ok");
+  assert.equal(logLineTone("✘ main"), "err");
+  assert.equal(logLineTone("协议错误：bad json"), "err");
+  assert.equal(logLineTone("plain <script> text"), "");
+  assert.deepEqual(logLinesModel(["==> start", "<script>"]), [
+    { text: "==> start", tone: "run" },
+    { text: "<script>", tone: "" },
+  ]);
 });
 
 // ---------------------------------------------------------------- DOM wiring
