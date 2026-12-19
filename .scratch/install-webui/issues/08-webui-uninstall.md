@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-webui-uninstall
 
-> 🟣
-**Status:** in-review
+> 🔴
+**Status:** changes-requested
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/10
@@ -39,13 +39,23 @@
 
 ## 交接
 
-- 阶段：dev → review
-- 结论：worker 回报 done，PR #10 已开（base `sync/v0.4.2`，head `23da88ab1`）
+- 阶段：review → dev（Blocker 返工）
+- 结论：REQUEST_CHANGES（建议）——`app.js:1010` `updateProgressView()` 引用未定义的 `uninstall`，任何进度屏渲染（安装/卸载）抛 `ReferenceError: uninstall is not defined`，验收 5 不满足；review `6425364603`（COMMENTED @ `23da88ab1`）
 - 改动面：`packaging/webui/server/`、`packaging/webui/app/`、`packaging/webui/tests/`
-- 验证：HTTP 黑盒 41/41（Python 3.9.6/3.11）；前端 `node --test packaging/webui/tests/test_state.mjs` 32/32；`start-installer-webui.sh` + 桩驱动冒烟走通卸载六屏；真实 `install-stack.sh --driver --action uninstall --keep gateway,tts,stt,asr` 只读检测 rc=0、0 步骤、无删除
-- 线程：PR #10 review threads 0
-- 风险：摘要展示路径由 server `uninstall_targets()` 镜像脚本默认值（仅展示，真实删除目标由驱动决定，客户端不能传路径）；沿用已批准 `uninstall.html` 的 `.mode` 规则（另加 640px 顶栏换行），0 新组件/0 新 token/0 第三方依赖；hostile-JSON 断言放宽为 400 且 error ∈ {bad_json,bad_field} 以兼容 Python 3.9；未做真实浏览器逐屏视觉对照，留待 Review/QA
+- 验证：隔离 worktree HTTP 41/41（Python 3.9.6/3.11）+ 前端 `node --test test_state.mjs` 32/32；反证 ×2 承重（删服务端二次确认 gate / 放行 `data_dir` 字段各恰红 1 条）；0 未解决线程；无 CI（merge-butler head 复测）
+- 线程：PR #10 review threads 1（本轮 inline `4989148495` @ `app.js:1010`）
+- 风险：进度屏 DOM 路径无自动化测试，本轮 Blocker 由补充复现用例钉出；未做真实浏览器逐屏视觉对照
+- QA: full
 - 链接：https://github.com/ftlgithub/nanobot/pull/10
+
+## Review Digest
+- 改动面：app.js/state.js/styles.css + server http/state/task + tests（9 文件；非测试 6 文件 +1011/−53）
+- 风险点：进度屏渲染（安装/卸载共用）、数据目录二次确认前后端口径、客户端路径拒绝
+- 建议先测（返工后）：启动卸载任务→进度屏渲染/日志轮询/失败重试/刷新恢复；模式切换重置；`data_dir` 字段 400
+- 已知未覆盖：进度屏 DOM 无自动化测试（本轮 Blocker 由此漏出）；真实浏览器逐屏视觉对照未做
+- Blocker：`app.js:1010` 引用未定义的 `uninstall`，进度屏渲染即抛 ReferenceError，验收 5 不满足
+- 反证：删服务端二次确认 gate / 放行 `data_dir` 字段各恰红 1 条；HTTP 41/41 + 前端 32/32 全绿
+- QA 建议：full（返工后复评进度屏 DOM 路径 + 补 uninstall.html 视觉对照）
 
 ## Worker Report
 
