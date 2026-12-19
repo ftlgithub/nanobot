@@ -10,8 +10,11 @@
 
 **模块:** `packaging/webui/server/`、`packaging/webui/app/`、`packaging/webui/tests/`
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/08-webui-uninstall
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
