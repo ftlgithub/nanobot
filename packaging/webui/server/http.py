@@ -1,0 +1,382 @@
+"""HTTP surface for the installer WebUI.
+
+Owns routing, static files with a path guard, and the trust checks on
+state-changing requests (Content-Type, Origin, Host, Sec-Fetch-Site). Auth,
+page state and the driver subprocess live in their own modules.
+"""
+
+import http.cookies
+import http.server
+import ipaddress
+import json
+import os
+import sys
+import threading
+import time
+import urllib.parse
+from typing import Protocol, cast
+
+from .auth import Auth, COOKIE_NAME
+from .state import PageState
+from .task import Driver, DriverError, FieldError, TaskSlot, clean_fields
+
+SECURITY_HEADERS = {
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'self'",
+}
+
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+}
+
+# Fixed page for an invalid, already used, or missing session. It never
+# echoes the token or distinguishes the reason.
+ERROR_PAGE = """<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>安装向导</title></head>
+<body>
+<h1>链接无效或已过期</h1>
+<p>请到服务器终端查看最新的访问地址。</p>
+</body>
+</html>
+"""
+
+MAX_BODY = 64 * 1024
+
+
+def content_type(path):
+    return CONTENT_TYPES.get(os.path.splitext(path)[1].lower(), "application/octet-stream")
+
+
+def resolve_static(root, url_path):
+    """Map a URL path to a file under root, or None when it would escape.
+
+    Decodes exactly once, rejects NUL, backslash and any dot segment, then
+    checks that the real path (symlinks resolved) stays under the real root.
+    """
+    raw = urllib.parse.unquote(url_path)
+    if "\x00" in raw or "\\" in raw:
+        return None
+    parts = [part for part in raw.split("/") if part]
+    if any(part in (".", "..") for part in parts):
+        return None
+    if not parts:
+        target = os.path.join(root, "index.html")
+    else:
+        target = os.path.realpath(os.path.join(root, *parts))
+    if os.path.commonpath([root, target]) != root:
+        return None
+    if not os.path.isfile(target):
+        return None
+    return target
+
+
+class RequestLog:
+    """Append-only request log; it never receives query strings or headers."""
+
+    def __init__(self, path=None):
+        self._lock = threading.Lock()
+        self._stream = None
+        if path:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW
+            self._stream = os.fdopen(os.open(path, flags, 0o600), "a", encoding="utf-8", buffering=1)
+
+    def write(self, line):
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        with self._lock:
+            if self._stream is None:
+                print("%s %s" % (stamp, line), file=sys.stderr, flush=True)
+            else:
+                self._stream.write("%s %s\n" % (stamp, line))
+
+    def close(self):
+        with self._lock:
+            if self._stream is not None:
+                self._stream.close()
+                self._stream = None
+
+
+class _AppServer(Protocol):
+    """What the handler may rely on: InstallerHTTPServer always backs it."""
+
+    auth: Auth
+    state: PageState
+    tasks: TaskSlot
+    driver: Driver
+    static_dir: str
+    log: RequestLog
+    server_port: int
+    allowed_hosts: frozenset
+
+
+class InstallerHTTPServer(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, address, *, auth, state, tasks, driver, static_dir, log, allowed_hosts):
+        self.auth = auth
+        self.state = state
+        self.tasks = tasks
+        self.driver = driver
+        self.static_dir = os.path.realpath(static_dir)
+        self.log = log
+        self.allowed_hosts = frozenset(allowed_hosts)
+        super().__init__(address, InstallerRequestHandler)
+
+
+class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "installer-webui"
+
+    def version_string(self):
+        return self.server_version
+
+    @property
+    def app(self):
+        # InstallerHTTPServer constructs this handler, so the cast holds by
+        # construction; BaseHTTPRequestHandler only knows BaseServer.
+        return cast(_AppServer, self.server)
+
+    # ------------------------------------------------------------ logging
+    def log_request(self, code="-", size="-"):
+        # The token travels in the query string, so only the path is logged.
+        path = urllib.parse.urlsplit(self.path).path
+        self.app.log.write("%s %s %s" % (self.command, path, code))
+
+    def log_error(self, format, *args):
+        code = args[0] if args and isinstance(args[0], int) else "-"
+        self.app.log.write("%s error %s" % (getattr(self, "command", "-"), code))
+
+    def log_message(self, format, *args):
+        pass
+
+    # ------------------------------------------------------------ responses
+    def _send(self, status, body=b"", content_type="text/html; charset=utf-8", extra=None):
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        for name, value in SECURITY_HEADERS.items():
+            self.send_header(name, value)
+        for name, value in (extra or {}).items():
+            self.send_header(name, value)
+        self.end_headers()
+        if self.command != "HEAD" and body:
+            self.wfile.write(body)
+
+    def _json(self, status, payload, extra=None):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self._send(status, body, "application/json; charset=utf-8", extra)
+
+    def _error(self, status, code, message, close=False):
+        extra = None
+        if close:
+            self.close_connection = True
+            extra = {"Connection": "close"}
+        self._json(status, {"error": code, "message": message}, extra)
+
+    def _page(self, status, html, extra=None):
+        self._send(status, html, "text/html; charset=utf-8", extra)
+
+    # ------------------------------------------------------------ guards
+    def _session(self):
+        header = self.headers.get("Cookie")
+        if not header:
+            return None
+        jar = http.cookies.SimpleCookie()
+        try:
+            jar.load(header)
+        except http.cookies.CookieError:
+            return None
+        morsel = jar.get(COOKIE_NAME)
+        return morsel.value if morsel else None
+
+    def _authorized(self):
+        return self.app.auth.session_valid(self._session())
+
+    def _host_ok(self):
+        value = (self.headers.get("Host") or "").strip()
+        if not value:
+            return False
+        if value.startswith("["):
+            end = value.find("]")
+            if end < 0:
+                return False
+            try:
+                ip = ipaddress.IPv6Address(value[1:end])
+            except ValueError:
+                return False
+            rest = value[end + 1:]
+            if rest and not (rest.startswith(":") and rest[1:].isdigit()):
+                return False
+            return str(ip) in self.app.allowed_hosts
+        name, sep, port = value.rpartition(":")
+        if not sep:
+            name, port = value, ""
+        if port and not port.isdigit():
+            return False
+        if name == "localhost":
+            return True
+        try:
+            ip = ipaddress.ip_address(name)
+        except ValueError:
+            return False
+        return str(ip) in self.app.allowed_hosts
+
+    def _host_guard(self, is_api):
+        if self._host_ok():
+            return True
+        # The body has not been read; close so a reused HTTP/1.1 connection
+        # cannot parse it as the next request.
+        self.close_connection = True
+        if is_api:
+            self._error(403, "bad_host", "Host 必须是本机 IP 字面量或 localhost", close=True)
+        else:
+            self._page(403, ERROR_PAGE, {"Connection": "close"})
+        return False
+
+    # ------------------------------------------------------------ GET
+    def do_GET(self):
+        parts = urllib.parse.urlsplit(self.path)
+        path = parts.path
+        is_api = path.startswith("/api/")
+        if not self._host_guard(is_api):
+            return
+        if path == "/":
+            self._get_root(parts.query)
+        elif is_api:
+            self._get_api(path)
+        else:
+            self._get_static(path)
+
+    def _get_root(self, query):
+        token = urllib.parse.parse_qs(query, keep_blank_values=True).get("token", [""])[0]
+        if token:
+            session = self.app.auth.exchange(token)
+            if session is None:
+                self._page(403, ERROR_PAGE)
+                return
+            self._page(
+                303,
+                "",
+                {"Set-Cookie": self.app.auth.cookie(session), "Location": "/"},
+            )
+            return
+        if self._authorized():
+            self._serve_file(os.path.join(self.app.static_dir, "index.html"))
+        else:
+            self._page(403, ERROR_PAGE)
+
+    def _get_api(self, path):
+        if not self._authorized():
+            self._error(401, "unauthorized", "请先打开终端打印的访问链接")
+            return
+        if path == "/api/state":
+            self._json(200, self.app.state.snapshot())
+        elif path in ("/api/detect", "/api/validate"):
+            self._json(405, {"error": "method_not_allowed", "message": "请使用 POST"})
+        else:
+            self._json(404, {"error": "not_found", "message": "接口不存在"})
+
+    def _get_static(self, path):
+        if not self._authorized():
+            self._error(403, "forbidden", "请先打开终端打印的访问链接")
+            return
+        target = resolve_static(self.app.static_dir, path)
+        if target is None:
+            self._error(404, "not_found", "资源不存在")
+            return
+        self._serve_file(target)
+
+    def _serve_file(self, target):
+        try:
+            with open(target, "rb") as handle:
+                body = handle.read()
+        except OSError:
+            self._error(404, "not_found", "资源不存在")
+            return
+        self._send(200, body, content_type(target))
+
+    # ------------------------------------------------------------ POST
+    def do_POST(self):
+        path = urllib.parse.urlsplit(self.path).path
+        if not self._host_guard(True):
+            return
+        raw = self._read_body()
+        if raw is None:
+            return
+        if path not in ("/api/detect", "/api/validate"):
+            self._error(404, "not_found", "接口不存在")
+            return
+        if not self._authorized():
+            self._error(401, "unauthorized", "请先打开终端打印的访问链接")
+            return
+        origin = self.headers.get("Origin")
+        if origin is not None and origin != "http://" + (self.headers.get("Host") or ""):
+            self._error(403, "bad_origin", "Origin 与 Host 不一致")
+            return
+        site = self.headers.get("Sec-Fetch-Site")
+        if site and site.lower() == "cross-site":
+            self._error(403, "cross_site", "拒绝跨站请求")
+            return
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            self._error(415, "content_type", "写接口要求 application/json")
+            return
+        try:
+            payload = json.loads(raw.decode("utf-8")) if raw else {}
+        except (ValueError, RecursionError):
+            # ValueError covers UnicodeDecodeError, JSONDecodeError and the
+            # integer-literal digit limit; deep nesting raises RecursionError.
+            self._error(400, "bad_json", "请求体不是合法 JSON")
+            return
+        try:
+            fields = clean_fields(payload)
+        except FieldError as exc:
+            self._error(400, "bad_field", str(exc))
+            return
+        self.app.state.update_form(fields)
+        action = "detect" if path == "/api/detect" else "validate"
+        if not self.app.tasks.acquire():
+            self._error(409, "busy", "已有任务在执行，请等待完成")
+            return
+        try:
+            result = self.app.driver.run(action, fields)
+        except DriverError as exc:
+            self.app.log.write("driver error: %s" % str(exc)[:800])
+            self._error(502, "driver_error", "驱动脚本执行失败，请查看服务日志")
+            return
+        finally:
+            self.app.tasks.release()
+        if action == "detect":
+            self.app.state.record_detect(result["items"], result["components"])
+            self._json(
+                200,
+                {"rc": result["rc"], "items": result["items"], "components": result["components"]},
+            )
+        else:
+            self.app.state.record_validation(result["fields"])
+            self._json(200, {"rc": result["rc"], "fields": result["fields"]})
+
+    def _read_body(self):
+        length = self.headers.get("Content-Length")
+        if length is None:
+            self._error(411, "length_required", "缺少 Content-Length", close=True)
+            return None
+        try:
+            size = int(length)
+        except ValueError:
+            self._error(400, "bad_length", "Content-Length 无效", close=True)
+            return None
+        if size < 0 or size > MAX_BODY:
+            self._error(413, "too_large", "请求体过大", close=True)
+            return None
+        return self.rfile.read(size)
