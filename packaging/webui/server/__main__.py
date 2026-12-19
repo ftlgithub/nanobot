@@ -20,7 +20,7 @@ def parse_args(argv):
     parser.add_argument("--bind", default="0.0.0.0", help="绑定地址（默认 0.0.0.0）")
     parser.add_argument("--port", type=int, default=8090, help="监听端口（默认 8090，0 为随机空闲端口）")
     parser.add_argument("--keep-alive", action="store_true", help="会话不因空闲而过期")
-    parser.add_argument("--static-dir", default=os.path.join(HERE, "static"), help="静态资源目录")
+    parser.add_argument("--static-dir", default=os.path.join(os.path.dirname(HERE), "app"), help="静态资源目录")
     parser.add_argument("--log-file", default="", help="请求日志路径（默认写到临时目录）")
     parser.add_argument("--idle-timeout", type=float, default=900.0, help="会话空闲超时秒数")
     args = parser.parse_args(argv)
