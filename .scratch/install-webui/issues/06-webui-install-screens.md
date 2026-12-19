@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/06-webui-install-screens
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/6
@@ -38,22 +38,23 @@ worker 连续两次网络/API 错误（ECONNRESET → getaddrinfo ENOTFOUND open
 
 ## Review Digest
 
-- 改动面：8 文件 +1223/−78；新增 `packaging/webui/app/{app.js,index.html,state.js,styles.css}` 与 `tests/test_state.mjs`，`server/__main__.py` 默认静态目录改指 app，删 `server/static/{index.html,style.css}`
-- 风险点：失焦校验请求与后续编辑的竞争、不可安装组件的摘要过滤、服务端默认值占位、CSP/离线资源
-- 建议先测：参数屏失焦校验错误显示与下一步禁用；勾选/取消组件后摘要与端口实时更新；不可安装组件不进摘要；900/640 断点与 sticky 摘要；刷新后服务端状态回读
-- 已知未覆盖：执行/结果两屏属 07、卸载属 08；无 CI pipeline（由 merge-butler 在 head 复测）
-- 结论：APPROVE（建议），review `6423756788` @`bff56ebbc`；0 Blocker / 0 建议修 / 1 小问题（不阻塞，无 inline）
-- QA 建议：full（非测试 7 文件 +937/−78，远超 T0；含前端渲染与服务器默认路径）
+- 改动面：返工增量 `bff56ebbc`→`f137f78e8`（2 文件 +288/−15：`app.js` +29/−15、`test_state.mjs` +274）；全 PR 8 文件 +1496/−78
+- 风险点：P1 默认下拉 `value=""` 丢失、P2 失焦校验旧响应竞争（返工定向修复，反证承重）
+- 建议先测：三个下拉选回默认→提交值省略/校验通过/摘要显示默认/下一步可点；有效端口失焦后飞行中改 0→旧 OK 响应不点亮下一步、新 blur 校验报错；900/640 断点与 sticky 摘要；不可安装组件不进摘要；CSP/离线资源
+- 已知未覆盖：queued 排队校验路径无直接用例（代码正确）；执行/结果两屏属 07、卸载属 08；无 CI pipeline（merge-butler 在 head 复测）
+- 结论：APPROVE（建议），review `6424031979` @`f137f78e8`；0 Blocker / 0 建议修 / 1 小问题（旧响应丢弃需再次失焦，不阻塞，无 inline）
+- QA 建议：full（全 PR 7 非测试文件 +944/−78，含前端渲染与服务器默认路径）
 
 ## 交接
 
-- 阶段：dev → review（QA FAIL 返工完成，待 Review/QA 复测）
-- 结论：P1/P2 已修复——P1 `app.js` `el()` 不再丢弃空字符串属性（三个下拉默认项 `<option value="">` 保留空值，选回默认提交值省略、校验通过、摘要显示默认、下一步可点）；P2 `validate()` 保存请求载荷快照，响应落地时若屏幕或当前表单载荷已变则丢弃旧响应（`validated` 保持 false、下一步保持禁用，排队的新校验仍生效）；两项均有先失败后通过的回归测试
-- head：`f137f78e8`（PR #6，base `sync/v0.4.2`；`fa0bda002` 测试先行 + `f137f78e8` 修复，已 push origin/github 与 gitlab）
-- 复测：worker 回报 `node --test packaging/webui/tests/test_state.mjs` 17/17 pass；unittest 26 OK；`install-stack.test.sh` PASS=79 FAIL=0；真实服务+QA 桩驱动+Chrome headless 复测 7/7 pass（本轮收口未重跑，待 QA 独立验证）
-- 硬校验：`report-check.sh` rc=0（poteto / design-delta 齐全）；PR #6 review threads 0 条未解决
-- 风险评估：无新增视觉偏差；既有 P3 结构偏差（默认值占位、ASR 字段拆分、确认行由表单事实派生）未在本轮改动；`el()` 会给空 className 写 `class=""`（无视觉变化）；被丢弃的旧校验响应不自动重发，需下一次失焦触发
+- 阶段：review → qa（QA FAIL 返工修复复评通过，待 QA 复测）
+- 结论：P1/P2 修复经反证承重——test-first commit `fa0bda002`（新测试在、修复不在）恰 #15/#16 两条红（15/17），`f137f78e8` 修复后 17/17；旧校验响应被丢弃后不自动重发、需下一次失焦触发（不阻塞，票面已记）。
+- head：`f137f78e8`（PR #6，base `sync/v0.4.2`；`fa0bda002` 测试先行 + `f137f78e8` 修复）
+- 复测：本班隔离 worktree @`f137f78e8` 独立跑 `node --test packaging/webui/tests/test_state.mjs` 17/17、`unittest` 26 OK、`install-stack.test.sh` PASS=79 FAIL=0；worker 回报真实服务+QA 桩驱动+Chrome headless 7/7 pass（本班未重跑浏览器，待 QA 独立验证）
+- 硬校验：`report-check.sh` rc=0（worker 回报，poteto / design-delta 齐全）；PR #6 0 未解决 review 线程（本班 REST 回读）；diff 无票面文件、无 scope creep
+- 风险评估：无新增视觉偏差；既有 P3 结构偏差（默认值占位、ASR 字段拆分、确认行由表单事实派生）未改；`el()` 会给空 className 写 `class=""`（无视觉变化）
 - 链接：`## Worker Report` / PR #6 / spec `.scratch/install-webui/spec.md` / design `.scratch/install-webui/prototype/design-delta.md @ e9fd636`
+- QA: full
 
 ## Worker Report
 
