@@ -16,7 +16,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/8 head `07dcb7909`（base `sync/v0.4.2`）
 
 - [ ] 开始任务后再次请求开始返回 409，另一个标签页只看到进度、不能重复启动。
 - [ ] 步骤状态、耗时、总进度与日志随事件更新；日志轮询按偏移不丢行；自动滚动可暂停/恢复。
@@ -36,3 +36,25 @@
 **风险**
 
 - 子进程终止与日志关闭顺序不当会留孤儿进程；测试要断言进程组已结束。
+
+## 交接
+
+- 阶段：dev → in-review
+- 结论：**完成**，worker 自检票面 7 条验收全覆盖
+- head：`07dcb7909`（PR #8，base `sync/v0.4.2`）
+- 测试：`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` → Ran 34 tests OK；`node --test packaging/webui/tests/test_state.mjs` → 23/23 pass；Chrome headless 主/失败流程冒烟通过
+- 门禁：report-check.sh rc=0；PR #8 review threads 0 未解决（GraphQL `reviewThreads.nodes=[]`）
+- 风险：未加 `--keep-alive` 时任务结束服务自动退出；结果屏新增「步骤结果」卡（复用既有 .card/.step/.pill，0 新 token）；未重跑 install-stack shell 套件（避免与并行 worker 争用端口）
+- 链接：https://github.com/ftlgithub/nanobot/pull/8 / spec `.scratch/install-webui/spec.md`
+
+## Worker Report
+
+status: done — 实现 WebUI 安装任务执行/结果/恢复并推送分支，PR #8 待评审（34 个 HTTP 测试 + 23 个前端纯函数测试 + Chrome headless 主/失败流程冒烟通过）
+branch: feat/07-webui-install-task（head 07dcb7909 已 push 到 origin 与 gitlab；rebase 到 origin/sync/v0.4.2 8859d4784；base sync/v0.4.2）
+mr: https://github.com/ftlgithub/nanobot/pull/8
+tests: python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py' → Ran 34 tests OK；node --test packaging/webui/tests/test_state.mjs → 23/23 pass；bash -n packaging/webui/tests/stub-driver.sh packaging/webui/start-installer-webui.sh 通过；Chrome headless 冒烟走通检测→选择→参数→确认→执行→结果→完整日志→退出服务，并验证失败屏按钮、暂停/恢复自动滚动、平台地址不显示
+acceptance: 全部满足——start 后再次 start/并发 detect 返回 409 且实例计数为 1；步骤/耗时/总进度/日志随事件更新，/api/log?offset=N 按字节偏移无丢行无重复；失败时 retry/skip/abort 经页面/API 写入驱动 stdin，最终状态与驱动一致（retry→succeeded，skip→failed/失败后跳过，abort→failed/已中止）；刷新从服务端恢复 progress 屏、步骤、进度与日志且不重起子进程；结果屏显示退出码、服务地址、恰好三项扩展配置值（过滤 platform）、转写 JSON，报告下载内容与服务器文件一致，完整日志、复制、退出服务可用；中止/退出/终止服务后进程树无残留，--keep-alive 保持存活而默认任务结束自动退出；HTTP 黑盒测试使用 INSTALL_STACK_BIN 桩驱动，状态纯函数测试与离线资源扫描通过
+risks: 按 spec 未加 --keep-alive 时任务结束即服务自动退出（结果页操作需 --keep-alive；已按交互稿语义实现并测试）；结果屏为区分「已就绪跳过/失败后跳过」新增「步骤结果」卡（仅复用 .card/.step/.pill，0 新 CSS/token）；空闲超时现在会退出服务（原 ticket 05 的 401 空闲会话用例已更新为服务退出）；未改动 install-stack 脚本，未重跑其耗时约 6.5 分钟的 shell 套件（避免与并行 worker 争用端口 18835/18836）
+questions: none
+poteto: poteto-mode, playbooks/feature, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
+design-delta: 引用 .scratch/install-webui/prototype/design-delta.md @ e9fd636——§1.1 全局骨架 通过（沿用）；§1.2 安装六屏：检测/选择/参数/确认 沿用上票通过未改，执行屏 通过（.bars/.hint/.step/.log + 失败操作条复用 .card/.note/.actions/.btn），结果屏 通过（.kv/.copy/pre/.actions）含 1 处偏差：新增「步骤结果」卡复用 .card/.step/.pill 以分别显示「已就绪跳过」「失败后跳过」，0 新组件/0 新 token；§1.3 卸载六屏 未覆盖（08）；§2 新增清单 通过（本次 0 新 CSS、0 新 token、0 第三方依赖）；§3 视觉变更点 通过（未改 prototype/index.html、无新颜色/控件）；§4 状态覆盖 执行屏 long-running/error（失败操作条）、结果屏 success/partial（已就绪/失败跳过/退出码）、closed（安装向导已关闭）通过，empty/loading/permission 沿用前票；§5 响应式/主题 通过（沿用 900/640 断点与 :root 变量，离线无外链）
