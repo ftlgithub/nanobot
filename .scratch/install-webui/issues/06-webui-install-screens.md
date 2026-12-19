@@ -12,9 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/06-webui-install-screens
 
-> 🟡
-**Status:** in-progress
-**Assignee:** @me
+> 🔵
+**Status:** ready-for-agent
 
 **MR:**
 
@@ -31,3 +30,7 @@
 
 - 执行与结果两屏（07）。
 - 卸载模式（08）。
+
+## Comment
+
+worker 连续两次网络/API 错误（ECONNRESET → getaddrinfo ENOTFOUND opencode.ai）已停止（dispatch ctx_0851c5764da6），无代码产出；票回 ready-for-agent 待下一轮重派。
