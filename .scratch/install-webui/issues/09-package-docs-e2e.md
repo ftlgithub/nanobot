@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/09-package-docs-e2e
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/11
@@ -38,7 +38,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - 结论：PASS_WITH_RISK（full，本地 5/6 通过 + Kylin 真机项按 owner item #82 移入 #11 hold）→ ready-to-merge
 - head：`643c806cf`（PR #11，base `sync/v0.4.2` 6ba3a8e55，9 文件 +814/−40，非测试 6 文件 +711/−38；交接 `QA: full`）
 - 独立复测（隔离 worktree `/Users/ftl/.qa-nanobot-iw09-643c806cf`）：`install-stack.test.sh` 182/0；`delivery.test.sh` 15/0；`test_http.py` 42/42（py3.11 + py3.12）；`test_state.mjs` 38/38；`build-delivery.sh` 重建交付目录 33 文件 + `--check` 33/33；交付根启动器冒烟 12/12；Chrome headless 卸载六屏探针 42/42；安装流探针 20/20
@@ -89,3 +89,7 @@ risks: Kylin 主机 192.168.12.26 从当前 192.168.2.138 网络多次 ping/nc/s
 questions: 请提供可访问 192.168.12.26 的网络或跳板机，或确认是否按「Kylin 真机 e2e 未执行」风险验收；补跑需 8091 真实安装+卸载、PM2/dump.pm2 前后 diff、复制/下载/日志/退出与逐屏截图（已按 owner item #82 裁定拆票 #11）
 poteto: poteto-mode, playbooks/feature, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
 design-delta: n/a（票面 Design: n/a；未改既有视觉/组件/token，仅复制 uninstall.html 原型并同步文档）
+
+## Outcome
+
+MR !11 merged by merge-butler at 04d7cc54c; tests: install-stack 182/0, delivery 15/0, py3.11 unittest 42/42, node test_state 38/38 (head 643c806c + merge 04d7cc54 both PASS)
