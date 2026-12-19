@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/06-webui-install-screens
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/6
@@ -36,13 +36,23 @@
 
 worker 连续两次网络/API 错误（ECONNRESET → getaddrinfo ENOTFOUND opencode.ai）已停止（dispatch ctx_0851c5764da6），无代码产出；票回 ready-for-agent 待下一轮重派。
 
+## Review Digest
+
+- 改动面：8 文件 +1223/−78；新增 `packaging/webui/app/{app.js,index.html,state.js,styles.css}` 与 `tests/test_state.mjs`，`server/__main__.py` 默认静态目录改指 app，删 `server/static/{index.html,style.css}`
+- 风险点：失焦校验请求与后续编辑的竞争、不可安装组件的摘要过滤、服务端默认值占位、CSP/离线资源
+- 建议先测：参数屏失焦校验错误显示与下一步禁用；勾选/取消组件后摘要与端口实时更新；不可安装组件不进摘要；900/640 断点与 sticky 摘要；刷新后服务端状态回读
+- 已知未覆盖：执行/结果两屏属 07、卸载属 08；无 CI pipeline（由 merge-butler 在 head 复测）
+- 结论：APPROVE（建议），review `6423756788` @`bff56ebbc`；0 Blocker / 0 建议修 / 1 小问题（不阻塞，无 inline）
+- QA 建议：full（非测试 7 文件 +937/−78，远超 T0；含前端渲染与服务器默认路径）
+
 ## 交接
 
-- 阶段：dev → review
-- MR：https://github.com/ftlgithub/nanobot/pull/6 head `bff56ebbc`（base `sync/v0.4.2`，OPEN；dispatch `ctx_6fbd3e7ffd47` 续做原 worktree）
-- 测试：node --test 15/15；WebUI unittest 26 OK；install-stack PASS=79 FAIL=0；Chrome headless DOM 对照 28/28
-- 风险：服务端默认值以占位/「默认」显示；ASR 字段拆分；确认屏 plan/开始安装留 07；case-pm2 在 macOS 慢（既有行为）
-- 链接：PR #6 / spec `.scratch/install-webui/spec.md` / design `.scratch/install-webui/prototype/design-delta.md @ e9fd636`
+- 阶段：review → qa
+- MR：https://github.com/ftlgithub/nanobot/pull/6 head `bff56ebbc`（base `sync/v0.4.2`）
+- QA：full（Review Digest 建议；非测试 7 文件 +937/−78）
+- 验证：node --test 15/15；unittest 26 OK；install-stack PASS=79 FAIL=0；Chrome headless DOM 28/28（worker 自报）；反证 ×4 承重
+- 风险：1 小问题（`validate()` 旧响应竞争，不阻塞）；服务端默认值占位 / ASR 字段拆分 / 确认屏 plan 与开始安装留 07；case-pm2 在 macOS 慢（既有行为）
+- 链接：review `6423756788` / PR #6 / spec `.scratch/install-webui/spec.md` / design `.scratch/install-webui/prototype/design-delta.md @ e9fd636`
 
 ## Worker Report
 
