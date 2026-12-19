@@ -192,6 +192,15 @@ run_driver() {
   echo "$rc"
 }
 
+# Space-separated words become one stdin line each.
+run_driver_cmds() {
+  local input="$1"; shift
+  ( cd "$DLV" && printf '%s\n' $input | bash "$WIZ" "$@" > "$OUT" 2> "$CASE/err" )
+  local rc=$?
+  echo "$rc" > "$CASE/rc"
+  echo "$rc"
+}
+
 report_of() { ls -t "$CASE"/report/install-report-*.md 2>/dev/null | head -1; }
 
 mkdir -p "$T/src"
@@ -550,6 +559,170 @@ cat "$OUT" >> "$T/validate-all.out"
 check "driver validate covers golden failures" 'python3 "$PROTO" coverage "$FIXTURE" "$T/validate-all.out"'
 
 export TMPDIR="$T/tmp"
+
+# ---------------------------------------------------------------- driver install
+INSTALL_PROTO="$T/install_proto.py"
+cat > "$INSTALL_PROTO" <<'PY'
+import json, os, sys
+
+rows = []
+for number, line in enumerate(open(sys.argv[1], encoding="utf-8"), 1):
+    line = line.rstrip("\n")
+    if line:
+        try:
+            rows.append((number, json.loads(line)))
+        except ValueError as exc:
+            print("not JSON at %d: %r (%s)" % (number, line, exc))
+            sys.exit(1)
+
+errors = []
+kinds = [event.get("type") for _, event in rows]
+if not rows or kinds[0] != "hello":
+    errors.append("first event is not hello")
+if not rows or kinds[-1] != "end":
+    errors.append("last event is not end")
+for kind in ("hello", "plan", "result", "end"):
+    if kinds.count(kind) != 1:
+        errors.append("%s count is %d" % (kind, kinds.count(kind)))
+if "plan" in kinds:
+    for kind in ("step", "log", "result", "end"):
+        if kind in kinds[:kinds.index("plan")]:
+            errors.append("%s before plan" % kind)
+if "result" in kinds and "end" in kinds and kinds.index("result") > kinds.index("end"):
+    errors.append("result after end")
+
+states = {"pending", "running", "done", "already_ready", "failed", "skipped", "aborted"}
+result = {}
+for number, event in rows:
+    where = "line %d" % number
+    if event.get("v") != 1:
+        errors.append("%s: v != 1" % where)
+    kind = event.get("type")
+    if kind == "step":
+        for key in ("id", "state", "duration_ms"):
+            if key not in event:
+                errors.append("%s: step missing %s" % (where, key))
+        if event.get("state") not in states:
+            errors.append("%s: bad step state %r" % (where, event.get("state")))
+        if not isinstance(event.get("duration_ms"), int) or event["duration_ms"] < 0:
+            errors.append("%s: bad duration_ms" % where)
+    elif kind == "log":
+        if not isinstance(event.get("line"), str):
+            errors.append("%s: log line is not a string" % where)
+    elif kind == "plan":
+        steps = event.get("steps")
+        if not isinstance(steps, list) or not steps:
+            errors.append("%s: plan has no steps" % where)
+        for step in steps or []:
+            if set(step) != {"id", "title", "detail"}:
+                errors.append("%s: plan step keys %r" % (where, sorted(step)))
+        if not event.get("impact"):
+            errors.append("%s: plan impact empty" % where)
+    elif kind == "result":
+        result = event
+        for key in ("exit_code", "report_path", "log_path", "addresses",
+                    "extension_values", "transcript_json", "kept", "failed"):
+            if key not in event:
+                errors.append("%s: result missing %s" % (where, key))
+        if sorted(event.get("extension_values", {})) != ["client_id", "gateway", "tts"]:
+            errors.append("%s: extension_values %r" % (where, event.get("extension_values")))
+        if not event.get("transcript_json"):
+            errors.append("%s: transcript_json empty" % where)
+        for key in ("report_path", "log_path"):
+            value = event.get(key, "")
+            if not value or not os.path.exists(value):
+                errors.append("%s: %s does not exist: %r" % (where, key, value))
+    elif kind == "end":
+        if not isinstance(event.get("rc"), int):
+            errors.append("%s: end rc is not an int" % where)
+        if result and event.get("rc") != result.get("exit_code"):
+            errors.append("%s: end rc %r != result exit_code %r" % (where, event.get("rc"), result.get("exit_code")))
+    elif kind != "hello":
+        errors.append("%s: unexpected type %r" % (where, kind))
+
+for message in errors:
+    print("install protocol: " + message)
+sys.exit(1 if errors else 0)
+PY
+
+CMD_RETRY='{"cmd":"retry"}'
+CMD_SKIP='{"cmd":"skip"}'
+CMD_ABORT='{"cmd":"abort"}'
+
+reset_case driver-install
+export FAKE_HEALTH_ALWAYS=1
+check "driver install exits 0" '[ "$(run_driver --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18841 --ws-port 18842 --report-dir "$CASE/report")" = 0 ]'
+check "driver install protocol ok" 'python3 "$INSTALL_PROTO" "$OUT"'
+check "driver install steps run" 'grep -q "\"id\":\"main\",\"state\":\"running\"" "$OUT" && grep -q "\"id\":\"main\",\"state\":\"done\"" "$OUT" && grep -q "\"id\":\"gateway\",\"state\":\"done\"" "$OUT"'
+check "driver install addresses" 'grep -Fq "\"addresses\":{\"gateway\":\"http://10.0.0.5:18842\",\"health\":\"http://127.0.0.1:18841/health\"}" "$OUT"'
+check "driver install extension values" 'grep -Fq "\"extension_values\":{\"gateway\":\"10.0.0.5:18842\",\"tts\":\"http://10.0.0.5:8081\",\"client_id\":\"dct-extension\"}" "$OUT"'
+check "driver install transcript" 'grep -Fq "whisper-large-v3" "$OUT" && grep -Fq "localhost:9090" "$OUT"'
+check "driver install report path" 'grep -Fq "\"report_path\":\"$(report_of)\"" "$OUT"'
+check "driver install log lines" 'grep -q "\"type\":\"log\"" "$OUT"'
+check "driver install no pm2" '[ ! -s "$FAKE_PM2_LOG" ] && [ ! -s "$FAKE_FORBIDDEN" ]'
+
+check "driver install rerun exits 0" '[ "$(run_driver --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18841 --ws-port 18842 --report-dir "$CASE/report")" = 0 ]'
+check "driver install rerun already ready" 'grep -q "\"id\":\"main\",\"state\":\"already_ready\"" "$OUT" && grep -q "\"id\":\"config\",\"state\":\"already_ready\"" "$OUT"'
+check "driver install rerun never skipped" '! grep -q "\"state\":\"skipped\"" "$OUT"'
+check "driver install rerun kept" 'grep -Fq "\"kept\":[\"main\",\"config\"]" "$OUT"'
+check "driver install rerun no main run" '! grep -q "\"id\":\"main\",\"state\":\"running\"" "$OUT"'
+
+reset_case driver-install-retry
+touch "$T/fail_once"
+check "driver install retry exits 0" '[ "$(run_driver_cmds "$CMD_RETRY" --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18843 --ws-port 18844 --report-dir "$CASE/report")" = 0 ]'
+check "driver install retry only main twice" '[ "$(grep -c "\"id\":\"main\",\"state\":\"running\"" "$OUT")" = 2 ] && [ "$(grep -c "\"id\":\"config\",\"state\":\"running\"" "$OUT")" = 1 ]'
+check "driver install retry states" 'grep -q "\"id\":\"main\",\"state\":\"failed\"" "$OUT" && grep -q "\"id\":\"main\",\"state\":\"done\"" "$OUT"'
+
+reset_case driver-install-skip
+touch "$T/fail_once"
+check "driver install skip exits 1" '[ "$(run_driver_cmds "$CMD_SKIP $CMD_SKIP" --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18847 --ws-port 18848 --report-dir "$CASE/report")" = 1 ]'
+check "driver install skip states" 'grep -q "\"id\":\"main\",\"state\":\"skipped\"" "$OUT" && grep -q "\"id\":\"gateway\",\"state\":\"skipped\"" "$OUT"'
+check "driver install skip continues" 'grep -q "\"id\":\"config\",\"state\":\"done\"" "$OUT"'
+check "driver install skip result" 'grep -Fq "\"failed\":[\"main\",\"gateway\"]" "$OUT" && tail -1 "$OUT" | grep -q "\"rc\":1"'
+
+reset_case driver-install-abort
+touch "$T/fail_once"
+check "driver install abort exits 1" '[ "$(run_driver_cmds "$CMD_ABORT" --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18849 --ws-port 18850 --report-dir "$CASE/report")" = 1 ]'
+check "driver install abort state" 'grep -q "\"id\":\"main\",\"state\":\"aborted\"" "$OUT"'
+check "driver install abort stops" '! grep -qE "\"id\":\"(config|gateway)\",\"state\":\"(running|done)\"" "$OUT"'
+
+# abort mid-step: abort is fed only after main is seen running.
+reset_case driver-install-kill
+export FAKE_HEALTH_ALWAYS=1
+{
+  src="$T/src/nanobot-offline"
+  rm -rf "$T/src"; mkdir -p "$src"
+  printf '#!/bin/bash\nsleep 271\n' > "$src/install.sh"
+  chmod +x "$src/install.sh"
+  ( cd "$T/src" && tar -czf "$DLV/nanobot-offline-linux-x64-v0.4.2.tar.gz" nanobot-offline )
+}
+mkfifo "$CASE/cmd"
+exec 3<> "$CASE/cmd"
+: > "$OUT"
+(
+  cd "$DLV"
+  bash "$WIZ" --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18845 --ws-port 18846 --report-dir "$CASE/report" < "$CASE/cmd" 2> "$CASE/err" | {
+    while IFS= read -r line; do
+      printf '%s\n' "$line" >> "$OUT"
+      case "$line" in
+        *'"id":"main","state":"running"'*) printf '%s\n' "$CMD_ABORT" >&3 ;;
+      esac
+    done
+  }
+) &
+wait "$!"; kill_rc=$?
+exec 3>&-
+check "driver install abort running exits 1"    '[ "$kill_rc" = 1 ]'
+check "driver install abort running event"      'grep -q "\"id\":\"main\",\"state\":\"aborted\"" "$OUT"'
+check "driver install abort running stops"      '! grep -qE "\"id\":\"(config|gateway)\",\"state\":\"(running|done)\"" "$OUT"'
+check "driver install abort running no leftover" '! ps -A -o command= 2>/dev/null | grep -q "sleep 27[1]"'
+
+reset_case driver-install-preflight
+: > "$CASE/blocker"
+check "driver install bad prefix exits 1" '[ "$(run_driver --driver --action install --components main --prefix "$CASE/blocker/x" --data-dir "$CASE/data")" = 1 ]'
+check "driver install bad prefix no plan" 'head -1 "$OUT" | grep -q "\"type\":\"hello\"" && ! grep -q "\"type\":\"plan\"" "$OUT" && tail -1 "$OUT" | grep -q "\"rc\":1"'
+
+check "driver has no polling timer" '! grep -nE "(^|[^a-zA-Z_-])(sleep|timeout)([^a-zA-Z_-]|$)|read -t" "$REPO/packaging/install-stack-driver.sh"'
 
 reset_case driver-required
 mkdir -p "$CASE/alone"
