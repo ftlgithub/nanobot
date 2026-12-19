@@ -10,8 +10,11 @@
 
 **模块:** `packaging/install-stack.sh`、`packaging/install-stack-driver.sh`、`packaging/tests/install-stack.test.sh`
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/04-driver-uninstall-guard
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
