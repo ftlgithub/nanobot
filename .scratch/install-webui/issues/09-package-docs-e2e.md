@@ -44,3 +44,17 @@
 - 本地已完成：install-stack.test.sh PASS=182 FAIL=0；WebUI HTTP unittest 42/42；`node --test test_state.mjs` 38/38；delivery.test.sh PASS=15 FAIL=0；delivery --check 33 文件 OK；全新解包校验与本地卸载六屏 Chrome 探针 42/42。
 - 2026-12-20 04:09 对账第 2 轮（⚠）：worker `ctx_afe4b7555745` 已结算 `state=failed / liveness=exited`，无活 worker；票仍 blocked，等 owner 裁定 item #82。不重复建 item、不派新工，Status 保持 `in-progress`（裁定后按端口收口）。
 - 2026-12-20 04:44 对账第 3 轮（⚠）：worker `ctx_afe4b7555745` 仍为 `state=failed / liveness=exited`，无活 worker；item #82 仍为 Needs you（owner 未裁定），item #83 已因重复被取消。不重复建 item、不派新工，Status 保持 `in-progress`（裁定后按端口收口）。
+- 2026-12-20 owner 裁定（item #82）：拆独立 Kylin 复验票 #11（`.scratch/install-webui/issues/11-kylin-reverify-e2e.md`，等周一 Kylin 恢复后单独处理）；09 按已完成本地证据推进 review/QA，未执行的 Kylin 真机验收项移入 #11。
+- 收口：PR #11 head `643c806cf`（base `sync/v0.4.2`，OPEN/MERGEABLE/CLEAN），交 in-review（review threads 0，未跑 CI 验收自检）。
+
+## Worker Report
+
+status: blocked — 交付目录/文档/测试/本地端到端全部完成并推送，仅 Kylin 真机 e2e 因目标主机不可达未执行
+branch: feat/09-package-docs-e2e @ 643c806cf00400641143df11fa2a48c4200f0e1b（已合并 sync/v0.4.2，push 到 origin 与 gitlab）
+mr: https://github.com/ftlgithub/nanobot/pull/11（OPEN / MERGEABLE / CLEAN，base sync/v0.4.2）
+tests: install-stack.test.sh PASS=182 FAIL=0；WebUI HTTP unittest 42/42（py3.11 与 py3.12）；node --test test_state.mjs 38/38；packaging/tests/delivery.test.sh PASS=15 FAIL=0；delivery --check 33 文件 OK；新 tar（7beb271bae915f01ef8c24f24868ebeb348b675e6bce7c36e970fb6ae1f466c2）全新解包顶层 33+main 2+voice 3 校验 OK；解包交付根启动器 token/会话/detect 冒烟通过；本地卸载六屏 Chrome UI 探针 42/42
+acceptance: [x] 交付目录含 start-installer-webui.sh、webui/app+server、install-stack-driver.sh 且 SHA256SUMS 33/33 通过（worktree packaging/build/nanobot-delivery-v0.4.2）；[x] 交互稿/原型 README/交付说明同步驱动协议、already_ready、三项扩展值，TUI 文档零 diff；[ ] Kylin 主机独立端口 8091 真实安装+卸载、其他 PM2 应用与 dump.pm2 前后不变证据；[ ] 真机逐屏对照原型（本地卸载六屏 42/42，安装六屏沿用 06/07/10 既有 QA 证据）；[ ] 真机复制值/报告下载/日志/退出服务（交付包本地冒烟通过）；[x] 全套本地测试绿
+risks: Kylin 主机 192.168.12.26 从当前 192.168.2.138 网络多次 ping/nc/ssh 均超时（03:08–03:45 探测），真机安装/卸载、PM2/dump.pm2 对比与逐屏截图未执行；既有 08 P2 数据删除与程序文件删除联动、P3 报告标题未修（非本票、属 08 遗留）；旧安装 UI 探针 2 条 4.2s 快照时序误报非业务失败；真机未验证故交付包仅本地解包/启动/驱动协议验证
+questions: 请提供可访问 192.168.12.26 的网络或跳板机，或确认是否按「Kylin 真机 e2e 未执行」风险验收；补跑需 8091 真实安装+卸载、PM2/dump.pm2 前后 diff、复制/下载/日志/退出与逐屏截图（已按 owner item #82 裁定拆票 #11）
+poteto: poteto-mode, playbooks/feature, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
+design-delta: n/a（票面 Design: n/a；未改既有视觉/组件/token，仅复制 uninstall.html 原型并同步文档）
