@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>耘智管家 · 卸载向导（原型）</title>
+<style>
+  :root{
+    --bg:#f6f6f4; --card:#fff; --ink:#111827; --muted:#6b7280; --line:#e5e7eb;
+    --accent:#111827; --ok:#15803d; --okbg:#ecfdf3; --warn:#b45309; --warnbg:#fffbeb;
+    --err:#b91c1c; --errbg:#fef2f2; --info:#1d4ed8; --infobg:#eff6ff; --radius:12px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:14px/1.55 -apple-system,"PingFang SC","Microsoft YaHei",Helvetica,Arial,sans-serif}
+  a{color:inherit}
+  .topbar{position:sticky;top:0;z-index:5;background:rgba(246,246,244,.92);
+          backdrop-filter:saturate(1.2) blur(8px);border-bottom:1px solid var(--line)}
+  .topbar-in{max-width:1120px;margin:0 auto;padding:0 24px;height:56px;display:flex;align-items:center;gap:16px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:.2px}
+  .mark{width:26px;height:26px;border-radius:8px;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:14px;font-weight:700}
+  .host{margin-left:auto;color:var(--muted);font-size:12.5px}
+  .steps{display:flex;gap:2px;margin-left:18px;flex-wrap:wrap}
+  .steps button{border:0;background:none;color:var(--muted);font:inherit;font-size:12.5px;
+                padding:6px 9px;border-radius:999px;cursor:pointer}
+  .steps button.on{background:#e9e9e5;color:var(--ink);font-weight:600}
+  .mode{display:flex;gap:2px;padding-right:10px;margin-right:6px;border-right:1px solid var(--line)}
+  .wrap{max-width:1120px;margin:28px auto 64px;padding:0 24px;display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:24px}
+  @media(max-width:900px){.wrap{grid-template-columns:1fr}.aside{order:-1}}
+  @media(max-width:640px){.topbar-in{height:auto;min-height:56px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}}
+  h1{font-size:22px;margin:0 0 4px;letter-spacing:-.3px}
+  .lede{color:var(--muted);margin:0 0 20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .card + .card{margin-top:16px}
+  .card h2{font-size:15px;margin:0 0 14px;font-weight:650}
+  .hint{color:var(--muted);font-size:12.5px;margin:8px 0 0}
+  .row{display:flex;align-items:flex-start;gap:12px;padding:11px 0;border-top:1px dashed var(--line)}
+  .row:first-of-type{border-top:0;padding-top:0}
+  .row .k{width:128px;color:var(--muted);flex:none}
+  .row .v{flex:1;min-width:0;word-break:break-all}
+  .pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:1px 9px;
+        font-size:12px;font-weight:600;white-space:nowrap}
+  .pill.ok{color:var(--ok);background:var(--okbg)}
+  .pill.warn{color:var(--warn);background:var(--warnbg)}
+  .pill.err{color:var(--err);background:var(--errbg)}
+  .pill.info{color:var(--info);background:var(--infobg)}
+  .pill.plain{color:var(--muted);background:#f3f4f6}
+  .choice{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;
+          padding:13px 14px;margin-bottom:10px;cursor:pointer;background:#fff}
+  .choice:hover{border-color:#cfd2d7}
+  .choice input{margin-top:2px;accent-color:var(--ink)}
+  .choice .t{font-weight:600}
+  .choice .d{color:var(--muted);font-size:12.5px}
+  .choice .tag{margin-left:auto}
+  .choice.disabled{opacity:.55;cursor:not-allowed;background:#fafafa}
+  .choice.disabled:hover{border-color:var(--line)}
+  .choice .why{display:block;color:var(--err);font-size:12px;margin-top:2px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .grid .full,.form .full{grid-column:1/-1}
+  @media(max-width:640px){.grid{grid-template-columns:1fr}}
+  label.f{display:block;font-size:12.5px;color:var(--muted);margin-bottom:5px}
+  input[type=text],input[type=number],select{width:100%;border:1px solid var(--line);border-radius:9px;
+        padding:9px 11px;font:inherit;background:#fff;color:var(--ink)}
+  input:focus,select:focus{outline:2px solid #d1d5db;outline-offset:0;border-color:#c7cad0}
+  .field-err{color:var(--err);font-size:12px;margin-top:4px}
+  .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+  .btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:9px 16px;
+       font:inherit;font-weight:600;cursor:pointer}
+  .btn:hover{background:#fafafa}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{opacity:.92}
+  .btn.danger{color:var(--err);border-color:#f3c7c7}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .aside .card{position:sticky;top:80px}
+  .aside h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+  .sum li{margin:7px 0;display:flex;gap:8px}
+  .sum li span:first-child{color:var(--muted);flex:none}
+  .note{background:#fafaf8;border:1px dashed var(--line);border-radius:9px;padding:10px 12px;
+        color:var(--muted);font-size:12.5px;margin-top:12px}
+  .note.warn{background:var(--warnbg);border-color:#f0d9a8;color:var(--warn)}
+  .log{background:#0f1115;color:#d7dae0;border-radius:10px;padding:14px 16px;font:12px/1.6
+       ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;max-height:280px;overflow:auto;white-space:pre-wrap}
+  .log .ok{color:#68d391}.log .err{color:#f87171}.log .dim{color:#8b93a1}.log .run{color:#93c5fd}
+  .step{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px dashed var(--line)}
+  .step:first-of-type{border-top:0}
+  .step .name{font-weight:600;width:120px}
+  .step .msg{color:var(--muted);flex:1;font-size:12.5px}
+  .bars{height:6px;background:#ececea;border-radius:999px;overflow:hidden;margin:14px 0 4px}
+  .bars i{display:block;height:100%;width:72%;background:var(--ink);border-radius:999px}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  pre{background:#fafaf8;border:1px solid var(--line);border-radius:9px;padding:12px 14px;overflow:auto;font-size:12.5px}
+  .kv{display:grid;grid-template-columns:132px 1fr auto;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px dashed var(--line)}
+  .kv:first-of-type{border-top:0}
+  .kv .k{color:var(--muted)}
+  .kv .v{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;word-break:break-all}
+  .copy{border:1px solid var(--line);background:#fff;border-radius:7px;padding:3px 9px;font-size:12px;cursor:pointer}
+  .screen{display:none}.screen.on{display:block}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><span class="mark">耘</span>耘智管家 · 安装向导</div>
+    <nav class="steps" aria-label="模式">
+      <div class="mode">
+        <button title="安装原型见 packaging/webui/prototype/index.html">安装</button>
+        <button class="on">卸载</button>
+      </div>
+      <span id="steps" style="display:flex;gap:2px;flex-wrap:wrap"></span>
+    </nav>
+    <div class="host">192.168.12.26 · Kylin V11</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <!-- 1 检测 -->
+    <div class="screen on" id="s-detect">
+      <h1>卸载 · 检测已装组件</h1>
+      <p class="lede">只读取本栈的 PM2 应用、systemd 单元、容器与目录，不会删除任何东西。</p>
+      <div class="card">
+        <h2>已检测到</h2>
+        <div class="row"><div class="k">网关</div><div class="v">nanobot-gateway · PM2 · /root/dct-ai</div><span class="pill ok">已安装</span></div>
+        <div class="row"><div class="k">TTS</div><div class="v">nanobot-tts · PM2 · /opt/nanobot-tts-linux-x64-metax-v0.4.2</div><span class="pill ok">已安装</span></div>
+        <div class="row"><div class="k">STT</div><div class="v">未检测到 PM2 应用、单元或目录</div><span class="pill plain">未检测到</span></div>
+        <div class="row"><div class="k">ASR</div><div class="v">容器 qwen3-asr · 镜像 vllm-metax</div><span class="pill ok">已安装</span></div>
+      </div>
+      <div class="actions"><button class="btn" onclick="alert('原型：重新检测')">重新检测</button><button class="btn primary" onclick="go('select')">继续</button></div>
+    </div>
+
+    <!-- 2 清单 -->
+    <div class="screen" id="s-select">
+      <h1>选择要卸载的组件</h1>
+      <p class="lede">默认全选；取消勾选表示保留，不删除。</p>
+      <div class="card">
+        <label class="choice"><input type="checkbox" checked onchange="sync()"><span><span class="t">网关</span><br><span class="d">nanobot-gateway · PM2 / 守护进程 / systemd 单元</span></span><span class="tag pill ok">已安装</span></label>
+        <label class="choice"><input type="checkbox" checked onchange="sync()"><span><span class="t">TTS 语音合成</span><br><span class="d">nanobot-tts · PM2 / systemd 单元 / 程序目录</span></span><span class="tag pill ok">已安装</span></label>
+        <label class="choice"><input type="checkbox" checked onchange="sync()"><span><span class="t">ASR 语音识别</span><br><span class="d">容器 qwen3-asr · 程序目录</span></span><span class="tag pill ok">已安装</span></label>
+        <label class="choice disabled"><input type="checkbox" disabled><span><span class="t">STT 语音转写</span><br><span class="d">未检测到</span></span><span class="tag pill plain">未安装</span></label>
+      </div>
+      <div class="actions"><button class="btn" onclick="go('detect')">上一步</button><button class="btn primary" onclick="go('options')">下一步</button></div>
+    </div>
+
+    <!-- 3 选项 -->
+    <div class="screen" id="s-options">
+      <h1>删除选项</h1>
+      <p class="lede">默认只移除服务；程序文件与数据默认保留。</p>
+      <div class="card">
+        <h2>程序与数据</h2>
+        <label class="choice"><input type="checkbox" id="opt-purge" onchange="sync()"><span><span class="t">同时删除程序文件</span><br><span class="d">/root/dct-ai、/opt/nanobot-tts-…、ASR 目录；数据目录会保留。</span></span><span class="tag pill warn">不可恢复</span></label>
+        <label class="choice"><input type="checkbox" id="opt-data" onchange="sync()"><span><span class="t">同时删除数据目录</span><br><span class="d">配置、会话与 workspace：/root/dct-ai/data</span></span><span class="tag pill err">不可恢复</span></label>
+        <div id="data-confirm" style="display:none">
+          <label class="choice"><input type="checkbox" id="opt-data-confirm" onchange="sync()"><span><span class="t">我确认删除数据目录</span><span class="why">删除后配置、会话与 workspace 都无法恢复。</span></span></label>
+        </div>
+        <p class="hint">同名但不属于本栈的 PM2 应用会被拒绝并保留。</p>
+      </div>
+      <div class="actions"><button class="btn" onclick="go('select')">上一步</button><button class="btn primary" id="btn-options" onclick="go('summary')">下一步</button></div>
+    </div>
+
+    <!-- 4 确认 -->
+    <div class="screen" id="s-summary">
+      <h1>确认卸载</h1>
+      <p class="lede">请核对将要删除的内容。</p>
+      <div class="card">
+        <h2>将执行</h2>
+        <div class="row"><div class="k">1</div><div class="v">停止并移除 PM2 应用 <code>nanobot-gateway</code>、<code>nanobot-tts</code></div></div>
+        <div class="row"><div class="k">2</div><div class="v">移除 systemd 单元 <code>nanobot-gateway.service</code>、<code>nanobot-tts.service</code></div></div>
+        <div class="row"><div class="k">3</div><div class="v">删除 ASR 容器 <code>qwen3-asr</code>（保留镜像）</div></div>
+        <div class="row"><div class="k">4</div><div class="v">删除程序目录 <code>/root/dct-ai</code>、<code>/opt/nanobot-tts-…</code></div></div>
+        <div class="row"><div class="k">5</div><div class="v">删除数据目录 <code>/root/dct-ai/data</code>（已二次确认）</div></div>
+        <div class="note">影响范围：只操作本栈应用；不会改动其他 PM2 应用与 <code>dump.pm2</code>。</div>
+      </div>
+      <div class="actions"><button class="btn" onclick="go('options')">返回修改</button><button class="btn danger" onclick="go('progress')">开始卸载</button></div>
+    </div>
+
+    <!-- 5 执行 -->
+    <div class="screen" id="s-progress">
+      <h1>正在卸载</h1>
+      <p class="lede">可以关闭页面，任务在服务器上继续；重新打开会恢复进度。</p>
+      <div class="card">
+        <div class="bars"><i></i></div>
+        <p class="hint">72% · 已用时 38 秒</p>
+        <div class="step"><span class="name">gateway</span><span class="msg">PM2 应用与单元已移除</span><span class="pill ok">✔ 成功</span></div>
+        <div class="step"><span class="name">tts</span><span class="msg">PM2 应用已移除，正在删单元</span><span class="pill info">进行中</span></div>
+        <div class="step"><span class="name">asr</span><span class="msg">等待上一步</span><span class="pill plain">等待</span></div>
+        <div class="step"><span class="name">purge</span><span class="msg">等待上一步</span><span class="pill plain">等待</span></div>
+      </div>
+      <div class="card">
+        <h2>实时日志</h2>
+        <div class="log"><span class="dim">[10:41:02]</span> <span class="run">==&gt; step gateway</span>
+<span class="dim">[10:41:03]</span> 已删除 PM2 应用 nanobot-gateway
+<span class="dim">[10:41:03]</span> 已移除 systemd 单元 nanobot-gateway.service
+<span class="dim">[10:41:04]</span> <span class="ok">✔ gateway</span>
+<span class="dim">[10:41:04]</span> <span class="run">==&gt; step tts</span>
+<span class="dim">[10:41:05]</span> 已删除 PM2 应用 nanobot-tts</div>
+      </div>
+    </div>
+
+    <!-- 6 结果 -->
+    <div class="screen" id="s-result">
+      <h1>卸载完成（1 项失败）</h1>
+      <p class="lede">退出码 1；失败项已保留，可查看日志后重试。</p>
+      <div class="card">
+        <h2>组件结果</h2>
+        <div class="row"><div class="k">网关</div><div class="v">PM2 应用、单元已删除</div><span class="pill ok">已删除</span></div>
+        <div class="row"><div class="k">TTS</div><div class="v">PM2 应用、单元已删除</div><span class="pill ok">已删除</span></div>
+        <div class="row"><div class="k">ASR</div><div class="v">容器 qwen3-asr 不属于本栈，已拒绝并保留</div><span class="pill err">失败</span></div>
+        <div class="row"><div class="k">STT</div><div class="v">未安装</div><span class="pill plain">保留</span></div>
+      </div>
+      <div class="actions"><button class="btn">查看完整日志</button><button class="btn">下载报告</button><button class="btn primary">完成</button></div>
+    </div>
+  </section>
+
+  <aside class="aside">
+    <div class="card">
+      <h2>当前摘要</h2>
+      <ul class="sum" style="list-style:none;padding:0;margin:0">
+        <li><span>组件</span><span id="sum-comp">网关、TTS、ASR</span></li>
+        <li><span>程序文件</span><span id="sum-files">保留</span></li>
+        <li><span>数据目录</span><span id="sum-data">保留</span></li>
+        <li><span>影响范围</span><span>仅本栈应用</span></li>
+      </ul>
+      <div class="note">不会改动其他 PM2 应用与 dump.pm2。</div>
+    </div>
+  </aside>
+</main>
+
+<script>
+  const screens = [
+    ["detect", "1 检测"], ["select", "2 清单"], ["options", "3 选项"],
+    ["summary", "4 确认"], ["progress", "5 执行"], ["result", "6 结果"],
+  ];
+  const steps = document.getElementById("steps");
+  screens.forEach(([id, label]) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.onclick = () => go(id);
+    b.dataset.id = id;
+    steps.appendChild(b);
+  });
+  function go(id) {
+    document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === "s-" + id));
+    document.querySelectorAll("#steps button").forEach(b => b.classList.toggle("on", b.dataset.id === id));
+    window.scrollTo({top: 0});
+  }
+  function sync() {
+    const checks = [...document.querySelectorAll("#s-select input[type=checkbox]")].slice(0, 3);
+    const names = ["网关", "TTS", "ASR"];
+    const picked = checks.map((c, i) => c.checked ? names[i] : null).filter(Boolean);
+    document.getElementById("sum-comp").textContent = picked.length ? picked.join("、") : "未选择";
+    document.getElementById("sum-files").textContent =
+      document.getElementById("opt-purge").checked ? "删除" : "保留";
+    document.getElementById("sum-data").textContent =
+      document.getElementById("opt-data").checked ? "删除" : "保留";
+    const dataOn = document.getElementById("opt-data").checked;
+    document.getElementById("data-confirm").style.display = dataOn ? "block" : "none";
+    const ok = !dataOn || document.getElementById("opt-data-confirm").checked;
+    document.getElementById("btn-options").disabled = !ok;
+  }
+  go("detect");
+  sync();
+</script>
+</body>
+</html>

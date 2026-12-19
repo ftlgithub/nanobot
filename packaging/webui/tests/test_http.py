@@ -272,6 +272,37 @@ class LauncherTests(unittest.TestCase):
         self.assertFalse([line for line in lines if "警告" in line])
         self.assertTrue([line for line in lines if "访问地址: http://127.0.0.1:" in line])
 
+    def test_launcher_finds_server_under_flat_delivery_webui(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            webui_dir = os.path.join(tmp, "webui")
+            shutil.copytree(os.path.join(WEBUI_DIR, "server"), os.path.join(webui_dir, "server"))
+            shutil.copytree(os.path.join(WEBUI_DIR, "app"), os.path.join(webui_dir, "app"))
+            launcher = os.path.join(tmp, "start-installer-webui.sh")
+            shutil.copy2(LAUNCHER, launcher)
+            env = dict(os.environ, INSTALL_STACK_BIN=STUB_DRIVER)
+            proc = subprocess.Popen(
+                [launcher, "--port", "0", "--bind", "127.0.0.1"],
+                cwd=tmp,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            try:
+                lines = read_ready(proc)
+                self.assertTrue(any(line.startswith("READY ") for line in lines), lines)
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                for stream in (proc.stdout, proc.stderr):
+                    if stream is not None:
+                        stream.close()
+
 
 class HttpTests(unittest.TestCase):
     def test_token_exchange_sets_strict_cookie_and_redirects(self):

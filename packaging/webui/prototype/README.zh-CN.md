@@ -4,21 +4,22 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | **已定：采用 index 六屏分步表单原型**（2026-12-18）；timeline 仅保留作参考 |
+| 状态 | **已定：采用 index 六屏分步表单原型（安装）与 uninstall 卸载六屏原型**（2026-12-18）；timeline 仅保留作参考 |
 | 日期 | 2026-12-18 |
 | 交互稿 | `packaging/docs/INSTALL-WEBUI-WIZARD.zh-CN.md` |
-| 原型文件 | `packaging/webui/prototype/index.html`、`timeline.html` |
+| 原型文件 | `packaging/webui/prototype/index.html`（安装）、`uninstall.html`（卸载）、`timeline.html`（参考） |
 | 截图 | `packaging/webui/prototype/screens/` |
-| 后端 | 复用 `install-stack.sh`（驱动协议：`--driver --action detect/validate/install/uninstall`），不复制安装逻辑 |
+| 后端 | 复用 `install-stack.sh` 的 NDJSON 驱动协议（`--driver --action detect/validate/install/uninstall`；协议实现为同级 `install-stack-driver.sh`），不复制安装逻辑 |
 
-## 1. 两套原型
+## 1. 原型文件
 
 | 原型 | 形态 | 适合 |
 |---|---|---|
-| `index.html` | 六屏分步表单（步骤条 + 表单 + 右侧摘要） | **已采用**：安装器主流程，逐屏校验清晰 |
+| `index.html` | 安装六屏分步表单（步骤条 + 表单 + 右侧摘要） | **已采用**：安装器主流程，逐屏校验清晰 |
+| `uninstall.html` | 卸载六屏分步表单（检测 / 清单 / 选项 / 确认 / 执行 / 结果） | **已采用**：卸载模式，沿用同一设计语言 |
 | `timeline.html` | 单页阶段时间线（阶段名 + 卡片 + 内联输入） | 未采用，仅作参考 |
 
-两套内容一致，只是组织方式不同。共同设计语言如下。
+安装与卸载原型沿用同一套设计语言与组件形态；`timeline.html` 仅保留作参考。共同设计语言如下。
 
 ## 2. 设计语言
 
@@ -66,7 +67,7 @@
 
 | 字段 | 默认 | 说明 |
 |---|---|---|
-| TTS 绑定地址 | `0.0.0.0`（测试环境） | 仅本机 / 局域网 |
+| TTS 绑定地址 | 由环境检测 / `install-stack.sh` 提供（原型示意为 `0.0.0.0`） | 仅本机 / 局域网；前端不写死默认值 |
 | 常驻方式 | PM2（隔离） | PM2 / 手工 |
 | ASR GPU / 端口 | 1 / 9100 | 校验可用性 |
 | 局域网网关访问 | 保持现状 | 保持 / 开放 / 关闭并还原 |
@@ -82,16 +83,26 @@
 ### 3.6 执行安装
 
 - 进度条与已用时间。
-- 步骤状态：等待 / 进行中 / 成功 / 跳过 / 失败。
+- 步骤状态：等待 / 进行中 / 成功 / 已就绪跳过（`already_ready`） / 失败后跳过（`skipped`） / 失败 / 已中止（`aborted`）。`already_ready` 是检测已就绪、未执行；`skipped` 是失败后用户选择跳过继续，两者不混用。
 - 终端日志（自动滚动，可查看完整日志）。
-- 失败操作：`重试该项`、`跳过继续`、`查看日志`、`中止`。
+- 失败操作：`重试该项`、`跳过继续`、`查看日志`、`中止`（对应驱动 stdin 的 `retry` / `skip` / `abort`）。
 
 ### 3.7 安装结果
 
 - 服务地址：网关/WebUI、网关健康、TTS、ASR。
-- 浏览器扩展四项配置：平台地址、网关地址、TTS 地址、客户端标识。
-- 网关转写 JSON 片段。
-- 操作：`下载报告`、`查看完整日志`、`完成`。
+- 浏览器扩展三项扩展配置值：网关地址、TTS 地址、客户端标识（每项带复制按钮）；平台地址不在结果页展示，由扩展自身选项页填写。
+- 网关转写 JSON 片段，带复制按钮。
+- 操作：`下载报告`、`查看完整日志`、`退出服务`。
+- 「已就绪跳过」与「失败后跳过」在结果中分开显示。
+
+### 3.8 卸载六屏（uninstall.html）
+
+- 检测：只列出检测到的本栈组件（gateway / tts / stt / asr）；未安装组件报 `already_ready`。
+- 清单：已装组件默认全选；取消勾选表示保留。
+- 选项：删除程序文件默认否；删除数据目录默认否，勾选后必须二次确认「我确认删除（不可恢复）」并显示路径。
+- 确认：列出将删除的 PM2 应用、systemd 单元、容器与目录，注明不会改动其他 PM2 应用与 `dump.pm2`。
+- 执行：复用安装进度屏的步骤、日志、失败操作与刷新恢复。
+- 结果：已删除 / 保留 / 失败分开显示；同名但不属于本栈的 PM2 应用被拒绝并保留，计入失败。
 
 ## 4. 交互与联动规则
 
@@ -102,17 +113,22 @@
 5. **无日期/筛选**：安装器不使用新闻流式的日期标题和筛选胶囊。
 6. **状态圆点**（timeline）：灰=等待、绿=完成、蓝=进行中、红=失败。
 
-## 5. 原型中尚未实现的部分
+## 5. 原型与实现的边界
 
-- 真实校验（端口、目录、模型/镜像存在性）与错误提示。
-- 后端 API、token 鉴权、任务锁、日志轮询。
-- 卸载模式的页面（交互稿已描述，原型未画）。
-- 粘性摘要、刷新恢复、复制按钮的真实行为。
-- 响应式细节（窄屏下的字段折行）。
+- 原型仅静态示意布局与设计语言；真实校验、后端 API、token 鉴权、任务锁、日志轮询、刷新恢复、复制与下载由 `packaging/webui/` 实现。
+- 安装六屏原型见 `index.html`；卸载六屏原型见 `uninstall.html`（检测、清单、选项、确认、执行、结果）。
+- 粘性摘要、窄屏下的字段折行等交互细节以 `index.html` 与实现为准（断点沿用 900px / 640px）。
 
 ## 6. 实施建议
 
-1. 已确定采用 `index.html` 六屏表单原型，按 `INSTALL-WEBUI-WIZARD.zh-CN.md` 的页面清单实现。
+1. 已确定采用 `index.html` 六屏表单原型（安装）与 `uninstall.html`（卸载），按 `INSTALL-WEBUI-WIZARD.zh-CN.md` 的页面清单实现。
 2. 前端保持零依赖、离线资源；后端用系统 `python3` 标准库。
-3. 所有安装动作只调用 `install-stack.sh`，Web 端不复制安装逻辑。
+3. 所有安装/卸载动作只经 `install-stack.sh` 的驱动协议调用（同级 `install-stack-driver.sh`），Web 端不复制安装逻辑。
 4. 开发完成后在 Kylin 主机用独立端口验证，确认不影响其他 PM2 应用。
+
+## 7. 后端驱动协议（摘要）
+
+- WebUI 服务只通过 `install-stack.sh --driver --action detect|validate|install|uninstall` 与后端交互；协议实现为同级 `install-stack-driver.sh`，`--driver` 隐含非交互，非驱动模式的 TUI 行为不变。
+- stdout 每行一个 JSON（首行 `hello`、末行 `end`；事件 `items` / `components` / `field` / `plan` / `step` / `log` / `result`）；`install` / `uninstall` 运行中 stdin 按行接收 `{"cmd":"retry|skip|abort"}`。
+- 步骤状态含 `already_ready`（检测已就绪、未执行）与 `skipped`（失败后用户跳过），页面分别显示「已就绪跳过」与「失败后跳过」。
+- `result.extension_values` 恰好为三项扩展配置值：网关地址、TTS 地址、客户端标识（平台地址不在结果页展示，由扩展选项页填写）。
