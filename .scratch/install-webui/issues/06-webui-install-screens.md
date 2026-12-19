@@ -10,8 +10,11 @@
 
 **模块:** `packaging/webui/app/`
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/06-webui-install-screens
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
