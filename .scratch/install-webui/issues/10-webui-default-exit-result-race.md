@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/10-webui-default-exit-result-race
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/9
@@ -35,15 +35,24 @@
 - 只改前端竞态/关闭页判定，不改服务端退出协议与安装驱动；需保留 `--keep-alive` 行为。
 - QA 证据：`~/.orca/bots/qa-butler/evidence/qa-iw07-07dcb7909/ui-probe.log`、`08b-default-stale-result-broken-actions.png`（07 head `07dcb7909`）。
 
+## Review Digest
+- 改动面：`packaging/webui/app/app.js`（+24/−7：终态后持续轮询 + 关闭页清错 + 下载报告 fetch 失败转关闭页）、`packaging/webui/tests/test_state.mjs`（+272/−3：4 条生命周期/DOM 接线用例）
+- 风险点：结果屏竞态、服务退出感知（status 0）、`--keep-alive` 不回归
+- 建议先测：默认无 `--keep-alive` 服务退出 → 关闭页「安装向导已关闭」且无按钮/摘要/错误；刷新直达结果屏后退出；结果屏点下载报告（服务已退出）；`--keep-alive` 完整日志不被轮询重渲染、退出服务正常关闭
+- 已知未覆盖：`app.js:129` 的 `clearError()` 无测试钉住（删掉仍 27/27）；未覆盖「先弹动作错误横幅、随后轮询感知退出」的 stale-error 路径（Nit，不阻塞）
+- 验证：node 27/27；python 3.12/3.11 各 34/34；反证 ×3 承重 + `clearError` 0 红；试并 base 零冲突；review `6425318281` COMMENTED、0 inline
+- QA 建议：full（非测试 1 文件 31 行 > T0 的 ≤30 行；行为性竞态修复）
+
 ## 交接
 
-- 阶段：dev → review
-- 结论：worker 回报 done，PR #9 已开（base `sync/v0.4.2`，head `474a541f3`）
+- 阶段：review → qa
+- 结论：review APPROVE（建议），无 Blocker、无建议修；PR #9 head `474a541f3`（base `sync/v0.4.2`），review `6425318281` COMMENTED、0 inline 线程
 - 改动面：`packaging/webui/app/app.js`（+24/−7）、`packaging/webui/tests/test_state.mjs`（+272/−3），均在票面模块内
 - 验证：node 27/27、HTTP 34/34（Python 3.12/3.11）、Chrome headless 探针 40/40（默认退出 4/4 轮、`--keep-alive` 不回归）
 - 线程：PR #9 review threads 0 / comments 0 / reviews 0
 - 风险：07 QA 原探针固定 4.2s 快照与退出时序竞态；改为等服务退出后断言关闭页后 4/4 轮稳定
 - 链接：https://github.com/ftlgithub/nanobot/pull/9
+- QA: full
 
 ## Worker Report
 
