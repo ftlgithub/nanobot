@@ -1,0 +1,286 @@
+// Behavior tests for the installer frontend's pure page model.
+//
+// Run from the repository root:
+//   node --test packaging/webui/tests/test_state.mjs
+//
+// Only exported functions are exercised: the model is the frontend's
+// contract with the DOM, so these tests describe what a user sees for a
+// given server state without building a fake DOM.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  ACTIVE_SCREENS,
+  canContinue,
+  choiceModel,
+  confirmModel,
+  detectModel,
+  effectiveSelection,
+
+  fieldErrors,
+  formPayload,
+  hostLine,
+  initialView,
+  nextScreen,
+  paramsModel,
+  parseComponents,
+  serializeComponents,
+  stepsModel,
+  summaryModel,
+  availability,
+} from "../app/state.js";
+
+const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "app");
+
+const COMPONENTS = [
+  { id: "main", ok: true, reason: "" },
+  { id: "extras", ok: true, reason: "" },
+  { id: "tts", ok: true, reason: "" },
+  { id: "asr", ok: false, reason: "ASR 需要 docker" },
+];
+
+function makeState({ items = [], components = COMPONENTS, form = {}, validation = {}, screen = "detect" } = {}) {
+  return { mode: "install", screen, form, detect: { items, components }, validation };
+}
+
+function makeView({ selected = ["main", "tts", "asr"], values = {}, validated = true, pending = null } = {}) {
+  return { screen: "params", selected, values, validated, pending };
+}
+
+// ---------------------------------------------------------------- navigation
+
+test("six steps are shown, only the current one is on, unimplemented ones are disabled", () => {
+  const steps = stepsModel("params");
+  assert.equal(steps.length, 6);
+  assert.deepEqual(steps.filter((step) => step.on).map((step) => step.id), ["params"]);
+  assert.deepEqual(steps.filter((step) => step.disabled).map((step) => step.id), ["progress", "result"]);
+  assert.equal(nextScreen("params"), "summary");
+  assert.equal(nextScreen("summary"), null);
+  assert.deepEqual(ACTIVE_SCREENS, ["detect", "select", "params", "summary"]);
+});
+
+// ---------------------------------------------------------------- detect screen
+
+test("detect rows carry the prototype pill for each state and keep the reason", () => {
+  const model = detectModel(makeState({
+    items: [
+      { id: "os", label: "操作系统", value: "Kylin V11", state: "ok", reason: "" },
+      { id: "ports", label: "端口", value: "18790 被占用", state: "warn", reason: "nginx 占用" },
+      { id: "gpu", label: "沐曦卡", value: "无", state: "blocked", reason: "仅可安装主程序" },
+      { id: "odd", label: "未知", value: "x", state: "surprise", reason: "" },
+    ],
+  }));
+  assert.deepEqual(model.items.map((item) => item.pill), [
+    { tone: "ok", text: "✔ 通过" },
+    { tone: "warn", text: "⚠ 警告" },
+    { tone: "err", text: "✘ 不可用" },
+    { tone: "warn", text: "⚠ 警告" },
+  ]);
+  assert.equal(model.items[1].reason, "nginx 占用");
+  assert.equal(model.empty, false);
+  assert.equal(detectModel(makeState()).empty, true);
+});
+
+test("host line joins the browsing host and the detected OS, never a hardcoded one", () => {
+  const state = makeState({ items: [{ id: "os", label: "操作系统", value: "Kylin V11", state: "ok", reason: "" }] });
+  assert.equal(hostLine("192.168.12.26", state), "192.168.12.26 · Kylin V11");
+  assert.equal(hostLine("127.0.0.1", makeState()), "127.0.0.1");
+});
+
+// ---------------------------------------------------------------- select screen
+
+test("unavailable components are disabled with a reason and an error tag", () => {
+  const choices = choiceModel(makeState(), ["main", "tts", "asr"]);
+  const asr = choices.find((choice) => choice.id === "asr");
+  assert.deepEqual(asr, {
+    id: "asr",
+    title: "ASR 语音识别",
+    desc: "Qwen3-ASR-0.6B · vLLM · GPU1",
+    checked: false,
+    disabled: true,
+    reason: "ASR 需要 docker",
+    tag: { tone: "err", text: "✘ 不可安装" },
+  });
+  assert.equal(choices.find((choice) => choice.id === "main").checked, true);
+  assert.equal(choices.find((choice) => choice.id === "extras").checked, false);
+  assert.equal(choices.find((choice) => choice.id === "tts").tag.tone, "ok");
+});
+
+test("before the first detection every component is unknown and not installable", () => {
+  const choices = choiceModel(makeState({ components: [] }), ["main"]);
+  assert.equal(choices.every((choice) => choice.disabled), true);
+  assert.equal(choices.every((choice) => choice.reason === "尚未检测"), true);
+  assert.equal(choices.every((choice) => choice.checked === false), true);
+  assert.equal(canContinue("select", makeState({ components: [] }), makeView()), false);
+});
+
+test("component text round-trips in canonical order without duplicates", () => {
+  assert.deepEqual(parseComponents("tts,main,tts,zzz"), ["main", "tts"]);
+  assert.equal(serializeComponents(["asr", "main"]), "main,asr");
+  assert.equal(serializeComponents([]), "");
+});
+
+// ---------------------------------------------------------------- summary
+
+test("summary follows selection and fields, and never lists an unavailable component", () => {
+  const state = makeState();
+  const view = makeView({
+    selected: ["main", "tts", "asr"],
+    values: {
+      prefix: "/root/dct-ai",
+      gw_port: "18790",
+      ws_port: "8765",
+      tts_port: "8081",
+      asr_port: "9100",
+      tts_host: "0.0.0.0",
+      resident_mode: "pm2",
+      lan_mode: "off",
+    },
+  });
+  assert.deepEqual(effectiveSelection(view.selected, availability(state)), ["main", "tts"]);
+  const summary = summaryModel(state, view);
+  assert.deepEqual(summary.rows, [
+    { label: "组件", value: "主程序、TTS" },
+    { label: "安装目录", value: "/root/dct-ai", mono: true },
+    { label: "端口", value: "18790 / 8765 / 8081", mono: true },
+    { label: "常驻", value: "PM2（隔离）" },
+    { label: "局域网", value: "TTS 开放 · 网关关闭并还原" },
+  ]);
+  assert.equal(summary.note, "只操作本栈应用，不影响主机上其他 PM2 应用。");
+});
+
+test("summary shows defaults instead of inventing values, and updates per checkbox", () => {
+  const state = makeState();
+  const empty = summaryModel(state, makeView({ selected: ["main"], values: {} }));
+  assert.deepEqual(empty.rows.map((row) => row.value), ["主程序", "默认", "默认", "默认", "网关保持现状"]);
+  const ttsOnly = summaryModel(state, makeView({ selected: ["main", "tts", "asr"], values: { tts_port: "9001" } }));
+  assert.equal(ttsOnly.rows.find((row) => row.label === "端口").value, "9001");
+  assert.equal(ttsOnly.rows.find((row) => row.label === "组件").value, "主程序、TTS");
+});
+
+test("confirm card numbers every fact, including the data directory", () => {
+  const confirm = confirmModel(makeState(), makeView({ selected: ["main"], values: { prefix: "/srv/dct", data_dir: "/srv/dct/data" } }));
+  assert.deepEqual(confirm.rows.map((row) => row.index), ["1", "2", "3", "4", "5", "6"]);
+  assert.deepEqual(confirm.rows.filter((row) => row.label === "数据目录").map((row) => row.value), ["/srv/dct/data"]);
+  assert.match(confirm.note, /dump\.pm2/);
+});
+
+// ---------------------------------------------------------------- params
+
+test("errors are relevant to the selection and land under their field", () => {
+  const validation = {
+    prefix: { ok: true, reason: "" },
+    gw_port: { ok: false, reason: "无效端口：0" },
+    asr_dir: { ok: false, reason: "ASR 目录不可写" },
+    metax_image: { ok: false, reason: "未找到镜像" },
+  };
+  const state = makeState({ validation });
+  assert.deepEqual(fieldErrors(state, ["main"]), { gw_port: "无效端口：0" });
+  // ASR is unavailable here, so even a remembered selection cannot surface its errors.
+  assert.deepEqual(fieldErrors(state, ["main", "asr"]), { gw_port: "无效端口：0" });
+
+  const asrState = makeState({
+    validation,
+    components: COMPONENTS.map((entry) => (entry.id === "asr" ? { id: "asr", ok: true, reason: "" } : entry)),
+  });
+  assert.deepEqual(fieldErrors(asrState, ["main", "asr"]), {
+    gw_port: "无效端口：0",
+    asr_dir: "ASR 目录不可写",
+    metax_image: "未找到镜像",
+  });
+  const model = paramsModel(asrState, makeView({ selected: ["main", "asr"] }));
+  assert.equal(model.cards[0].fields.find((field) => field.name === "gw_port").error, "无效端口：0");
+  assert.deepEqual(model.orphans, [{ field: "metax_image", reason: "未找到镜像" }]);
+  assert.equal(model.cards[1].fields.find((field) => field.name === "tts_dir").full, true);
+});
+
+test("a field is disabled while its component is not selected", () => {
+  const model = paramsModel(makeState(), makeView({ selected: ["main"] }));
+  const field = (name) => model.cards.flatMap((card) => card.fields).find((entry) => entry.name === name);
+  assert.equal(field("tts_port").disabled, true);
+  assert.equal(field("asr_gpu").disabled, true);
+  assert.equal(field("gw_port").disabled, false);
+  assert.equal(field("resident_mode").disabled, false);
+});
+
+test("next is blocked by an error until it is fixed, but not by errors of unselected components", () => {
+  const state = makeState({ validation: { gw_port: { ok: false, reason: "无效端口：0" } } });
+  assert.equal(canContinue("params", state, makeView({ selected: ["main"], validated: true })), false);
+  assert.equal(canContinue("params", state, makeView({ selected: ["main"], validated: false })), false);
+  assert.equal(canContinue("params", makeState(), makeView({ selected: ["main"], validated: true })), true);
+
+  const asrState = makeState({
+    validation: { asr_dir: { ok: false, reason: "x" } },
+    components: COMPONENTS.map((entry) => (entry.id === "asr" ? { id: "asr", ok: true, reason: "" } : entry)),
+  });
+  assert.equal(canContinue("params", asrState, makeView({ selected: ["main"], validated: true })), true);
+  assert.equal(canContinue("params", asrState, makeView({ selected: ["asr"], validated: true })), false);
+  assert.equal(canContinue("params", makeState(), makeView({ pending: "validate" })), false);
+});
+
+// ---------------------------------------------------------------- payload
+
+test("validate payload carries active fields and the effective component list only", () => {
+  const state = makeState();
+  const view = makeView({
+    selected: ["main", "tts", "asr"],
+    values: {
+      prefix: "/root/dct-ai",
+      gw_port: "18790",
+      ws_port: "",
+      tts_port: "8081",
+      asr_port: "9100",
+      asr_dir: "/opt/asr",
+    },
+  });
+  assert.deepEqual(formPayload(state, view), {
+    prefix: "/root/dct-ai",
+    gw_port: "18790",
+    tts_port: "8081",
+    components: "main,tts",
+  });
+});
+
+test("initial view restores the server form and drops unknown values", () => {
+  const view = initialView(makeState({
+    screen: "params",
+    form: { prefix: "/srv/dct", components: "tts,main", nope: "x" },
+    validation: { prefix: { ok: true, reason: "" } },
+  }));
+  assert.equal(view.screen, "params");
+  assert.deepEqual(view.selected, ["main", "tts"]);
+  assert.deepEqual(view.values, { prefix: "/srv/dct" });
+  assert.equal(view.validated, true);
+  const fresh = initialView(makeState({ screen: "progress" }));
+  assert.equal(fresh.screen, "detect");
+});
+
+// ---------------------------------------------------------------- offline resources
+
+test("frontend assets are self-contained: no external URLs and no inline script", () => {
+  const files = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else files.push(path);
+    }
+  };
+  walk(APP_DIR);
+  assert.ok(files.length > 0);
+  for (const path of files) {
+    const text = readFileSync(path, "utf8");
+    assert.doesNotMatch(text, /https?:\/\//i, `${path} references the network`);
+    assert.doesNotMatch(text, /@import|url\(\s*['"]?(?:https?:)?\/\//i, `${path} loads a remote asset`);
+  }
+  const html = readFileSync(join(APP_DIR, "index.html"), "utf8");
+  for (const match of html.matchAll(/<script\b([^>]*)>/gi)) {
+    assert.match(match[1], /\bsrc=/, "index.html must not contain an inline script");
+  }
+  assert.doesNotMatch(html, /\sstyle=/, "inline styles are blocked by default-src 'self'");
+  assert.doesNotMatch(html, /\son[a-z]+=/i, "inline handlers are blocked by default-src 'self'");
+});
