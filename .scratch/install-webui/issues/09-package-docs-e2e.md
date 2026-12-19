@@ -16,7 +16,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/11
 
 - [ ] 交付目录包含 `start-installer-webui.sh`、WebUI 资源与服务端、`install-stack-driver.sh`；`SHA256SUMS` 覆盖这些文件且校验通过。
 - [ ] WebUI 交互稿、原型 README 与交付说明反映驱动协议、`already_ready` 和三项扩展配置值；TUI 文档语义不变。
@@ -35,3 +35,10 @@
 **风险**
 
 - 交付目录是扁平手写清单，容易漏文件；用 `SHA256SUMS` 与一次全新环境解包演练兜底。
+
+## 交接
+
+- 2026-12-20 blocked（未收口，Status 保持 `in-progress`）：worker 完成交付目录/文档/测试与本地验收，PR #11 `643c806cf`（base `sync/v0.4.2`）已开。
+- 外部阻塞：当前网络 192.168.2.138 到 Kylin 主机 192.168.12.26 的 ping/nc/ssh 多次探测均超时；8091 真机安装/卸载、其他 PM2 应用与 `dump.pm2` 前后对比、真机逐屏截图及复制/下载/日志/退出未执行。
+- 已升级 owner 决策：item #82（提供可访问 192.168.12.26 的网络/跳板机补跑，或确认按「Kylin 真机 e2e 未执行」风险验收）。
+- 本地已完成：install-stack.test.sh PASS=182 FAIL=0；WebUI HTTP unittest 42/42；`node --test test_state.mjs` 38/38；delivery.test.sh PASS=15 FAIL=0；delivery --check 33 文件 OK；全新解包校验与本地卸载六屏 Chrome 探针 42/42。
