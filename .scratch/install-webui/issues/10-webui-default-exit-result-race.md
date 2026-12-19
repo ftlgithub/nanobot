@@ -10,8 +10,11 @@
 
 **模块:** `packaging/webui/app/`、`packaging/webui/tests/`
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/10-webui-default-exit-result-race
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
