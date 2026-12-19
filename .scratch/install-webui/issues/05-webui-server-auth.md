@@ -16,7 +16,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:** https://github.com/ftlgithub/nanobot/pull/4 head `c6fd0ba`（base `sync/v0.4.2`）
+**MR:** https://github.com/ftlgithub/nanobot/pull/4 head `6ee0e03b0`（base `sync/v0.4.2`）
 
 - [ ] `start-installer-webui.sh --port <n> --bind <addr>` 启动并打印访问地址、提示与日志路径；绑定 `0.0.0.0` 时明确提示仅可信内网；缺 `python3` 时报可行动的错。
 - [ ] 正确 token 首次访问设置 `HttpOnly; SameSite=Strict; Path=/` cookie 并 303 到 `/`；同一 token 再用显示同一错误页且不回显 token；服务退出后会话全部失效。
@@ -47,24 +47,23 @@
 
 ## 交接
 
-- 阶段：qa → dev
-- 结论：**FAIL（full）**，P1：`resident_mode=pm2` 被字段 allowlist 以 400 拒绝（`packaging/webui/server/task.py:39` 的 `[a-z]+` 不接受数字）
-- head：`c6fd0ba`（PR #4，base `sync/v0.4.2`）
-- 证据：见 `## QA Evidence`；harness / 复现文件在 `~/.orca/bots/qa-butler/evidence/install-webui-05-20261219/`
-- 复测：`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` → 20 tests OK；`bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0（均绿，但都没覆盖 pm2）
-- 门禁：修复后重新跑 QA；7 条 inline thread 仍待作者回帖/resolve；`gh` 未登录，本轮无法在 PR 上回评
+- 阶段：dev → in-review（返工完成：7 条 review thread 已逐条修复或说明，待 Review / QA）
+- head：`6ee0e03b0`（PR #4，base `sync/v0.4.2`）
+- 测试：`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` → 26 tests OK；`bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0
+- 覆盖：QA P1（`resident_mode=pm2` 被 400 拒绝）已修；T2–T6 代码类 thread 均已修并带回归用例；T7 只改 `--keep-alive` 帮助文案（空闲退出属 07 生命周期），不新增空闲计时器
+- 风险：Host 允许集合依赖启动时本机地址探测（绑定 `::` 时只收集 IPv4 + 127.0.0.1/::1，机器其他 IPv6 字面量会被拒；域名 Host 本就拒绝，DNS rebinding 防线不变）；默认日志改私有 mkdtemp 目录，显式 `--log-file` 只拒绝符号链接
 - 链接：https://github.com/ftlgithub/nanobot/pull/4 / spec `.scratch/install-webui/spec.md`
 
 ## Worker Report
 
-status: done
-branch: feat/05-webui-server-auth
+status: done (rework T1-T7)
+branch: feat/05-webui-server-auth @ 6ee0e03b0 (pushed)
 mr: https://github.com/ftlgithub/nanobot/pull/4
-tests: python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py' -> Ran 20 tests OK (5.6s); bash packaging/tests/install-stack.test.sh -> PASS=79 FAIL=0
-acceptance: 7/7 票面清单覆盖（启动器 --port/--bind/--keep-alive、地址/提示/日志路径、0.0.0.0 内网警告、缺 python3 可操作报错；token 单次换取 HttpOnly/SameSite=Strict cookie 并 303，复用同一错误页且不回显，进程退出会话失效；无会话 API 401，写接口 JSON+Origin+Host+Sec-Fetch-Site；静态路径守卫含编码变体/NUL/符号链接，四个安全头齐全；detect/validate 经 INSTALL_STACK_BIN 桩驱动返回结构化结果且状态服务端保存可刷新读回；请求日志无 token/query/cookie；仅标准库且并发开始返回 409 锁壳）；另用真实 install-stack.sh 驱动 curl 冒烟通过
-risks: 无 HTTPS/账号体系为 ADR-0002 明示接受；服务以 root 运行，字段已在 HTTP 边界做允许列表校验，子进程一律 argv 数组
-questions: none
-poteto: poteto-mode, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
+tests: python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py' -> Ran 26 tests OK (5.1s); bash packaging/tests/install-stack.test.sh -> PASS=79 FAIL=0
+acceptance: T1 已修+测试（把字符集正则换成按字段的允许值集合：components 拆逗号后每项 ∈ {main,extras,tts,asr} 且空项/重复项一律拒绝，resident_mode ∈ {pm2,manual}，lan_mode ∈ {on,off}；补了 pm2 通过、zzz 拒绝、",,," 拒绝、main,tts 通过、zzz 拒绝，另加 main,main 与 lan_mode=maybe）；T2 已修+测试（Auth 内部保存 token 的 UTF-8 bytes，exchange 也编码后 compare_digest 比较 bytes；非 ASCII token 现在返回 403 错误页而不再 TypeError 断连）；T3 已修+测试（json.loads 改捕获 ValueError+RecursionError，覆盖 UnicodeDecodeError/JSONDecodeError/超长整数字面量/深嵌套；5000 位整数与 10000 层嵌套均回 400 bad_json 且连接不断）；T4 已修+测试（_host_guard 失败时 close_connection=True 并带 Connection: close，未读 body 不再被当下一请求解析；黑盒 socket 用例在同一连接发坏 Host POST + 内嵌 GET，断言只收到一条 403 并断开）；T5 已修+测试（RequestLog 改用 os.open(O_WRONLY|O_CREAT|O_APPEND|O_NOFOLLOW, 0o600)，默认日志改放 mkdtemp 私有目录；日志路径为符号链接时启动即失败且目标文件保持原样，用例同时断言日志文件权限为 0600）；T6 已修+测试（_host_ok 只接受 localhost 或启动时算出的本机地址集合（_addresses() ∪ {127.0.0.1, ::1}），IPv4/IPv6 字面量都比对集合；Host: 8.8.8.8 的已授权同源 POST 现在 403，localhost Host 仍 200，原有 127.0.0.1 用例全绿）；T7 仅文案（start-installer-webui.sh 与 __main__.py 的 --keep-alive 帮助都改为「会话不因空闲而过期」，按要求未新增空闲退出计时器）
+risks: Host 允许集合来自启动时本机地址探测，绑定 :: 时只收集 IPv4 地址加 127.0.0.1/::1，机器其他 IPv6 字面量会被拒（域名本就被拒，DNS rebinding 防线不变）；默认日志改为 mkdtemp 私有目录后 /tmp 会留存目录（与原先留存日志文件等价，靠系统清理）；显式 --log-file 仍接受已存在的普通文件（只拒绝符号链接），默认路径的私有目录负责消除预建风险
+questions: T7 可直接回帖的说明：「服务空闲退出属于生命周期里的 15 分钟空闲部分；本票只做骨架，--keep-alive 的语义已在 07（WebUI 安装任务执行）的验收中覆盖。本轮先把帮助文案从『空闲 15 分钟也不退出』改成『会话不因空闲而过期』，不再承诺本票尚未实现的空闲退出计时器。」；无其他未闭合原因
+poteto: poteto-mode（Bug fix playbook）, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
 design-delta: n/a（票面 Design 为 n/a；本票为后端骨架，无视觉设计项）
 
 ## QA Evidence
