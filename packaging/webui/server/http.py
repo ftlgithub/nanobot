@@ -18,7 +18,18 @@ from typing import Protocol, cast
 
 from .auth import Auth, COOKIE_NAME
 from .state import PageState
-from .task import Driver, DriverError, FieldError, TaskSlot, clean_fields
+from .task import (
+    Driver,
+    DriverError,
+    FieldError,
+    LogOffsetError,
+    ReportNotFound,
+    TaskConflict,
+    TaskNotFound,
+    TaskRunner,
+    TaskSlot,
+    clean_fields,
+)
 
 SECURITY_HEADERS = {
     "Cache-Control": "no-store",
@@ -110,26 +121,55 @@ class _AppServer(Protocol):
     auth: Auth
     state: PageState
     tasks: TaskSlot
+    runner: TaskRunner
     driver: Driver
     static_dir: str
     log: RequestLog
     server_port: int
     allowed_hosts: frozenset
 
+    def touch(self):
+        ...
+
+    def request_shutdown(self):
+        ...
+
 
 class InstallerHTTPServer(http.server.ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, *, auth, state, tasks, driver, static_dir, log, allowed_hosts):
+    def __init__(self, address, *, auth, state, tasks, runner, driver, static_dir, log, allowed_hosts):
         self.auth = auth
         self.state = state
         self.tasks = tasks
+        self.runner = runner
         self.driver = driver
         self.static_dir = os.path.realpath(static_dir)
         self.log = log
         self.allowed_hosts = frozenset(allowed_hosts)
+        self._activity_lock = threading.Lock()
+        self._last_activity = time.monotonic()
+        self._shutdown_lock = threading.Lock()
+        self._shutdown_started = False
         super().__init__(address, InstallerRequestHandler)
+
+    def touch(self):
+        with self._activity_lock:
+            self._last_activity = time.monotonic()
+
+    def idle_seconds(self):
+        if self.runner.is_active():
+            return 0.0
+        with self._activity_lock:
+            return time.monotonic() - self._last_activity
+
+    def request_shutdown(self):
+        with self._shutdown_lock:
+            if self._shutdown_started:
+                return
+            self._shutdown_started = True
+        threading.Thread(target=self.shutdown, name="installer-shutdown", daemon=True).start()
 
 
 class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
@@ -246,6 +286,7 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------ GET
     def do_GET(self):
+        self.app.touch()
         parts = urllib.parse.urlsplit(self.path)
         path = parts.path
         is_api = path.startswith("/api/")
@@ -254,7 +295,7 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
         if path == "/":
             self._get_root(parts.query)
         elif is_api:
-            self._get_api(path)
+            self._get_api(path, parts.query)
         else:
             self._get_static(path)
 
@@ -276,16 +317,75 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
         else:
             self._page(403, ERROR_PAGE)
 
-    def _get_api(self, path):
+    def _state_payload(self):
+        payload = self.app.state.snapshot()
+        task = self.app.runner.snapshot()
+        payload["task"] = task
+        if task is not None:
+            if task["status"] in ("running", "awaiting"):
+                payload["screen"] = "progress"
+            elif task["status"] in ("succeeded", "failed"):
+                payload["screen"] = "result"
+        return payload
+
+    def _get_api(self, path, query):
         if not self._authorized():
             self._error(401, "unauthorized", "请先打开终端打印的访问链接")
             return
         if path == "/api/state":
-            self._json(200, self.app.state.snapshot())
+            self._json(200, self._state_payload())
+        elif path == "/api/log":
+            self._get_log(query)
+        elif path == "/api/report":
+            self._get_report()
+        elif path == "/api/task":
+            self._json(405, {"error": "method_not_allowed", "message": "请使用 POST"})
         elif path in ("/api/detect", "/api/validate"):
             self._json(405, {"error": "method_not_allowed", "message": "请使用 POST"})
         else:
             self._json(404, {"error": "not_found", "message": "接口不存在"})
+
+    def _get_log(self, query):
+        params = urllib.parse.parse_qs(query, keep_blank_values=True)
+        if "offset" in params:
+            raw = params["offset"][0]
+            try:
+                offset = int(raw)
+            except (TypeError, ValueError):
+                self._error(400, "bad_offset", "offset 必须是非负整数")
+                return
+            if offset < 0:
+                self._error(400, "bad_offset", "offset 必须是非负整数")
+                return
+            try:
+                chunk = self.app.runner.log_chunk(offset)
+            except TaskNotFound:
+                self._error(404, "not_found", "当前没有任务日志")
+                return
+            except LogOffsetError as exc:
+                self._error(400, "bad_offset", str(exc))
+                return
+            self._json(200, chunk)
+            return
+        try:
+            body = self.app.runner.log_text()
+        except TaskNotFound:
+            self._error(404, "not_found", "当前没有任务日志")
+            return
+        self._send(200, body, "text/plain; charset=utf-8")
+
+    def _get_report(self):
+        try:
+            body, name = self.app.runner.report()
+        except ReportNotFound as exc:
+            self._error(404, "not_found", str(exc))
+            return
+        self._send(
+            200,
+            body,
+            "text/markdown; charset=utf-8",
+            {"Content-Disposition": 'attachment; filename="%s"' % name},
+        )
 
     def _get_static(self, path):
         if not self._authorized():
@@ -308,13 +408,14 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------ POST
     def do_POST(self):
+        self.app.touch()
         path = urllib.parse.urlsplit(self.path).path
         if not self._host_guard(True):
             return
         raw = self._read_body()
         if raw is None:
             return
-        if path not in ("/api/detect", "/api/validate"):
+        if path not in ("/api/detect", "/api/validate", "/api/task"):
             self._error(404, "not_found", "接口不存在")
             return
         if not self._authorized():
@@ -337,6 +438,9 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
             # ValueError covers UnicodeDecodeError, JSONDecodeError and the
             # integer-literal digit limit; deep nesting raises RecursionError.
             self._error(400, "bad_json", "请求体不是合法 JSON")
+            return
+        if path == "/api/task":
+            self._post_task(payload)
             return
         try:
             fields = clean_fields(payload)
@@ -365,6 +469,67 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
         else:
             self.app.state.record_validation(result["fields"])
             self._json(200, {"rc": result["rc"], "fields": result["fields"]})
+
+    def _post_task(self, payload):
+        if not isinstance(payload, dict):
+            self._error(400, "bad_json", "请求体必须是 JSON 对象")
+            return
+        action = payload.get("action")
+        if not isinstance(action, str) or action not in ("start", "retry", "skip", "abort", "exit"):
+            self._error(400, "bad_action", "action 只允许 start|retry|skip|abort|exit")
+            return
+        if action == "start":
+            self._start_task(payload)
+            return
+        if action == "exit":
+            self._json(200, {"ok": True})
+            try:
+                self.wfile.flush()
+            except OSError:
+                pass
+            self.app.request_shutdown()
+            return
+        try:
+            snapshot = self.app.runner.send_command(action)
+        except TaskConflict as exc:
+            self._error(409, "task_state", str(exc))
+            return
+        self._json(200, {"action": action, "task": snapshot})
+
+    def _start_task(self, payload):
+        body = dict(payload)
+        body.pop("action", None)
+        for name in ("driver_action", "kind", "mode"):
+            if name in body:
+                value = body.pop(name)
+                if value != "install":
+                    self._error(400, "bad_action", "当前只支持安装任务")
+                    return
+        fields = {}
+        try:
+            nested = body.pop("fields", None)
+            if nested is not None:
+                if not isinstance(nested, dict):
+                    raise FieldError("fields 必须是 JSON 对象")
+                fields.update(clean_fields(nested))
+            if body:
+                fields.update(clean_fields(body))
+        except FieldError as exc:
+            self._error(400, "bad_field", str(exc))
+            return
+        if fields:
+            self.app.state.update_form(fields)
+        stored = self.app.state.snapshot()["form"]
+        try:
+            snapshot = self.app.runner.start_install(stored)
+        except TaskConflict as exc:
+            self._error(409, "busy", str(exc))
+            return
+        except DriverError as exc:
+            self.app.log.write("driver error: %s" % str(exc)[:800])
+            self._error(502, "driver_error", "驱动脚本执行失败，请查看服务日志")
+            return
+        self._json(200, {"task": snapshot})
 
     def _read_body(self):
         length = self.headers.get("Content-Length")
