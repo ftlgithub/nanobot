@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/07-webui-install-task
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/8 head `07dcb7909`（base `sync/v0.4.2`）
@@ -39,7 +39,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - 结论：PASS_WITH_RISK（full，7/7）→ ready-to-merge
 - head：`07dcb7909`（PR #8，base `sync/v0.4.2`；8 文件 +2193/−58，非测试 5 文件 1506 行；交接 `QA: full`）
 - 独立复测：隔离 worktree dev `unittest` 34/34（py3.11/3.12）、`node --test test_state.mjs` 23/23；自有桩+真实服务 HTTP 探针 96/96；真实 Chrome headless UI 探针 37/38（唯一红=默认无 `--keep-alive` 任务结束页面竞态 P2）；反证 CP-A 放回 platform→4 红、CP-B 篡改 stdin cmd→skip/abort 4 红
@@ -102,3 +102,7 @@ design-delta: 引用 .scratch/install-webui/prototype/design-delta.md @ e9fd636�
 ### 证据
 - `~/.orca/bots/qa-butler/evidence/qa-iw07-07dcb7909/`：`SUMMARY.md`、`http-probe.log`+`http-probe-results.json`（96/96）、`ui-probe.log`+`ui-probe-results.json`（37/38，唯一红=上 P2）、`qa07_http_probe.py`/`qa07_ui_probe.mjs`/`qa_stub.py`、`unittest-py311.log`/`unittest-py312.log`/`state-node.log`、反证 `cpA-platform.log`（4 红）/`cpB-cmd.log`（4 红）、截图 `01-confirm.png`–`08b-default-stale-result-broken-actions.png`、`pr8.json`/`pr8-comments.json`/`pr8-reviews.json`/`pr8-checks.json`/`pr8.diff`
 - 隔离 worktree `.qa-nanobot-iw07-07dcb7909`（head `07dcb7909`）、`.qa-nanobot-iw07-base`（`8859d4784`）
+
+## Outcome
+
+MR !8 merged by merge-butler at df55cebb (head 07dcb7909, base sync/v0.4.2). Tests: python3.11 -m unittest discover -s packaging/webui/tests -p "test_*.py" Ran 34 OK; node --test packaging/webui/tests/test_state.mjs 23 pass / 0 fail; bash -n stub-driver.sh + start-installer-webui.sh OK — all on clean worktrees at head and at merge commit. GATE OK, 7/7 acceptance boxes checked, 0 unresolved review threads.
