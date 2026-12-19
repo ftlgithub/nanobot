@@ -42,3 +42,4 @@
 - 外部阻塞：当前网络 192.168.2.138 到 Kylin 主机 192.168.12.26 的 ping/nc/ssh 多次探测均超时；8091 真机安装/卸载、其他 PM2 应用与 `dump.pm2` 前后对比、真机逐屏截图及复制/下载/日志/退出未执行。
 - 已升级 owner 决策：item #82（提供可访问 192.168.12.26 的网络/跳板机补跑，或确认按「Kylin 真机 e2e 未执行」风险验收）。
 - 本地已完成：install-stack.test.sh PASS=182 FAIL=0；WebUI HTTP unittest 42/42；`node --test test_state.mjs` 38/38；delivery.test.sh PASS=15 FAIL=0；delivery --check 33 文件 OK；全新解包校验与本地卸载六屏 Chrome 探针 42/42。
+- 2026-12-20 04:09 对账第 2 轮（⚠）：worker `ctx_afe4b7555745` 已结算 `state=failed / liveness=exited`，无活 worker；票仍 blocked，等 owner 裁定 item #82。不重复建 item、不派新工，Status 保持 `in-progress`（裁定后按端口收口）。
