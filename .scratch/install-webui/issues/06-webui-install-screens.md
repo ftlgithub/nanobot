@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/06-webui-install-screens
 
-> 🔴
-**Status:** changes-requested
+> 🟡
+**Status:** in-progress
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/6
