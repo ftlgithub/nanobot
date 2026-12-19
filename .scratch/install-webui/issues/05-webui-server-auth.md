@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/05-webui-server-auth
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/4 head `6ee0e03b0`（base `sync/v0.4.2`）
@@ -39,19 +39,21 @@
 
 ## Review Digest
 
-- 改动面：`packaging/webui/server/{http,auth,task,state,__main__}.py`、`start-installer-webui.sh`、`static/*`、`tests/*`（11 文件 +1493：非测试 9 文件 +955，测试 2 文件 +538）
-- 风险点：token 交换、写接口信任校验、静态路径守卫、字段 allowlist、驱动子进程
-- 建议先测：非 ASCII token；超长整数 JSON；坏 Host POST 后同连接复用；`resident_mode=pm2`
-- 已知未覆盖：服务空闲退出未实现（已提问）；CI 未触发（ci.yml 只监听 main）
-- QA 建议：full（非测试 9 文件 955 行 > T0；且涉及 root/鉴权敏感面）
+- 改动面：增量 `c6fd0ba → 6ee0e03b0`（6 文件 +150 −31：`server/{__main__,auth,http,task}.py`、`start-installer-webui.sh`、`tests/test_http.py`）；累计 11 文件 +1612
+- 风险点：Host 允许集合、日志路径、JSON 解析异常面、字段 allowlist、驱动子进程
+- 建议先测：`--bind ::` 时的全局 IPv6 访问；坏 Host POST 的同连接复用；非 ASCII token；超长整数 / 深嵌套 JSON；`resident_mode=pm2`
+- 已知未覆盖：服务空闲退出属 07；CI 未触发（ci.yml 只监听 main）
+- 结论：APPROVE（建议），review `6423090393` @`6ee0e03b0`；上轮 7 条 inline 全部 resolve
+- QA 建议：full（非测试 9 文件 955 行 > T0；涉及 root/鉴权敏感面）
 
 ## 交接
 
-- 阶段：dev → in-review（返工完成：7 条 review thread 已逐条修复或说明，待 Review / QA）
+- 阶段：review → qa
 - head：`6ee0e03b0`（PR #4，base `sync/v0.4.2`）
-- 测试：`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` → 26 tests OK；`bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0
-- 覆盖：QA P1（`resident_mode=pm2` 被 400 拒绝）已修；T2–T6 代码类 thread 均已修并带回归用例；T7 只改 `--keep-alive` 帮助文案（空闲退出属 07 生命周期），不新增空闲计时器
-- 风险：Host 允许集合依赖启动时本机地址探测（绑定 `::` 时只收集 IPv4 + 127.0.0.1/::1，机器其他 IPv6 字面量会被拒；域名 Host 本就拒绝，DNS rebinding 防线不变）；默认日志改私有 mkdtemp 目录，显式 `--log-file` 只拒绝符号链接
+- 结论：APPROVE（建议），review `6423090393` @`6ee0e03b0`；上轮 7 条 inline 全部 resolve，QA P1 已修
+- 验证：`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` → 26 tests OK；`bash packaging/tests/install-stack.test.sh` → PASS=79 FAIL=0；反证 ×4 承重（pm2 / Host / 连接关闭 / JSON 异常面）
+- 遗留：`--bind ::` 时机器全局 IPv6 字面量 Host 会被 403（默认 0.0.0.0 不受影响）；`test_hostile_json_bodies_...` 名字略超行为（Nit）
+- QA: full
 - 链接：https://github.com/ftlgithub/nanobot/pull/4 / spec `.scratch/install-webui/spec.md`
 
 ## Worker Report
