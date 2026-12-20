@@ -193,8 +193,35 @@ read_body() {
 # Tickets are the shared handoff channel: every bot reads them from the default
 # branch, so every write has to land there. A feature branch that carries ticket
 # edits is invisible to the other bots and conflicts on merge.
+# 读项目注册表 default_branch（按真实路径匹配；注册表不存在/未登记返回空）。
+registry_default_branch() { # <project-root>
+  local want="${1:-}" registry="${ORCA_BOT_PROJECTS:-$HOME/.orca/bot-projects.md}"
+  [ -n "$want" ] && [ -f "$registry" ] || return 0
+  want="$(cd "$want" 2>/dev/null && pwd -P || printf '%s' "$want")"
+  local path br real_path
+  while IFS=$'\t' read -r path br; do
+    [ -n "$path" ] || continue
+    real_path="$(cd "$path" 2>/dev/null && pwd -P || printf '%s' "$path")"
+    if [ "$real_path" = "$want" ]; then
+      [ -n "$br" ] && printf '%s' "$br"
+      return 0
+    fi
+  done < <(awk -F'|' '
+    /^## / { inproj = ($0 ~ /^## 项目/) ; next }
+    inproj && /^\|/ {
+      p=$3; b=$5; gsub(/^ +| +$/, "", p); gsub(/^ +| +$/, "", b);
+      if (p != "" && p !~ /^---/) print p "\t" b
+    }' "$registry" 2>/dev/null)
+  return 0
+}
+
+# 默认分支：TICKET_DEFAULT_BRANCH env > 注册表 default_branch（权威）> 本地 origin/HEAD > main。
 default_branch() {
-  local name="${TICKET_DEFAULT_BRANCH:-}"
+  local name="${TICKET_DEFAULT_BRANCH:-}" repo_root
+  if [ -z "$name" ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+    name="$(registry_default_branch "$repo_root")"
+  fi
   if [ -z "$name" ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     name="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')"
   fi
