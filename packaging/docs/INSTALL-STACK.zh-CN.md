@@ -5,10 +5,10 @@
 | 项 | 内容 |
 |---|---|
 | 适用版本 | 主包 v0.4.2、extras v0.4.2、TTS-Metax v0.4.2、ASR-Metax v0.4.2（CPU STT v0.3.5 已退役） |
-| 已实测平台 | Kylin Linux Advanced Server V11 (Swan25)，x86_64，2 × MetaX N260（KMD 3.8.1） |
-| 理论支持平台 | 其他 x86_64 glibc 发行版：主包需 glibc ≥ 2.17；TTS/ASR（Metax）需 glibc ≥ 2.28 且具备沐曦卡与对应驱动，未实测 |
-| 不适用 | musl 发行版（Alpine）、Linux arm64、Windows |
-| 更新日期 | 2026-12-16 |
+| 已实测平台 | Linux：Kylin Linux Advanced Server V11 (Swan25)，x86_64，2 × MetaX N260（KMD 3.8.1）；macOS 27.0 arm64（Apple M4，24 GB）：主程序 + extras |
+| 理论支持平台 | macOS arm64/x86_64（主程序、extras）；其他 x86_64 glibc 发行版：主包/extras 需 glibc ≥ 2.17；TTS/ASR（Metax）需 glibc ≥ 2.28 且具备 MetaX 显卡与对应驱动，未实测 |
+| 不适用 | musl 发行版（Alpine）、Linux arm64、Windows；macOS 不支持 TTS/ASR |
+| 更新日期 | 2026-12-20 |
 
 > 建议先读 `OVERVIEW-STACK.zh-CN.md`，理清各组件的运行方式与 PM2/docker 的分工，再按本文安装。
 
@@ -40,9 +40,9 @@
 
 | 检查项 | 要求 |
 |---|---|
-| 操作系统 | Kylin V11 x86_64 已实测；其他 glibc x86_64 发行版见第 1 节 |
-| libc | `ldd --version`：主包 ≥ 2.17；TTS/ASR ≥ 2.28 |
-| 驱动 | 使用沐曦卡时：内核态驱动 KMD 3.8.1 系列；`mx-smi` 可用；`/dev/mxcd` 需 root 或 `video` 组 |
+| 操作系统 | Linux：Kylin V11 x86_64 已实测，其他 glibc x86_64 发行版见第 1 节；macOS 27.0 arm64（Apple M4）已实测主程序/extras |
+| libc | Linux：`ldd --version`，主包 ≥ 2.17，TTS/ASR ≥ 2.28；macOS 使用 Apple libc，不适用 glibc |
+| 驱动 | 使用 MetaX 显卡（TTS/ASR）时：内核态驱动 KMD 3.8.1 系列；`mx-smi` 可用；`/dev/mxcd` 需 root 或 `video` 组 |
 | GPU | 语音服务固定用 GPU1（GPU0 通常已部署大模型）；安装前用 `mx-smi --show-memory` 确认 GPU1 余量 ≥ 20 GB |
 | 磁盘 | 主包解压约 1 GB；TTS 包 7.9 GB（解压约 13 GB）；ASR 45 MB + 模型 1.8 GB |
 | 内存 | TTS 常驻约 11 GB，ASR 容器约数 GB，建议 ≥ 32 GB |
@@ -54,8 +54,9 @@
 
 | 文件 | 说明 |
 |---|---|
-| `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 耘智管家主包 |
-| `nanobot-extras-v0.4.2.tar.gz` | 内部资产 extras（skill / CLI / MCP） |
+| `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 耘智管家主包（Linux x64） |
+| `nanobot-offline-macos-arm64-v0.4.2.tar.gz` | 耘智管家主包（macOS arm64） |
+| `nanobot-extras-v0.4.2.tar.gz` | 内部资产 extras（skill / CLI / MCP，跨平台） |
 | `nanobot-tts-linux-x64-metax-v0.4.2.tar.gz` | TTS（Metax 版） |
 | `nanobot-asr-linux-x64-metax-v0.4.2.tar.gz` | ASR（GPU，Qwen3-ASR） |
 | `dct-nanobot.zip` | 浏览器扩展（Chrome ≥ 116，未打包扩展） |
@@ -108,6 +109,7 @@ cd <交付目录>
 说明：
 
 - 向导只编排本交付内的安装包，不下载模型或镜像；ASR 需要的厂商镜像与模型目录须提前准备。
+- macOS 上环境检测使用 `sw_vers` / `sysctl` / `system_profiler` / `lsof`，自动选择 `nanobot-offline-macos-arm64-v*.tar.gz`；`main` 与 `extras` 可安装，`tts` / `asr` 会标明 macOS 不支持及所需 Linux + MetaX 条件。
 - 无 `whiptail` 时自动降级为纯文本问答，Ubuntu/Kylin 均可运行。
 - 不会触碰主机上其他 PM2 应用；`--lan on` 会显式开放局域网 bootstrap（无鉴权，需配合防火墙白名单）。
 - 结束后终端会给出报告路径（默认 `/tmp/install-report-<时间戳>.md`），内含服务地址、扩展配置值与转写配置片段。
@@ -131,6 +133,7 @@ cd <交付目录>
 ### 6.1 安装主包
 
 ```bash
+# Linux x64；macOS arm64 用 nanobot-offline-macos-arm64-v0.4.2.tar.gz，步骤相同
 tar -xzf nanobot-offline-linux-x64-v0.4.2.tar.gz -C /opt/
 bash /opt/nanobot-offline/install.sh ~/dct-ai
 export PATH="$HOME/dct-ai/bin:$PATH"

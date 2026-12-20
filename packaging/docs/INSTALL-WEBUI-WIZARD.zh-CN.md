@@ -67,15 +67,15 @@ cd nanobot-delivery-v0.4.2
 
 ### 4.1 环境检测
 
-- 表格逐项显示：操作系统、架构、glibc、沐曦卡、GPU 余量、内存、磁盘、端口、pm2/docker/whiptail。
+- 表格逐项显示：操作系统、架构、C 库（Linux glibc / macOS Apple libc）、显卡（真实型号）、GPU 余量、内存、磁盘、端口、pm2/docker/whiptail。
 - 每项状态：`✔ 通过` / `⚠ 警告` / `✘ 不可用`，附一行原因。
 - 底部按钮：`[重新检测] [继续]`；有组件不可用时 `继续` 仍可进入选择页，但对应组件会置灰。
 
 ### 4.2 组件选择
 
 - 复选项：主程序、extras、TTS、ASR。
-- 不可用组件置灰并显示原因（如 glibc < 2.28、无沐曦卡、无 docker）。
-- 各组件均可选：主程序、TTS、ASR 可分别部署在不同主机（如 AI 主机只装 TTS/ASR，应用服务器只装主程序）。
+- 不可用组件置灰并显示原因（如 glibc < 2.28、未检测到显卡/驱动（mx-smi）、无 docker、macOS 不支持 TTS/ASR）。
+- 各组件均可选：主程序、TTS、ASR 可分别部署在不同主机（如 AI 主机只装 TTS/ASR，应用服务器只装主程序）；macOS 主机上 main/extras 可选，TTS/ASR 由 driver 检测结果置灰。
 - 每个组件右侧显示简短说明与预计磁盘占用。
 - 底部：`[上一步] [下一步]`。
 

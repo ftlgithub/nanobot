@@ -142,7 +142,7 @@ test("detect rows carry the prototype pill for each state and keep the reason", 
     items: [
       { id: "os", label: "操作系统", value: "Kylin V11", state: "ok", reason: "" },
       { id: "ports", label: "端口", value: "18790 被占用", state: "warn", reason: "nginx 占用" },
-      { id: "gpu", label: "沐曦卡", value: "无", state: "blocked", reason: "仅可安装主程序" },
+      { id: "gpu", label: "显卡", value: "未检测到显卡（仅可安装主程序）", state: "blocked", reason: "仅可安装主程序" },
       { id: "odd", label: "未知", value: "x", state: "surprise", reason: "" },
     ],
   }));

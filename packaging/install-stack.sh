@@ -391,10 +391,16 @@ validate_args() {
 
 # ---------------------------------------------------------------- detection
 OS_PRETTY="unknown"
+OS_KIND="linux"
 ARCH=""
 GLIBC_VER=""
 MUSL=0
+IS_DARWIN=0
 HAS_MX=0
+GPU_KIND=""
+GPU_MODEL=""
+GPU_COUNT=0
+GPU_FREE_GB=-1
 MX_GPU_COUNT=0
 MX_FREE_GB=-1
 HAS_MXCD=0
@@ -411,30 +417,138 @@ ver_ge() { # ver_ge <a> <b> → a >= b
 }
 
 detect_env() {
-  if [ -r /etc/os-release ]; then
+  local uname_s
+  uname_s="$(uname -s 2>/dev/null || echo unknown)"
+  IS_DARWIN=0
+  if [ "$uname_s" = "Darwin" ]; then
+    IS_DARWIN=1
+    OS_KIND="macos"
+  elif [ -r /etc/os-release ]; then
     # shellcheck disable=SC1091
     . /etc/os-release
     OS_PRETTY="${PRETTY_NAME:-${NAME:-unknown} ${VERSION_ID:-}}"
+    OS_KIND="linux"
+  else
+    OS_KIND="unix"
+  fi
+  if [ "$IS_DARWIN" = 1 ]; then
+    local pname pver
+    pname="$(sw_vers -productName 2>/dev/null || echo macOS)"
+    pver="$(sw_vers -productVersion 2>/dev/null || true)"
+    OS_PRETTY="${pname}${pver:+ $pver}"
+    if [ -z "$pname" ] && [ -z "$pver" ]; then
+      OS_PRETTY="$(uname -srm 2>/dev/null || echo macOS)"
+    fi
+  elif [ "$OS_KIND" = "unix" ]; then
+    OS_PRETTY="$(uname -srm 2>/dev/null || true)"
+    [ -n "$OS_PRETTY" ] || OS_PRETTY="$(uname -s 2>/dev/null || echo Unix)"
   fi
   ARCH="$(uname -m)"
-  local ldd_out=""
-  ldd_out="$(ldd --version 2>&1 | head -1 || true)"
-  case "$ldd_out" in *musl*|*Musl*) MUSL=1 ;; esac
-  GLIBC_VER="$(printf '%s' "$ldd_out" | grep -oE '[0-9]+\.[0-9]+' | head -1 || true)"
-
-  HAS_MXCD=0
-  [ -e /dev/mxcd ] && HAS_MXCD=1
-  if command -v mx-smi >/dev/null 2>&1; then
-    HAS_MX=1
-    MX_GPU_COUNT="$(mx-smi -L 2>/dev/null | grep -c 'GPU#' || true)"
-    MX_FREE_GB="$(mx-smi --show-memory 2>/dev/null | awk -v want="$ASR_GPU" '
-      /^GPU#/ { idx=$1; sub("GPU#","",idx); cur=idx }
-      /vis_vram total/ { total[cur]=$4 }
-      /vis_vram used/  { used[cur]=$4 }
-      END { if (want in total) printf "%.0f", (total[want]-used[want])/1024/1024; else print -1 }' || true)"
+  if [ "$IS_DARWIN" = 1 ]; then
+    # macOS has Apple libc, not glibc/musl; glibc gates do not apply.
+    MUSL=0
+    GLIBC_VER=""
+  else
+    local ldd_out=""
+    ldd_out="$(ldd --version 2>&1 | head -1 || true)"
+    case "$ldd_out" in *musl*|*Musl*) MUSL=1 ;; esac
+    GLIBC_VER="$(printf '%s' "$ldd_out" | grep -oE '[0-9]+\.[0-9]+' | head -1 || true)"
   fi
 
-  if command -v free >/dev/null 2>&1; then
+  HAS_MX=0
+  HAS_MXCD=0
+  GPU_KIND=""
+  GPU_MODEL=""
+  GPU_COUNT=0
+  GPU_FREE_GB=-1
+  MX_GPU_COUNT=0
+  MX_FREE_GB=-1
+  if [ "$IS_DARWIN" = 1 ]; then
+    local disp brand
+    disp="$(system_profiler SPDisplaysDataType 2>/dev/null | awk -F': *' '/Chipset Model:/ {print $2}' | sed '/^[[:space:]]*$/d' || true)"
+    if [ -n "$disp" ]; then
+      GPU_KIND="apple"
+      GPU_MODEL="$(printf '%s\n' "$disp" | sort -u | tr '\n' '/' | sed 's:/$::; s:/: /:g')"
+      GPU_COUNT="$(printf '%s\n' "$disp" | sed '/^[[:space:]]*$/d' | wc -l | tr -d ' ')"
+    else
+      brand="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || true)"
+      if [ -n "$brand" ]; then
+        GPU_KIND="apple"
+        GPU_MODEL="$brand"
+        GPU_COUNT=1
+      fi
+    fi
+  else
+    if command -v mx-smi >/dev/null 2>&1; then
+      local mx_lines mx_count mx_model
+      mx_lines="$(mx-smi -L 2>/dev/null || true)"
+      mx_count="$(printf '%s\n' "$mx_lines" | grep -c 'GPU#' || true)"
+      if [ "${mx_count:-0}" -gt 0 ]; then
+        HAS_MX=1
+        [ -e /dev/mxcd ] && HAS_MXCD=1
+        mx_model="$(printf '%s\n' "$mx_lines" | awk '
+          /GPU#/ {
+            line=$0
+            sub(/^[[:space:]]*GPU#[0-9]+[[:space:]]*/, "", line)
+            gsub(/[[:space:]]+[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-9a-fA-F]+.*/, "", line)
+            sub(/[[:space:]]+(Available|Unavailable|Ready|OK|N\/A).*/, "", line)
+            gsub(/[[:space:]]+$/, "", line)
+            if (line != "") { print line; exit }
+          }' || true)"
+        GPU_KIND="metax"
+        GPU_MODEL="${mx_model:-MetaX GPU}"
+        GPU_COUNT="$mx_count"
+        MX_GPU_COUNT="$GPU_COUNT"
+        MX_FREE_GB="$(mx-smi --show-memory 2>/dev/null | awk -v want="$ASR_GPU" '
+          /^GPU#/ { idx=$1; sub("GPU#","",idx); cur=idx }
+          /vis_vram total/ { total[cur]=$4 }
+          /vis_vram used/  { used[cur]=$4 }
+          END { if (want in total) printf "%.0f", (total[want]-used[want])/1024/1024; else print -1 }' || true)"
+        [ -n "$MX_FREE_GB" ] || MX_FREE_GB=-1
+        GPU_FREE_GB="$MX_FREE_GB"
+      fi
+    fi
+    if [ "$GPU_COUNT" = 0 ] && command -v nvidia-smi >/dev/null 2>&1; then
+      local nv_lines nv_count nv_first nv_free
+      nv_lines="$(nvidia-smi --query-gpu=name,memory.total,memory.free --format=csv,noheader,nounits 2>/dev/null || true)"
+      nv_count="$(printf '%s\n' "$nv_lines" | sed '/^[[:space:]]*$/d' | wc -l | tr -d ' ')"
+      if [ "${nv_count:-0}" -gt 0 ]; then
+        nv_first="$(printf '%s\n' "$nv_lines" | sed -n '1p')"
+        GPU_KIND="nvidia"
+        GPU_MODEL="$(printf '%s' "$nv_first" | awk -F',' '{gsub(/^[ \t]+|[ \t]+$/, "", $1); print $1}')"
+        GPU_COUNT="$nv_count"
+        MX_GPU_COUNT="$GPU_COUNT"
+        nv_free="$(printf '%s\n' "$nv_lines" | awk -v want="$ASR_GPU" -F',' '
+          { gsub(/^[ \t]+|[ \t]+$/, "", $3) }
+          NR==want { printf "%.0f", $3/1024 }' || true)"
+        [ -n "$nv_free" ] || nv_free=-1
+        GPU_FREE_GB="$nv_free"
+        MX_FREE_GB="$GPU_FREE_GB"
+      fi
+    fi
+    if [ "$GPU_COUNT" = 0 ] && command -v lspci >/dev/null 2>&1; then
+      local lspci_lines lspci_count lspci_model
+      lspci_lines="$(lspci 2>/dev/null | grep -Ei 'VGA compatible controller|3D controller|Display controller' || true)"
+      lspci_count="$(printf '%s\n' "$lspci_lines" | sed '/^[[:space:]]*$/d' | wc -l | tr -d ' ')"
+      if [ "${lspci_count:-0}" -gt 0 ]; then
+        lspci_model="$(printf '%s\n' "$lspci_lines" | sed -n '1p' | sed -E 's/^.*(VGA compatible controller|3D controller|Display controller): //' | sed -E 's/ \(rev [^)]*\)$//')"
+        GPU_KIND="lspci"
+        GPU_MODEL="${lspci_model:-未检测到显卡}"
+        GPU_COUNT="$lspci_count"
+        MX_GPU_COUNT="$GPU_COUNT"
+      fi
+    fi
+  fi
+
+  if [ "$IS_DARWIN" = 1 ]; then
+    local mem_bytes
+    mem_bytes="$(sysctl -n hw.memsize 2>/dev/null || true)"
+    case "$mem_bytes" in
+      ''|*[!0-9]*) MEM_TOTAL_GB=-1 ;;
+      *) MEM_TOTAL_GB="$(awk -v b="$mem_bytes" 'BEGIN { printf "%.0f", b/1024/1024/1024 }')" ;;
+    esac
+    MEM_AVAIL_GB=-1
+  elif command -v free >/dev/null 2>&1; then
     read -r MEM_TOTAL_GB MEM_AVAIL_GB <<<"$(free -g 2>/dev/null | awk 'NR==2{print $2, $7}')"
     MEM_TOTAL_GB="${MEM_TOTAL_GB:-0}"; MEM_AVAIL_GB="${MEM_AVAIL_GB:-0}"
   else
@@ -456,6 +570,16 @@ detect_env() {
 
 port_in_use() {
   local p="$1"
+  if [ "$IS_DARWIN" = 1 ]; then
+    if command -v lsof >/dev/null 2>&1; then
+      lsof -nP -iTCP:"$p" -sTCP:LISTEN 2>/dev/null | grep -q .
+    elif command -v netstat >/dev/null 2>&1; then
+      netstat -an -p tcp 2>/dev/null | awk -v port="$p" '$6 == "LISTEN" && $4 ~ ("[:.]" port "$") { found=1 } END { exit(found ? 0 : 1) }'
+    else
+      return 1
+    fi
+    return
+  fi
   if command -v ss >/dev/null 2>&1; then
     ss -ltn 2>/dev/null | awk 'NR>1{print $4}' | grep -qE "[:.]$p$"
   elif command -v netstat >/dev/null 2>&1; then
@@ -467,6 +591,21 @@ port_in_use() {
 
 port_owner() {
   local p="$1"
+  if [ "$IS_DARWIN" = 1 ]; then
+    if command -v lsof >/dev/null 2>&1; then
+      local line pid cmd addr full
+      line="$(lsof -nP -iTCP:"$p" -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { print $2 " " $1 " " $9; exit }' || true)"
+      [ -n "$line" ] || return 0
+      pid="${line%% *}"
+      cmd="${line#* }"; cmd="${cmd%% *}"
+      addr="${line##* }"
+      full="$(ps -p "$pid" -o command= 2>/dev/null | sed 's/^ *//' | cut -c1-120 || true)"
+      printf 'LISTEN %s %s %s\n' "$pid" "${full:-$cmd}" "$addr"
+    elif command -v netstat >/dev/null 2>&1; then
+      netstat -an -p tcp 2>/dev/null | awk -v port="$p" '$6 == "LISTEN" && $4 ~ ("[:.]" port "$") { print $0; exit }'
+    fi
+    return 0
+  fi
   if command -v ss >/dev/null 2>&1; then
     ss -ltnp 2>/dev/null | grep -E "[:.]$p " | head -1
   elif command -v netstat >/dev/null 2>&1; then
@@ -477,6 +616,25 @@ port_owner() {
 # component_supported <main|extras|tts|asr>; sets UNSUPPORTED_REASON.
 component_supported() {
   UNSUPPORTED_REASON=""
+  if [ "$IS_DARWIN" = 1 ]; then
+    case "$1" in
+      main|extras)
+        case "$ARCH" in
+          arm64|x86_64) ;;
+          *) UNSUPPORTED_REASON="macOS 仅支持 arm64/x86_64（当前 ${ARCH}）"; return 1 ;;
+        esac
+        ;;
+      tts)
+        UNSUPPORTED_REASON="macOS 不支持 TTS（需 Linux x86_64 + MetaX 显卡/驱动 mx-smi）"
+        return 1
+        ;;
+      asr)
+        UNSUPPORTED_REASON="macOS 不支持 ASR（需 Linux x86_64 + MetaX 显卡/驱动 mx-smi + docker）"
+        return 1
+        ;;
+    esac
+    return 0
+  fi
   case "$1" in
     main|extras)
       [ "$ARCH" = "x86_64" ] || { UNSUPPORTED_REASON="仅支持 x86_64（当前 ${ARCH}）"; return 1; }
@@ -486,7 +644,7 @@ component_supported() {
     tts|asr)
       [ "$ARCH" = "x86_64" ] || { UNSUPPORTED_REASON="仅支持 x86_64（当前 ${ARCH}）"; return 1; }
       ver_ge "$GLIBC_VER" 2.28 || { UNSUPPORTED_REASON="glibc $GLIBC_VER < 2.28（torch manylinux_2_28）"; return 1; }
-      [ "$HAS_MX" = 1 ] || { UNSUPPORTED_REASON="未检测到沐曦卡（mx-smi）"; return 1; }
+      [ "$HAS_MX" = 1 ] || { UNSUPPORTED_REASON="未检测到显卡/驱动（mx-smi）"; return 1; }
       ;;
   esac
   if [ "$1" = "asr" ] && [ "$HAS_DOCKER" = 0 ]; then
@@ -516,26 +674,48 @@ detect_items() {
   ITEM_ID=(); ITEM_LABEL=(); ITEM_VALUE=(); ITEM_STATE=(); ITEM_REASON=()
   item_add os "操作系统" "$OS_PRETTY" ok
   item_add arch "架构" "${ARCH:-unknown}" ok
-  if [ "$MUSL" = 1 ]; then
+  if [ "$IS_DARWIN" = 1 ]; then
+    item_add libc "C 库" "Apple libc（macOS，不适用 glibc）" ok
+  elif [ "$MUSL" = 1 ]; then
     item_add libc "C 库" "musl" blocked "不支持，仅支持 glibc"
   else
     item_add libc "C 库" "glibc ${GLIBC_VER:-unknown}（主包 ≥2.17，TTS/ASR ≥2.28）" ok
   fi
-  if [ "$HAS_MX" = 1 ]; then
-    local gpu_state=ok
-    [ "$MX_FREE_GB" -ge 0 ] && [ "$MX_FREE_GB" -lt 20 ] && gpu_state=warn
-    item_add gpu "沐曦卡" "${MX_GPU_COUNT} 张；GPU${ASR_GPU} 可用显存约 ${MX_FREE_GB} GB（ASR 建议 ≥20 GB）" "$gpu_state"
-    if [ "$HAS_MXCD" = 1 ]; then
-      item_add mxcd "/dev/mxcd" "存在" ok
+  if [ "$GPU_COUNT" -gt 0 ] && [ -n "$GPU_MODEL" ]; then
+    local gpu_state=ok gpu_value
+    if [ "$GPU_KIND" = "apple" ] || [ "$GPU_KIND" = "lspci" ]; then
+      if [ "$GPU_COUNT" -gt 1 ]; then
+        gpu_value="${GPU_MODEL} × ${GPU_COUNT} 张"
+      else
+        gpu_value="$GPU_MODEL"
+      fi
     else
-      item_add mxcd "/dev/mxcd" "不存在（非 root 或驱动问题）" warn
+      gpu_value="${GPU_MODEL} × ${GPU_COUNT} 张"
+      if [ "$GPU_FREE_GB" -ge 0 ]; then
+        gpu_value+="；GPU${ASR_GPU} 可用显存约 ${GPU_FREE_GB} GB（ASR 建议 ≥20 GB）"
+        [ "$GPU_FREE_GB" -lt 20 ] && gpu_state=warn
+      else
+        gpu_value+="；GPU${ASR_GPU} 可用显存未知（ASR 建议 ≥20 GB）"
+      fi
+    fi
+    item_add gpu "显卡" "$gpu_value" "$gpu_state"
+    if [ "$HAS_MX" = 1 ]; then
+      if [ "$HAS_MXCD" = 1 ]; then
+        item_add mxcd "/dev/mxcd" "存在" ok
+      else
+        item_add mxcd "/dev/mxcd" "不存在（非 root 或驱动问题）" warn
+      fi
     fi
   else
-    item_add gpu "沐曦卡" "未检测到（仅可安装主程序）" ok
+    item_add gpu "显卡" "未检测到显卡（仅可安装主程序）" ok
   fi
   local mem_state=ok mem_desc="unknown"
   if [ "$MEM_TOTAL_GB" -ge 0 ]; then
-    mem_desc="${MEM_TOTAL_GB} GB（可用 ${MEM_AVAIL_GB} GB；建议 ≥32 GB）"
+    if [ "$MEM_AVAIL_GB" -ge 0 ]; then
+      mem_desc="${MEM_TOTAL_GB} GB（可用 ${MEM_AVAIL_GB} GB；建议 ≥32 GB）"
+    else
+      mem_desc="${MEM_TOTAL_GB} GB（可用量未知；建议 ≥32 GB）"
+    fi
     [ "$MEM_TOTAL_GB" -lt 32 ] && mem_state=warn
   fi
   item_add memory "内存" "$mem_desc" "$mem_state"
@@ -737,7 +917,7 @@ prompt_path() {
   done
 }
 
-port_owned_by_gateway() { port_owner "$1" | grep -q "nanobot-gateway"; }
+port_owned_by_gateway() { port_owner "$1" | grep -qE "nanobot-gateway|nanobot[ /-]gateway"; }
 
 prompt_port() {
   local varname="$1"
@@ -921,8 +1101,14 @@ wait_http() {
 }
 
 host_ip() {
-  local ip
-  ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  local ip=""
+  if [ "$IS_DARWIN" = 1 ]; then
+    if command -v ipconfig >/dev/null 2>&1; then
+      ip="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)"
+    fi
+  else
+    ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  fi
   printf '%s' "${ip:-127.0.0.1}"
 }
 
@@ -930,7 +1116,8 @@ find_delivery_file() {
   local pattern="$1" d hit
   # The unified delivery keeps packages under main/ and voice/; the script may
   # be run from voice/ or from the delivery root.
-  for d in "$SCRIPT_DIR" "$SCRIPT_DIR/.." "$SCRIPT_DIR/../main" "$SCRIPT_DIR/../voice" \
+  for d in "$SCRIPT_DIR" "$SCRIPT_DIR/main" "$SCRIPT_DIR/voice" \
+           "$SCRIPT_DIR/.." "$SCRIPT_DIR/../main" "$SCRIPT_DIR/../voice" \
            "$PWD" "$PWD/main" "$PWD/voice"; do
     hit="$(compgen -G "$d/$pattern" 2>/dev/null | head -1 || true)"
     [ -n "$hit" ] && { printf '%s' "$hit"; return 0; }
@@ -946,9 +1133,15 @@ extract_package() { # extract_package <tarball> <dest>; tarballs wrap one top di
 # ---- main
 detect_main() { [ -x "$PREFIX/python/bin/nanobot" ]; }
 run_main() {
-  local tgz src="$PREFIX/.installer/main"
+  local tgz src="$PREFIX/.installer/main" pattern
   if [ ! -f "$src/install.sh" ]; then
-    tgz="$(find_delivery_file 'nanobot-offline-linux-x64-v*.tar.gz')" || { say "缺少主包 tar.gz（交付目录或当前目录）"; return 1; }
+    if [ "$IS_DARWIN" = 1 ]; then
+      pattern="nanobot-offline-macos-${ARCH}-v*.tar.gz"
+      tgz="$(find_delivery_file "$pattern")" || { say "缺少 macOS 主包 tar.gz（需 ${pattern}，交付目录或当前目录）"; return 1; }
+    else
+      pattern='nanobot-offline-linux-x64-v*.tar.gz'
+      tgz="$(find_delivery_file "$pattern")" || { say "缺少主包 tar.gz（交付目录或当前目录）"; return 1; }
+    fi
     say "解压主包：$tgz"
     extract_package "$tgz" "$src" || return 1
   fi
@@ -956,7 +1149,7 @@ run_main() {
 }
 
 # ---- extras
-detect_extras() { [ -f "$DATA_DIR/installed.json" ]; }
+detect_extras() { [ -f "$DATA_DIR/cli-apps/installed.json" ] || [ -f "$DATA_DIR/installed.json" ]; }
 run_extras() {
   local tgz src="$PREFIX/.installer/extras"
   if [ ! -f "$src/install-extras.sh" ]; then
@@ -1011,13 +1204,31 @@ pm2_owns() { # pm2_owns <app> <path-prefix>
 }
 
 port_pid() {
+  if [ "$IS_DARWIN" = 1 ]; then
+    if command -v lsof >/dev/null 2>&1; then
+      lsof -nP -iTCP:"$1" -sTCP:LISTEN -t 2>/dev/null | head -1
+    fi
+    return 0
+  fi
   ss -ltnp 2>/dev/null | grep -E "[:.]$1 " | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2
 }
 
 pid_uses_data_dir() { # pid_uses_data_dir <pid> <data dir>
   local pid="$1" dir="$2"
-  [ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ] || return 1
-  { tr '\0' ' ' < "/proc/$pid/cmdline"; tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null; } | grep -qF "$dir"
+  [ -n "$pid" ] || return 1
+  if [ -r "/proc/$pid/cmdline" ]; then
+    { tr '\0' ' ' < "/proc/$pid/cmdline"; tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null; } | grep -qF "$dir"
+  else
+    # macOS: the gateway rewrites its process title to nanobot-gateway, so
+    # inspect open files under the data dir rather than ps arguments. Capture
+    # output because lsof can exit nonzero on unrelated files under pipefail.
+    if command -v lsof >/dev/null 2>&1; then
+      local files
+      files="$(lsof -p "$pid" 2>/dev/null || true)"
+      case "$files" in *"$dir"*) return 0 ;; esac
+    fi
+    ps -p "$pid" -o command= 2>/dev/null | grep -qF "$dir"
+  fi
 }
 
 # ---- gateway
@@ -1035,12 +1246,12 @@ run_gateway() {
     [ -x "$iv" ] || iv="$(find_delivery_file 'install-voice.sh' || true)"
     [ -n "$iv" ] && [ -f "$iv" ] || { say "缺少 install-voice.sh"; return 1; }
     NANOBOT_PREFIX="$PREFIX" NANOBOT_DATA_DIR="$DATA_DIR" \
-      NANOBOT_GW_PORT="$GW_PORT" NANOBOT_WS_PORT="$WS_PORT" bash "$iv" gateway install
+      NANOBOT_GW_PORT="$GW_PORT" NANOBOT_WS_PORT="$WS_PORT" bash "$iv" gateway install || return 1
   elif [ -x "$PREFIX/nbctl.sh" ]; then
-    NANOBOT_PREFIX="$PREFIX" NANOBOT_DATA_DIR="$DATA_DIR" bash "$PREFIX/nbctl.sh" start
+    NANOBOT_PREFIX="$PREFIX" NANOBOT_DATA_DIR="$DATA_DIR" bash "$PREFIX/nbctl.sh" start || return 1
   else
     "$PREFIX/bin/nanobot" gateway --background --port "$GW_PORT" \
-      --workspace "$WS_DIR" --config "$DATA_DIR/config.json"
+      --workspace "$WS_DIR" --config "$DATA_DIR/config.json" || return 1
   fi
   wait_http "http://127.0.0.1:${GW_PORT}/health" 200 180
 }

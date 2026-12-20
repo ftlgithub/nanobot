@@ -28,7 +28,13 @@ check(){ if eval "$2"; then ok "$1"; else bad "$1 :: $2"; fi; }
 # ---------------------------------------------------------------- stubs
 cat > "$BIN/uname" <<'EOF'
 #!/bin/bash
-if [ "${1:-}" = "-m" ]; then echo "${FAKE_ARCH:-x86_64}"; else /usr/bin/uname "$@"; fi
+case "${1:-}" in
+  -m) echo "${FAKE_ARCH:-x86_64}" ;;
+  -s) echo "${FAKE_OS:-Linux}" ;;
+  -r) echo "${FAKE_KERNEL:-6.6.0}" ;;
+  -srm) echo "${FAKE_OS:-Linux} ${FAKE_KERNEL:-6.6.0} ${FAKE_ARCH:-x86_64}" ;;
+  *) /usr/bin/uname "$@" ;;
+esac
 EOF
 
 cat > "$BIN/ldd" <<'EOF'
@@ -39,9 +45,9 @@ EOF
 cat > "$BIN/mx-smi" <<'EOF'
 #!/bin/bash
 case "${1:-}" in
-  -L) for i in $(seq 0 $((${FAKE_GPUS:-2} - 1))); do echo "GPU#$i    MXN260      0000:0$i:00.0   Available"; done ;;
-  --show-memory) for i in $(seq 0 $((${FAKE_GPUS:-2} - 1))); do
-      echo "GPU#$i  MXN260  0000:0$i:00.0"
+  -L) [ "${FAKE_NO_GPU:-0}" = 1 ] && exit 0; for i in $(seq 0 $((${FAKE_GPUS:-2} - 1))); do echo "GPU#$i    MetaX N260      0000:0$i:00.0   Available"; done ;;
+  --show-memory) [ "${FAKE_NO_GPU:-0}" = 1 ] && exit 0; for i in $(seq 0 $((${FAKE_GPUS:-2} - 1))); do
+      echo "GPU#$i  MetaX N260  0000:0$i:00.0"
       echo "    Memory"
       echo "        vis_vram total                            : 67108864 KB"
       echo "        vis_vram used                             : $((67108864 - ${FAKE_GPU_FREE_GB:-26} * 1024 * 1024)) KB"
@@ -53,6 +59,7 @@ EOF
 
 cat > "$BIN/free" <<'EOF'
 #!/bin/bash
+[ -n "${FAKE_FORBIDDEN_TOOLS_LOG:-}" ] && echo "free $*" >> "$FAKE_FORBIDDEN_TOOLS_LOG"
 echo "               total        used        free"
 echo "Mem:           ${FAKE_MEM_GB:-125}         10           5"
 EOF
@@ -70,8 +77,82 @@ EOF
 
 cat > "$BIN/ss" <<'EOF'
 #!/bin/bash
+[ -n "${FAKE_FORBIDDEN_TOOLS_LOG:-}" ] && echo "ss $*" >> "$FAKE_FORBIDDEN_TOOLS_LOG"
 [ -n "${FAKE_SS_FILE:-}" ] && { echo "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process"; cat "$FAKE_SS_FILE"; }
 exit 0
+EOF
+
+cat > "$BIN/nvidia-smi" <<'EOF'
+#!/bin/bash
+[ "${FAKE_NVIDIA:-0}" = 1 ] || exit 0
+for i in $(seq 0 $((${FAKE_NVIDIA_GPUS:-1} - 1))); do
+  echo "${FAKE_NVIDIA_NAME:-NVIDIA GeForce RTX 4090}, 24576, ${FAKE_NVIDIA_FREE_MB:-20000}"
+done
+EOF
+
+cat > "$BIN/lspci" <<'EOF'
+#!/bin/bash
+[ "${FAKE_LSPCI:-0}" = 1 ] || exit 0
+echo "01:00.0 VGA compatible controller: ${FAKE_LSPCI_NAME:-NVIDIA Corporation AD102 [GeForce RTX 4090] (rev a1)}"
+EOF
+
+cat > "$BIN/sw_vers" <<'EOF'
+#!/bin/bash
+case "${1:-}" in
+  -productName) echo "${FAKE_MAC_NAME:-macOS}" ;;
+  -productVersion) echo "${FAKE_MAC_VERSION:-27.0}" ;;
+  -buildVersion) echo "${FAKE_MAC_BUILD:-26A428}" ;;
+  *) echo "${FAKE_MAC_NAME:-macOS} ${FAKE_MAC_VERSION:-27.0}" ;;
+esac
+EOF
+
+cat > "$BIN/sysctl" <<'EOF'
+#!/bin/bash
+if [ "${1:-}" = "-n" ]; then
+  case "${2:-}" in
+    hw.memsize) echo "${FAKE_MEM_BYTES:-25769803776}" ;;
+    hw.model) echo "${FAKE_HW_MODEL:-Mac14,2}" ;;
+    machdep.cpu.brand_string) echo "${FAKE_CPU_BRAND-Apple M4}" ;;
+    *) exit 1 ;;
+  esac
+  exit 0
+fi
+exit 1
+EOF
+
+cat > "$BIN/system_profiler" <<'EOF'
+#!/bin/bash
+[ "${FAKE_DISPLAY_EMPTY:-0}" = 1 ] && exit 0
+cat <<'OUT'
+Graphics/Displays:
+
+    Apple M4:
+
+      Chipset Model: Apple M4
+      Type: GPU
+      Bus: Built-In
+      Metal Support: Metal 4
+OUT
+EOF
+
+cat > "$BIN/lsof" <<'EOF'
+#!/bin/bash
+port=""
+for a in "$@"; do
+  case "$a" in -iTCP:*) port="${a#-iTCP:}" ;; esac
+done
+if [ -n "${FAKE_LSOF_BUSY:-}" ] && [ "$port" = "$FAKE_LSOF_BUSY" ]; then
+  echo "COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME"
+  echo "other 4321 test 5u IPv4 0x1 0t0 TCP *:${port} (LISTEN)"
+  exit 0
+fi
+exit 1
+EOF
+
+cat > "$BIN/ipconfig" <<'EOF'
+#!/bin/bash
+if [ "${1:-}" = "getifaddr" ] && [ "${2:-}" = "en0" ]; then echo "${FAKE_MAC_IP:-127.0.0.1}"; exit 0; fi
+exit 1
 EOF
 
 cat > "$BIN/curl" <<'EOF'
@@ -173,6 +254,10 @@ reset_case() {
   export FAKE_PM2_APPS="$CASE/pm2.apps"; : > "$FAKE_PM2_APPS"
   unset FAKE_ARCH FAKE_GLIBC FAKE_GPUS FAKE_GPU_FREE_GB FAKE_MEM_GB FAKE_DISK_GB
   unset FAKE_SS_FILE FAKE_CURL_CODE FAKE_HEALTH_ALWAYS FAKE_DOCKER_IMAGE FAKE_ASR_RUNNING
+  unset FAKE_OS FAKE_KERNEL FAKE_NO_GPU FAKE_NVIDIA FAKE_NVIDIA_NAME FAKE_NVIDIA_FREE_MB
+  unset FAKE_NVIDIA_GPUS FAKE_LSPCI FAKE_LSPCI_NAME FAKE_MAC_NAME FAKE_MAC_VERSION FAKE_MAC_BUILD
+  unset FAKE_MEM_BYTES FAKE_HW_MODEL FAKE_CPU_BRAND FAKE_DISPLAY_EMPTY FAKE_LSOF_BUSY
+  unset FAKE_MAC_IP FAKE_FORBIDDEN_TOOLS_LOG
   unset TTS_DIR STT_DIR ASR_DIR ASR_MODEL_DIR
   rm -f "$FAKE_GW_RUNNING"
   OUT="$CASE/out.txt"
@@ -338,7 +423,7 @@ check "check mode exits 0"     '[ "$(run_wiz --check --components main)" = 0 ]'
 check "detect os line"         'grep -q "^操作系统：" "$OUT"'
 check "detect arch line"       'grep -Fqx "架构：x86_64" "$OUT"'
 check "detect libc line"       'grep -Fqx "C 库：glibc 2.38（主包 ≥2.17，TTS/ASR ≥2.28）" "$OUT"'
-check "detect gpu line"        'grep -Fqx "沐曦卡：2 张；GPU1 可用显存约 26 GB（ASR 建议 ≥20 GB）" "$OUT"'
+check "detect gpu line"        'grep -Fqx "显卡：MetaX N260 × 2 张；GPU1 可用显存约 26 GB（ASR 建议 ≥20 GB）" "$OUT"'
 check "detect memory line"     'grep -qE "^内存：125 GB（可用 [0-9]+ GB；建议 ≥32 GB）$" "$OUT"'
 check "detect disk line"       'grep -Fqx "磁盘：/ 可用 650 GB" "$OUT"'
 check "detect ports line"      'grep -Fqx "端口：18790/8765/8081/9100 空闲" "$OUT"'
@@ -351,10 +436,67 @@ export FAKE_GPUS=2 FAKE_GPU_FREE_GB=10 FAKE_MEM_GB=16 FAKE_DISK_GB=50
 printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("other",pid=1,fd=3))\n' > "$CASE/ss.txt"
 export FAKE_SS_FILE="$CASE/ss.txt"
 check "warn check exits 0"     '[ "$(run_wiz --check --components main)" = 0 ]'
-check "warn gpu line"          'grep -Fqx "⚠ 沐曦卡：2 张；GPU1 可用显存约 10 GB（ASR 建议 ≥20 GB）" "$OUT"'
+check "warn gpu line"          'grep -Fqx "⚠ 显卡：MetaX N260 × 2 张；GPU1 可用显存约 10 GB（ASR 建议 ≥20 GB）" "$OUT"'
 check "warn memory line"       'grep -qE "^⚠ 内存：16 GB（可用 [0-9]+ GB；建议 ≥32 GB）$" "$OUT"'
 check "warn port line"         'grep -Fqx "⚠ 端口被占用：18790 （可用端口参数更换）" "$OUT"'
 check "warn port owner"        'grep -Fqx "  18790: LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:((\"other\",pid=1,fd=3))" "$OUT"'
+
+# 15b. Linux without any GPU: label stays 显卡 and explains main-only
+reset_case detect-nogpu
+export FAKE_NO_GPU=1 FAKE_MEM_GB=64 FAKE_DISK_GB=200
+check "nogpu check exits 0"    '[ "$(run_wiz --check --components main,extras)" = 0 ]'
+check "nogpu gpu line"        'grep -Fqx "显卡：未检测到显卡（仅可安装主程序）" "$OUT"'
+check "nogpu main extras ok"  'grep -Fqx "组件 main：✔ 可安装" "$OUT" && grep -Fqx "组件 extras：✔ 可安装" "$OUT"'
+check "nogpu tts reason"      'grep -q "组件 tts：✘ 未检测到显卡/驱动（mx-smi）" "$OUT" && grep -q "组件 asr：✘ 未检测到显卡/驱动（mx-smi）" "$OUT"'
+
+# 15c. Linux GPU fallback order: nvidia-smi, then lspci
+reset_case detect-nvidia
+export FAKE_NO_GPU=1 FAKE_NVIDIA=1 FAKE_NVIDIA_NAME="NVIDIA GeForce RTX 4090" FAKE_NVIDIA_FREE_MB=20480
+check "nvidia check exits 0"   '[ "$(run_wiz --check --components main)" = 0 ]'
+check "nvidia gpu line"       'grep -Fqx "显卡：NVIDIA GeForce RTX 4090 × 1 张；GPU1 可用显存约 20 GB（ASR 建议 ≥20 GB）" "$OUT"'
+check "nvidia tts still mx-smi only" 'grep -Fqx "组件 tts：✘ 未检测到显卡/驱动（mx-smi）" "$OUT"'
+
+reset_case detect-lspci
+export FAKE_NO_GPU=1 FAKE_LSPCI=1 FAKE_LSPCI_NAME="NVIDIA Corporation AD102 [GeForce RTX 4090] (rev a1)"
+check "lspci check exits 0"   '[ "$(run_wiz --check --components main)" = 0 ]'
+check "lspci gpu line"        'grep -Fqx "显卡：NVIDIA Corporation AD102 [GeForce RTX 4090]" "$OUT"'
+
+# 15d. macOS 27.0 / Apple M4 / arm64: sw_vers + system_profiler + sysctl, no free/ss
+reset_case detect-macos
+export FAKE_OS=Darwin FAKE_ARCH=arm64 FAKE_MEM_BYTES=25769803776 FAKE_DISK_GB=75
+export FAKE_FORBIDDEN_TOOLS_LOG="$CASE/forbidden-tools.log"; : > "$FAKE_FORBIDDEN_TOOLS_LOG"
+check "mac check main extras exits 0" '[ "$(run_wiz --check --components main,extras)" = 0 ]'
+check "mac os line"           'grep -Fqx "操作系统：macOS 27.0" "$OUT"'
+check "mac arch line"         'grep -Fqx "架构：arm64" "$OUT"'
+check "mac libc line"         'grep -Fqx "C 库：Apple libc（macOS，不适用 glibc）" "$OUT"'
+check "mac gpu line"          'grep -Fqx "显卡：Apple M4" "$OUT"'
+check "mac memory line"       'grep -qE "^⚠ 内存：24 GB（可用量未知；建议 ≥32 GB）$" "$OUT"'
+check "mac disk line"         'grep -Fqx "磁盘：/ 可用 75 GB" "$OUT"'
+check "mac main extras ok"    'grep -Fqx "组件 main：✔ 可安装" "$OUT" && grep -Fqx "组件 extras：✔ 可安装" "$OUT"'
+check "mac tts asr blocked with mac reason" 'grep -q "组件 tts：✘ macOS 不支持 TTS" "$OUT" && grep -q "组件 asr：✘ macOS 不支持 ASR" "$OUT" && ! grep -q "仅支持 x86_64" "$OUT"'
+check "mac did not call free or ss" '[ ! -s "$FAKE_FORBIDDEN_TOOLS_LOG" ]'
+check "mac tts check exits 1" '[ "$(run_wiz --check --components tts)" = 1 ] && grep -q "✘ 组件 tts：macOS 不支持 TTS" "$OUT"'
+check "mac check has no mxcd item" '! grep -q "mxcd" "$OUT"'
+
+# macOS GPU fallback: no Chipset Model -> cpu brand; then none
+reset_case detect-macos-fallback
+export FAKE_OS=Darwin FAKE_ARCH=arm64 FAKE_DISPLAY_EMPTY=1
+check "mac gpu fallback check exits 0" '[ "$(run_wiz --check --components main)" = 0 ]'
+check "mac gpu fallback brand" 'grep -Fqx "显卡：Apple M4" "$OUT"'
+
+reset_case detect-macos-nogpu
+export FAKE_OS=Darwin FAKE_ARCH=arm64 FAKE_DISPLAY_EMPTY=1 FAKE_CPU_BRAND=""
+check "mac no gpu check exits 0" '[ "$(run_wiz --check --components main)" = 0 ]'
+check "mac no gpu line"        'grep -Fqx "显卡：未检测到显卡（仅可安装主程序）" "$OUT"'
+
+# 15e. macOS port detection uses lsof, not ss
+reset_case detect-macos-port
+export FAKE_OS=Darwin FAKE_ARCH=arm64 FAKE_LSOF_BUSY=18790
+export FAKE_FORBIDDEN_TOOLS_LOG="$CASE/forbidden-tools.log"; : > "$FAKE_FORBIDDEN_TOOLS_LOG"
+check "mac port check exits 0" '[ "$(run_wiz --check --components main)" = 0 ]'
+check "mac port busy line" 'grep -Fqx "⚠ 端口被占用：18790 （可用端口参数更换）" "$OUT"'
+check "mac port owner line" 'grep -Fqx "  18790: LISTEN 4321 other *:18790" "$OUT"'
+check "mac port did not call ss" '[ ! -s "$FAKE_FORBIDDEN_TOOLS_LOG" ]'
 
 # 17. field rules: bad path, tts dir/port and asr gpu stop the prompt path
 reset_case fields
@@ -515,6 +657,13 @@ check "driver detect no stderr"     '[ ! -s "$CASE/err" ]'
 check "driver detect protocol ok"   'python3 "$PROTO" detect "$FIXTURE" "$OUT"'
 check "driver detect hello first"   '[ "$(head -1 "$OUT")" = "$(head -1 "$FIXTURE")" ]'
 check "driver detect end last"      'tail -1 "$OUT" | grep -qF "\"type\":\"end\""'
+
+reset_case driver-detect-macos
+export FAKE_OS=Darwin FAKE_ARCH=arm64 FAKE_DISK_GB=75
+check "driver detect mac exits 0"      '[ "$(run_driver --driver --action detect)" = 0 ]'
+check "driver detect mac protocol ok"  'python3 "$PROTO" detect "$FIXTURE" "$OUT"'
+check "driver detect mac gpu item"     'grep -Fq "\"id\":\"gpu\",\"label\":\"显卡\",\"value\":\"Apple M4\"" "$OUT"'
+check "driver detect mac components"   'grep -Fq "\"type\":\"components\",\"id\":\"main\",\"ok\":true" "$OUT" && grep -Fq "\"type\":\"components\",\"id\":\"extras\",\"ok\":true" "$OUT" && grep -Fq "\"type\":\"components\",\"id\":\"tts\",\"ok\":false,\"reason\":\"macOS 不支持 TTS" "$OUT"'
 
 reset_case driver-detect-ports
 printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("other",pid=1,fd=3))\n' > "$CASE/ss.txt"

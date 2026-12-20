@@ -4,10 +4,10 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | 已实现（框架、环境检测、路径/端口/选项、执行引擎、报告、局域网选项）；桩测试 24 项断言通过，Kylin 主机演练通过 |
+| 状态 | 已实现（框架、环境检测、路径/端口/选项、执行引擎、报告、局域网选项）；Linux 与 macOS 桩测试通过，Kylin / macOS 实机演练通过 |
 | 入口 | `install-stack.sh`（随语音交付目录提供） |
 | 覆盖范围 | 主包安装、extras、TTS、ASR、PM2 常驻、结果报告 |
-| 目标平台 | Kylin V11 / Ubuntu 等 x86_64 glibc 发行版 |
+| 目标平台 | Linux x86_64 glibc 发行版（完整栈）；macOS arm64/x86_64（主程序 + extras） |
 | 依赖 | `bash`；`whiptail` 存在时用图形框，否则纯文本问答 |
 
 ## 1. 设计原则
@@ -68,14 +68,14 @@ install-stack.sh --version
 
 | 检查项 | 命令 | 判定 |
 |---|---|---|
-| 操作系统 | `/etc/os-release` | 显示名称与版本；非 glibc 发行版标记 ✘ |
-| 架构 | `uname -m` | 仅 x86_64 通过 |
-| glibc | `ldd --version` | ≥2.17 可装主包；≥2.28 才可 TTS/ASR |
-| 沐曦卡 | `mx-smi -L` | 有卡才显示 GPU/显存行 |
+| 操作系统 | Linux：`/etc/os-release`；macOS：`sw_vers`；其他 Unix：`uname -srm` | 显示名称与版本（如 `macOS 27.0`） |
+| 架构 | `uname -m` | main/extras：Linux x86_64 或 macOS arm64/x86_64；TTS/ASR：仅 Linux x86_64 |
+| C 库 | Linux：`ldd --version`；macOS：Apple libc | Linux glibc ≥2.17 可装主包/extras，≥2.28 才可 TTS/ASR；macOS 显示 `Apple libc（macOS，不适用 glibc）`，不按 glibc 拦截 |
+| 显卡 | macOS：`system_profiler SPDisplaysDataType` → `sysctl -n machdep.cpu.brand_string`；Linux：`mx-smi -L` → `nvidia-smi` → `lspci` | 显示真实型号（如 `Apple M4`、`MetaX N260 × 2 张`）；Linux 有卡时显示 GPU 显存行，否则 `未检测到显卡（仅可安装主程序）` |
 | GPU1 余量 | `mx-smi --show-memory` | ≥20 GB 通过 |
 | 磁盘 | `df -h /` 与目标目录 | 主包 2 GB；TTS 15 GB；ASR 3 GB |
-| 内存 | `free -g` | <32 GB 时警告 |
-| 端口 | `ss -ltn` | 18790/8765/8081/9100 空闲 |
+| 内存 | Linux：`free -g`；macOS：`sysctl -n hw.memsize` | <32 GB 时警告 |
+| 端口 | Linux：`ss -ltn`；macOS：`lsof -nP -iTCP:<port> -sTCP:LISTEN`（回退 `netstat -an -p tcp`） | 18790/8765/8081/9100 空闲 |
 | pm2 / docker | `command -v` | 选了 PM2 需 pm2；选了 ASR 需 docker |
 | whiptail | `command -v` | 缺失则提示将用纯文本模式 |
 
@@ -92,7 +92,7 @@ install-stack.sh --version
   [ ] TTS 开放局域网（TTS_HOST=0.0.0.0）
 ```
 
-规则：组件均可选（主程序与 TTS/ASR 可分机部署）；选了 TTS/ASR 但 glibc <2.28 时置灰并说明原因。
+规则：组件均可选（主程序与 TTS/ASR 可分机部署）；Linux 上选了 TTS/ASR 但 glibc <2.28、无 MetaX 显卡/驱动（mx-smi）或缺 docker 时置灰并说明原因；macOS 上 main/extras 可选，TTS/ASR 置灰并说明需 Linux + MetaX 显卡/驱动。
 
 ### 屏幕 3：路径与端口
 

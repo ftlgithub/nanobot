@@ -2,7 +2,7 @@
 {"v":1,"type":"items","id":"os","label":"操作系统","value":"Kylin Linux Advanced Server V11 (Swan25)","state":"ok","reason":""}
 {"v":1,"type":"items","id":"arch","label":"架构","value":"x86_64","state":"ok","reason":""}
 {"v":1,"type":"items","id":"libc","label":"C 库","value":"musl","state":"blocked","reason":"不支持，仅支持 glibc"}
-{"v":1,"type":"items","id":"gpu","label":"沐曦卡","value":"2 张；GPU1 可用显存约 10 GB（ASR 建议 ≥20 GB）","state":"warn","reason":""}
+{"v":1,"type":"items","id":"gpu","label":"显卡","value":"MetaX N260 × 2 张；GPU1 可用显存约 10 GB（ASR 建议 ≥20 GB）","state":"warn","reason":""}
 {"v":1,"type":"items","id":"mxcd","label":"/dev/mxcd","value":"不存在（非 root 或驱动问题）","state":"warn","reason":""}
 {"v":1,"type":"items","id":"memory","label":"内存","value":"16 GB（可用 5 GB；建议 ≥32 GB）","state":"warn","reason":""}
 {"v":1,"type":"items","id":"disk","label":"磁盘","value":"/ 可用 650 GB","state":"ok","reason":""}

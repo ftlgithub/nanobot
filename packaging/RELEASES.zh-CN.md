@@ -11,8 +11,9 @@
 | 平台 | 安装包 | 大小 | SHA-256 |
 |---|---|---|---|
 | Linux x64（glibc 2.17+） | `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 213 MB | `98e8d4e13033f5d547e71ee8ffd60a59fe025573d53bc0f60b12e2855a9bec5a` |
+| macOS arm64 | `nanobot-offline-macos-arm64-v0.4.2.tar.gz` | 124 MB | `f8f5d41e13eb0d2f27a1cea80cb10e83232af01af16cb99e2fcd43ec25d818de` |
 
-本轮只重打 Linux x64（目标机为 Kylin V11）；macOS arm64 产物未重打，`packaging/build/macos-arm64/` 仍是 0.3.5。
+本轮重打 Linux x64 与 macOS arm64；macOS 包于 2026-12-20 用 `./packaging/build.sh macos` 重打（源码版本同 `8802fc230`；修复 `build.sh` 解析 `uv python find 3.12` 符号链接并使用包内 3.12 构建应用 wheel；`requirements-macos-arm64.txt` 从旧的 89 pin 按当前 `pyproject.toml` 重新生成 108 pin，补齐 `aiohttp`/`yarl`/`sigstore` 与当前 `ddgs`/`dulwich`/`pypdf` 下限，锁 sha256 `01f85c04ec672142956e964cd11cd6be9b5306c5942b293e0a1d2c44343312ba`）。
 
 Linux 包于 2026-12-08 重新封装，修正 `安装说明.md` 的 v0.3.5 版本号、过期的 89 依赖数量，以及 extras 缺失的 `--data-dir`；同时让 `nbctl.sh` 自动探测 `<prefix>` 与 `<data-dir>`，并按配置的 WebSocket 地址显示 WebUI。应用 wheel 与 WebUI 仍来自 `8802fc230`，安装说明修正提交为 `5ce3e9357`，`nbctl.sh` 修正提交为 `feb01900d` 与 `6cd580ff8`。
 
@@ -50,6 +51,12 @@ Linux 包于 2026-12-08 重新封装，修正 `安装说明.md` 的 v0.3.5 版�
 - 网关冒烟：`/health`（18799）返回 200（version 0.4.2、websocket running）；`/webui/bootstrap`（8765）返回 200 并签发 token；进程退出后无残留监听。
 - 本次产物（新 SHA）复验：解包 0 警告；安装退码 0；网关 `--foreground` 起于 18801/8776，`/health` 与 `/webui/bootstrap` 均 200；新 workspace 的 `SOUL.md`/`TOOL_RULES.md` 与出厂种子同哈希；预置自定义 `SOUL.md` 的 workspace 不被覆盖。
 
+### macOS arm64 v0.4.2 验证（2026-12-20，macOS 27.0 / Apple M4 / 24 GB）
+
+- `install-stack.sh --check`：`操作系统：macOS 27.0`、`架构：arm64`、`C 库：Apple libc（macOS，不适用 glibc）`、`显卡：Apple M4`、`内存：24 GB`、`main/extras ✔ 可安装`、`tts/asr ✘`（macOS 不支持，需 Linux x86_64 + MetaX 显卡/驱动 mx-smi）。
+- 从交付目录 `install-stack.sh --yes --components main,extras --resident manual` 实际安装到临时前缀：main/config/gateway/extras 4 步全部 done；`nanobot v0.4.2`、`/health` 200（websocket running）、`pip check` 无冲突；extras 写入 `cli-apps/installed.json`、workspace skills 与 fastgpt-knowledge MCP；重跑 `main`/`config`/`extras` 跳过，gateway 检测已就绪后也跳过。
+- 交付目录 `packaging/build/nanobot-delivery-v0.4.2/main/` 与 `SHA256SUMS` 已纳入 macOS arm64 包并校验通过（`build-delivery.sh --check`）。
+
 ### Extras 包（内部 CLI / skill / MCP）
 
 与主包**同版本配套**；**跨平台**（内容全为纯 Python/markdown，无平台二进制）。
@@ -64,7 +71,7 @@ Linux 包于 2026-12-08 重新封装，修正 `安装说明.md` 的 v0.3.5 版�
 
 ### 已知限制
 
-- 本轮未重打 macOS arm64 主包（目标为 Kylin Linux x64）；如需 macOS 包，按同一流程重跑 `./packaging/build.sh macos`。
+- macOS arm64 主包已提供 v0.4.2，安装向导支持 main + extras（TTS/ASR 仅 Linux x64 + MetaX）；无 macOS x64 构建。
 - TTS 离线包分两条线：NVIDIA CUDA 版（`packaging/tts/RELEASES.md` v0.3.5 Linux x64，未重打）与 Metax/MACA 版（v0.4.2，`nanobot-tts-linux-x64-metax-v0.4.2.tar.gz`，已在 Kylin V11 + MetaX N260 验证）；STT（whisper.cpp，CPU）可在同一主机与 TTS 并存。语音交付目录见 `packaging/build/voice-delivery-v0.4.2/`（TTS-Metax + STT）。
 - 三项 manylinux2014 cap 会让 `pip check` 报版本不满足；运行时 API 已验证兼容，属既定取舍。
 

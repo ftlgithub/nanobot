@@ -20,7 +20,7 @@
 ## 字段校验
 
 对单个表单字段取值的规则判定（`check_field <field> <value>` → 通过/原因），如端口范围与占用、目录可写、`ecosystem.tts.config.js` 存在、镜像存在。TUI 的 `prompt_*` 与驱动的 `validate` 调同一份。
-**不是**：组件可用性（`component_supported`，看架构/glibc/沐曦卡/docker）。
+**不是**：组件可用性（`component_supported`，看架构/glibc/显卡（mx-smi）/docker）。
 
 ## 组件
 

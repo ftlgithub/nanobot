@@ -250,7 +250,7 @@ printf '{"v":1,"type":"hello","action":"%s"}\n' "$action"
 case "$action" in
   detect)
     printf '%s\n' '{"v":1,"type":"items","id":"os","label":"操作系统","value":"stub-os","state":"ok","reason":""}'
-    printf '%s\n' '{"v":1,"type":"items","id":"gpu","label":"沐曦卡","value":"2 张","state":"warn","reason":"测试"}'
+    printf '%s\n' '{"v":1,"type":"items","id":"gpu","label":"显卡","value":"MetaX N260 × 2 张","state":"warn","reason":"测试"}'
     printf '%s\n' '{"v":1,"type":"components","id":"main","ok":true,"reason":""}'
     printf '%s\n' '{"v":1,"type":"components","id":"asr","ok":false,"reason":"ASR 需要 docker"}'
     printf '%s\n' '{"v":1,"type":"end","rc":0}'

@@ -21,6 +21,7 @@ OUT="$T/out"
 mkdir -p "$ART/main" "$ART/voice"
 for rel in \
   "main/nanobot-offline-linux-x64-v${VERSION}.tar.gz" \
+  "main/nanobot-offline-macos-arm64-v${VERSION}.tar.gz" \
   "main/nanobot-extras-v${VERSION}.tar.gz" \
   "main/测试交付说明.md" \
   "voice/nanobot-tts-linux-x64-metax-v${VERSION}.tar.gz" \
@@ -49,15 +50,17 @@ check "delivery note lives at root and is source-synced" \
 check "top manifest covers new delivery files and excludes nested manifests" \
   'for f in ./start-installer-webui.sh ./install-stack-driver.sh ./webui/app/index.html ./webui/app/state.js ./webui/server/__main__.py ./install-stack.sh ./uninstall-stack.sh ./交付说明.md; do grep -Fq "  $f" "$OUT/SHA256SUMS" || exit 1; done; ! grep -q "SHA256SUMS" "$OUT/SHA256SUMS"'
 check "top manifest lists all package files and docs" \
-  'for f in ./main/nanobot-offline-linux-x64-v${VERSION}.tar.gz ./main/nanobot-extras-v${VERSION}.tar.gz ./voice/nanobot-tts-linux-x64-metax-v${VERSION}.tar.gz ./voice/dct-nanobot.zip ./voice/install-voice.sh ./docs/INSTALL-WEBUI-WIZARD.zh-CN.md; do grep -Fq "  $f" "$OUT/SHA256SUMS" || exit 1; done'
+  'for f in ./main/nanobot-offline-linux-x64-v${VERSION}.tar.gz ./main/nanobot-offline-macos-arm64-v${VERSION}.tar.gz ./main/nanobot-extras-v${VERSION}.tar.gz ./voice/nanobot-tts-linux-x64-metax-v${VERSION}.tar.gz ./voice/dct-nanobot.zip ./voice/install-voice.sh ./docs/INSTALL-WEBUI-WIZARD.zh-CN.md; do grep -Fq "  $f" "$OUT/SHA256SUMS" || exit 1; done'
 check "nested package manifests cover packages" \
-  'grep -Fq "  nanobot-offline-linux-x64-v${VERSION}.tar.gz" "$OUT/main/SHA256SUMS" && grep -Fq "  nanobot-tts-linux-x64-metax-v${VERSION}.tar.gz" "$OUT/voice/SHA256SUMS"'
+  'grep -Fq "  nanobot-offline-linux-x64-v${VERSION}.tar.gz" "$OUT/main/SHA256SUMS" && grep -Fq "  nanobot-offline-macos-arm64-v${VERSION}.tar.gz" "$OUT/main/SHA256SUMS" && grep -Fq "  nanobot-tts-linux-x64-metax-v${VERSION}.tar.gz" "$OUT/voice/SHA256SUMS"'
 check "delivery check mode verifies manifests" \
   'bash "$BUILDER" --check --out "$OUT" > "$T/check.out" 2>&1'
 check "in-place refresh keeps packages and updates scripts" \
   'touch "$T/marker"; bash "$BUILDER" --out "$OUT" > "$T/refresh.out" 2>&1 && cmp -s "$ART/main/nanobot-extras-v${VERSION}.tar.gz" "$OUT/main/nanobot-extras-v${VERSION}.tar.gz" && bash "$BUILDER" --check --out "$OUT" >/dev/null 2>&1'
 check "delivery note mentions protocol, already_ready and three extension values" \
   'grep -Fq "install-stack-driver.sh" "$OUT/交付说明.md" && grep -Fq "already_ready" "$OUT/交付说明.md" && grep -Fq "三项扩展配置值" "$OUT/交付说明.md" && grep -Fq "start-installer-webui.sh" "$OUT/交付说明.md"'
+check "delivery note documents macOS arm64 main package" \
+  'grep -Fq "macOS arm64" "$OUT/交付说明.md" && grep -Fq "nanobot-offline-macos-arm64-v${VERSION}.tar.gz" "$OUT/交付说明.md"'
 check "build rejects missing artifacts source" \
   '! bash "$BUILDER" --out "$T/missing" --artifacts "$T/no-such-artifacts" > "$T/missing.out" 2>&1'
 check "check mode fails after tampering" \

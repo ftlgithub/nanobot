@@ -22,8 +22,11 @@ uv pip compile pyproject.toml --python-version 3.12 \
 
 The offline package uses a **slim** env: only `pyproject` `dependencies`
 (no `dev`/test extras, no channel extras — websocket needs none).
-Verified 2026-12-08 for v0.4.2: 107 pins, `import nanobot` + all key modules +
-both console scripts (`nanobot`, `nanobot-desktop-tui`) work.
+Verified for v0.4.2: Linux x64 lock has 107 pins (2026-12-08); macOS arm64 lock
+has 108 pins (regenerated 2026-12-20 from the same `pyproject.toml`, adding
+`aiohttp`/`yarl`/`sigstore` and current `ddgs`/`dulwich`/`pypdf` floors).
+`import nanobot` + all key modules + both console scripts (`nanobot`,
+`nanobot-desktop-tui`) work.
 Do NOT freeze from a dev conda env (pulls in unrelated packages).
 
 ### manylinux2014 caps (Linux lock only)

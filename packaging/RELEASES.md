@@ -15,8 +15,9 @@ build hook was run with `ALLOW_DIRTY=1`; no application source was modified.
 | Platform | Tarball | Size | SHA-256 |
 |---|---|---|---|
 | Linux x64 (glibc 2.17+) | `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 213 MB | `98e8d4e13033f5d547e71ee8ffd60a59fe025573d53bc0f60b12e2855a9bec5a` |
+| macOS arm64 | `nanobot-offline-macos-arm64-v0.4.2.tar.gz` | 124 MB | `f8f5d41e13eb0d2f27a1cea80cb10e83232af01af16cb99e2fcd43ec25d818de` |
 
-Only Linux x64 was rebuilt this round (the target is Kylin V11); the macOS arm64 artifact under `packaging/build/macos-arm64/` is still v0.3.5.
+Linux x64 and macOS arm64 were both rebuilt this round. The macOS arm64 v0.4.2 package was rebuilt on 2026-12-20 with `./packaging/build.sh macos` (same source `8802fc230`; `build.sh` now resolves the `uv python find 3.12` bin symlink and builds the app wheel with the bundled 3.12 interpreter; `requirements-macos-arm64.txt` was regenerated from `pyproject.toml` (89 → 108 pins, adding `aiohttp`/`yarl`/`sigstore` and current `ddgs`/`dulwich`/`pypdf` floors; lock sha256 `01f85c04ec672142956e964cd11cd6be9b5306c5942b293e0a1d2c44343312ba`)).
 
 The Linux tarball was repacked on 2026-12-08 to correct `安装说明.md` (v0.3.5 version references, the stale 89-dependency count, and the missing extras `--data-dir`) and to make `nbctl.sh` auto-detect `<prefix>`/`<data-dir>` and show the WebUI on the configured WebSocket endpoint; the application wheel and WebUI remain from `8802fc230`, the guide fix is `5ce3e9357`, and the `nbctl.sh` fixes are `feb01900d` and `6cd580ff8`.
 
@@ -76,6 +77,12 @@ Target: x86_64, glibc 2.38, kernel 6.6.0, no pre-existing nanobot install.
   workspace's `SOUL.md`/`TOOL_RULES.md` matched the shipped seed hashes; a pre-existing
   custom `SOUL.md` was left untouched.
 
+### macOS arm64 v0.4.2 verification (2026-12-20, macOS 27.0 / Apple M4 / 24 GB)
+
+- `install-stack.sh --check`: `操作系统：macOS 27.0`, `架构：arm64`, `C 库：Apple libc（macOS，不适用 glibc）`, `显卡：Apple M4`, `内存：24 GB`, `main/extras ✔ 可安装`, `tts/asr ✘` (macOS unsupported; Linux x86_64 + MetaX `mx-smi` required).
+- Real install from the delivery directory with `install-stack.sh --yes --components main,extras --resident manual` into a temp prefix: all four steps (main/config/gateway/extras) done; `nanobot v0.4.2`, `/health` 200 (websocket running), `pip check` clean; extras wrote `cli-apps/installed.json`, workspace skills and the fastgpt-knowledge MCP. Re-running skips main/config/extras and also skips the gateway once detection sees it ready.
+- The delivery directory `packaging/build/nanobot-delivery-v0.4.2/main/` and `SHA256SUMS` now include the macOS arm64 package and pass `build-delivery.sh --check`.
+
 ### Extras bundle (internal CLI / skills / MCP)
 
 Same version as the main package; **cross-platform** (pure Python/markdown, no binaries).
@@ -90,8 +97,7 @@ Rebuilt at 2026-12-08 06:47 UTC after the exec-PATH Node.js failure: `cli-anythi
 
 ### Known limitations
 
-- The macOS arm64 main package was not rebuilt this round (target is Kylin Linux x64);
-  rerun `./packaging/build.sh macos` when a mac package is needed.
+- The macOS arm64 v0.4.2 main package is provided; the install wizard supports main + extras on macOS (TTS/ASR remain Linux x64 + MetaX only). No macOS x64 build.
 - The TTS offline bundle requires CUDA and does not apply to this box's MetaX N260
   (`mx-smi`); STT (whisper.cpp, CPU) can be built separately if voice is needed. Voice is
   outside this acceptance scope.

@@ -33,15 +33,20 @@ command -v docker && docker ps --format '{{.Names}} {{.Status}}'
 command -v pm2 && pm2 ls
 ss -ltnp 2>/dev/null | grep -E ':(18790|8765|8081|9100)\b'
 df -h / /opt /data 2>/dev/null; free -g
+# macOS 对应探测：sw_vers; sysctl -n hw.memsize; sysctl -n machdep.cpu.brand_string;
+# system_profiler SPDisplaysDataType | grep "Chipset Model"; lsof -nP -iTCP:<port> -sTCP:LISTEN
 ```
+
+说明：`install-stack.sh --check` 已封装以下判断；在 macOS 上操作系统显示 `macOS <版本>`、C 库显示 `Apple libc（macOS，不适用 glibc）`、显卡按 `system_profiler` 的 `Chipset Model` → `sysctl -n machdep.cpu.brand_string` 解析，端口用 `lsof` 检测。
 
 判读：
 
 | 输出 | 含义 | 动作 |
 |---|---|---|
-| `x86_64` + glibc ≥ 2.17 | 主包可装 | 继续 |
-| glibc < 2.28 | TTS/ASR 不可装（torch manylinux_2_28） | 只装主包，告知用户 |
-| 有 `mx-smi` 且有 2 张沐曦卡 | Metax 平台 | 用 Metax 版 TTS/ASR |
+| Linux x86_64 + glibc ≥ 2.17 | 主包/extras 可装 | 继续 |
+| macOS arm64/x86_64 | 主程序 + extras 可装 | 用 `install-stack.sh`（自动选 macOS 包）；TTS/ASR 不可装 |
+| glibc < 2.28（Linux） | TTS/ASR 不可装（torch manylinux_2_28） | 只装主包，告知用户 |
+| 有 `mx-smi` 且有 2 张 MetaX 显卡 | Metax 平台 | 用 Metax 版 TTS/ASR |
 | 有 NVIDIA 卡（`nvidia-smi`） | CUDA 平台 | 转 `packaging/tts/INSTALL.linux.md`，不要用 Metax 包 |
 | GPU1 `vis_vram usage` > 60% | 余量不足 | 询问用户或调低 `ASR_GPU_MEM`/`ASR_GPU` |
 | 端口已被占用 | 冲突 | 换端口（环境变量）或询问用户 |
@@ -56,8 +61,9 @@ sha256sum -c SHA256SUMS        # Linux；macOS 用 shasum -a 256 -c
 
 | 文件 | 用途 |
 |---|---|
-| `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 主包 |
-| `nanobot-extras-v0.4.2.tar.gz` | extras |
+| `nanobot-offline-linux-x64-v0.4.2.tar.gz` | 主包（Linux x64） |
+| `nanobot-offline-macos-arm64-v0.4.2.tar.gz` | 主包（macOS arm64） |
+| `nanobot-extras-v0.4.2.tar.gz` | extras（跨平台） |
 | `nanobot-tts-linux-x64-metax-v0.4.2.tar.gz` | TTS |
 | `nanobot-asr-linux-x64-metax-v0.4.2.tar.gz` | ASR |
 | `dct-nanobot.zip` | 浏览器扩展（Chrome ≥ 116，未打包） |
@@ -70,7 +76,7 @@ sha256sum -c SHA256SUMS        # Linux；macOS 用 shasum -a 256 -c
 需要对话/WebUI/扩展？          → 必装：nanobot 主包（+ extras 可选）
 需要语音合成？                → 加 TTS
 需要语音输入（转文字）？
-  ├─ 有沐曦卡、GPU1 余量 ≥20GB → 优先 ASR（快、准）
+  ├─ 有 MetaX 显卡（mx-smi）、GPU1 余量 ≥20GB → 优先 ASR（快、准）
   ├─ 无 GPU                   → 无法部署 ASR（CPU STT 已退役），先询问用户
   └─ 需要方言/多语种强识别   → ASR
 需要局域网访问语音端口？      → 设 TTS_HOST=0.0.0.0 + 防火墙白名单
@@ -93,7 +99,7 @@ cd <交付目录>
 成功判据：退出码 0；末行 `RESULT: components=... steps=... failed=0 report=<路径>`；报告含服务地址、扩展配置值与转写片段。
 
 - 交互模式直接运行 `./install-stack.sh`（无 whiptail 时自动纯文本）。
-- 在交付根目录运行（`install-stack.sh` 位于根目录）：脚本会在 `main/`、`voice/` 中查找安装包。
+- 在交付根目录运行（`install-stack.sh` 位于根目录）：脚本会在 `main/`、`voice/` 中查找安装包；macOS 自动选择 `nanobot-offline-macos-<arch>-v*.tar.gz`，`--check` 中 main/extras 可安装、TTS/ASR 显示 macOS 原因。
 - 向导不会下载模型/镜像；ASR 的厂商镜像与模型目录须提前就位。
 - 不带 `--lan` 时保持网关现有访问策略；`--lan on` 才会开放局域网 bootstrap（无鉴权，需防火墙白名单）。
 
@@ -102,6 +108,7 @@ cd <交付目录>
 前置检查：端口 18790/8765 空闲；磁盘 ≥ 2 GB。
 
 ```bash
+# Linux x64；macOS arm64 用 nanobot-offline-macos-arm64-v0.4.2.tar.gz
 tar -xzf nanobot-offline-linux-x64-v0.4.2.tar.gz -C /opt/
 bash /opt/nanobot-offline/install.sh ~/dct-ai
 export PATH="$HOME/dct-ai/bin:$PATH"

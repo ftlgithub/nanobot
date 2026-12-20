@@ -37,11 +37,14 @@ check_inputs
 
 build_wheelhouse() { # $1=build_dir $2=lock $3..=extra pip-download flags
   local dir="$1" lock="$2"; shift 2
+  # Prefer a caller-selected interpreter (the bundled 3.12 on macOS) so the
+  # app wheel is built with the same Python instead of the host's python3.
+  local py="${BUILD_PYTHON:-python3}"
   mkdir -p "$dir/nanobot-offline/wheelhouse"
-  python3 -m pip download -r "packaging/locks/$lock" \
+  "$py" -m pip download -r "packaging/locks/$lock" \
     -d "$dir/nanobot-offline/wheelhouse" \
     --python-version 3.12 --abi cp312 --only-binary=:all: "$@" -q
-  python3 -m pip wheel . --no-deps -w "$dir/nanobot-offline/wheelhouse" -q
+  "$py" -m pip wheel . --no-deps -w "$dir/nanobot-offline/wheelhouse" -q
 }
 
 stage_common() { # $1=build_dir $2=lock-name $3=tui-asset
@@ -62,12 +65,15 @@ build_macos() {
   uv python install 3.12 -q 2>/dev/null || true
   local pypy
   pypy="$(uv python find 3.12)"
+  # uv may print a bin symlink (e.g. ~/.local/bin/python3.12); resolve it to the
+  # real uv-managed CPython directory before copying (macOS has no readlink -f).
+  pypy="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$pypy")"
   local pydir
   pydir="$(dirname "$(dirname "$pypy")")"
   rm -rf "$dir/nanobot-offline"
   mkdir -p "$dir/nanobot-offline"
   cp -r "$pydir" "$dir/nanobot-offline/python"
-  build_wheelhouse "$dir" "requirements-macos-arm64.txt"
+  BUILD_PYTHON="$pydir/bin/python3" build_wheelhouse "$dir" "requirements-macos-arm64.txt"
   unzip -o -q nanobot/tui/bin/nanobot-tui-darwin-arm64.zip \
     nanobot-tui-darwin-arm64 -d "$dir/nanobot-offline/tui/"
   chmod +x "$dir/nanobot-offline/tui/nanobot-tui-darwin-arm64"

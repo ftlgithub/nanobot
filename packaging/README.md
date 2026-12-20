@@ -22,7 +22,7 @@
 | `install-voice.sh` | PM2 隔离安装器（网关/TTS/STT 常驻；只管理自己的应用，不碰其他 PM2 应用和 `dump.pm2`） | ✅ |
 | `install-stack.sh` | 语音栈安装向导（TUI，编排主包/TTS/ASR/PM2；`--yes` 非交互、`--check` 预检、`--lan on\|off`） | ✅ |
 | `uninstall-stack.sh` | 卸载入口（默认删除全部本栈组件，可 `--keep` 保留、`--purge`/`--purge-data` 清理文件；不碰其他 PM2 应用） | ✅ |
-| `tests/install-stack.test.sh` | 向导的桩运行时黑盒测试（24 项断言，不需要 GPU/docker/网络） | ✅ |
+| `tests/install-stack.test.sh` | 向导的桩运行时黑盒测试（Linux + macOS 检测、安装与驱动协议；不需要 GPU/docker/网络） | ✅ |
 | `build-tts.sh` | TTS 组包（`./packaging/build-tts.sh [macos\|linux\|metax]`） | ✅ |
 | `build-stt.sh` | STT 组包（`./packaging/build-stt.sh [macos\|linux\|all]`） | ✅ |
 | `build/` | 构建输出（tarball、wheelhouse、解包目录） | ❌（GB 级，git-ignored） |

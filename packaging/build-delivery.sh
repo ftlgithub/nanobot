@@ -9,6 +9,7 @@ VERSION="$(grep -E '^version' "$ROOT/pyproject.toml" | head -1 | cut -d'"' -f2)"
 DELIVERY_NAME="nanobot-delivery-v${VERSION}"
 OUT="$ROOT/packaging/build/$DELIVERY_NAME"
 ARTIFACTS=""
+ARTIFACTS_EXPLICIT=0
 CHECK=0
 
 usage() {
@@ -39,9 +40,10 @@ while [ $# -gt 0 ]; do
     --artifacts)
       [ $# -ge 2 ] || die "--artifacts 缺少目录"
       ARTIFACTS="$2"
+      ARTIFACTS_EXPLICIT=1
       shift 2
       ;;
-    --artifacts=*) ARTIFACTS="${1#--artifacts=}"; shift ;;
+    --artifacts=*) ARTIFACTS="${1#--artifacts=}"; ARTIFACTS_EXPLICIT=1; shift ;;
     --check) CHECK=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) usage >&2; die "未知参数：$1" ;;
@@ -87,6 +89,7 @@ copy_file() {
 
 main_files=(
   "main/nanobot-offline-linux-x64-v${VERSION}.tar.gz"
+  "main/nanobot-offline-macos-arm64-v${VERSION}.tar.gz"
   "main/nanobot-extras-v${VERSION}.tar.gz"
   "main/测试交付说明.md"
   "voice/nanobot-tts-linux-x64-metax-v${VERSION}.tar.gz"
@@ -182,9 +185,17 @@ seed_real="$(cd "$ARTIFACTS" && pwd -P)"
 out_real="$(cd "$OUT" && pwd -P)"
 for rel in "${main_files[@]}"; do
   src="$ARTIFACTS/$rel"
+  # The macOS arm64 main package is built separately by build.sh macos; prefer
+  # its build output for default runs (or when the seed doesn't carry it yet).
+  if [ "$rel" = "main/nanobot-offline-macos-arm64-v${VERSION}.tar.gz" ]; then
+    alt="$ROOT/packaging/build/macos-arm64/nanobot-offline-macos-arm64-v${VERSION}.tar.gz"
+    if [ -f "$alt" ] && { [ "$ARTIFACTS_EXPLICIT" = 0 ] || [ ! -f "$src" ]; }; then
+      src="$alt"
+    fi
+  fi
   dst="$OUT/$rel"
   [ -f "$src" ] || die "缺少包产物：$src"
-  if [ "$seed_real" != "$out_real" ]; then
+  if [ "$(cd "$(dirname "$src")" && pwd -P)/$(basename "$src")" != "$out_real/$rel" ]; then
     copy_file "$src" "$dst"
   fi
 done
@@ -222,6 +233,7 @@ trap 'rm -rf "$TMPD"' EXIT
 
 {
   printf '%s  %s\n' "$(sha256_file "$OUT/main/nanobot-offline-linux-x64-v${VERSION}.tar.gz")" "nanobot-offline-linux-x64-v${VERSION}.tar.gz"
+  printf '%s  %s\n' "$(sha256_file "$OUT/main/nanobot-offline-macos-arm64-v${VERSION}.tar.gz")" "nanobot-offline-macos-arm64-v${VERSION}.tar.gz"
   printf '%s  %s\n' "$(sha256_file "$OUT/main/nanobot-extras-v${VERSION}.tar.gz")" "nanobot-extras-v${VERSION}.tar.gz"
 } > "$TMPD/main.SHA256SUMS"
 mv "$TMPD/main.SHA256SUMS" "$OUT/main/SHA256SUMS"
