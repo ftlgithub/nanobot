@@ -9,7 +9,15 @@
 # It never implements the ticket. pstack does that.
 set -uo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"
+# 共享 predicate 单一源（状态转移 / 端口表），与 ticket.sh 同目录分发（缺则明确失败）。
+PREDICATES_SH="$SCRIPT_DIR/predicates.sh"
+if [ ! -f "$PREDICATES_SH" ]; then
+  echo "error: 缺少同目录 predicates.sh（${PREDICATES_SH}）；请随 ticket.sh 一起分发/同步" >&2
+  exit 2
+fi
+# shellcheck disable=SC1090
+. "$PREDICATES_SH"
 SCAN_CLAIM_DIR="${SCAN_CLAIM_DIR:-$HOME/.orca/scan-locks}"
 SCAN_CLAIM_TTL="${SCAN_CLAIM_TTL_SECONDS:-720}"
 
@@ -319,7 +327,8 @@ local_field() { # file field
 # (ticket-watch status_of, dev-precheck counters, scan-claim) reads the untouched
 # Status line. Unknown statuses render ⚪. Every writer that sets **Status:** must
 # call sync_badge.
-badge_for() { # lowercased status -> emoji
+badge_for() {
+  # lowercased status -> emoji
   case "$1" in
     done) printf '🟢' ;;
     ready-for-agent) printf '🔵' ;;
@@ -769,18 +778,9 @@ local_comment() {
 
 # Transitions owned by claim / release / close are rejected here on purpose, so
 # each edge of the state machine has exactly one writer.
+# 实现在共享 predicates.sh（单一源）；保留函数名供既有测试/调用方使用。
 hardcoded_allowed_from() {
-  case "$1" in
-    ready-for-agent) printf 'needs-spec-rework needs-decision' ;;
-    in-progress) printf 'changes-requested' ;;
-    in-review) printf 'in-progress changes-requested' ;;
-    review-approved) printf 'in-review' ;;
-    ready-to-merge) printf 'review-approved' ;;
-    changes-requested) printf 'in-review review-approved ready-to-merge' ;;
-    needs-spec-rework) printf 'ready-for-agent in-progress in-review review-approved ready-to-merge' ;;
-    needs-decision | hold) printf '*' ;;
-    *) return 1 ;;
-  esac
+  predicate_allowed_from "$1"
 }
 
 # Gate for the needs-decision -> ready-for-agent edge (item 57): a human-decided
@@ -921,22 +921,7 @@ probe_project_config() {
 }
 
 hardcoded_port_target() {
-  case "$1:$2" in
-    spec:pass) printf 'ready-for-agent' ;;
-    dev:pass) printf 'in-review' ;;
-    dev:fail) printf 'ready-for-agent' ;;
-    dev:spec) printf 'needs-spec-rework' ;;
-    review:pass) printf 'review-approved' ;;
-    review:fail) printf 'changes-requested' ;;
-    review:spec) printf 'needs-spec-rework' ;;
-    qa:pass) printf 'ready-to-merge' ;;
-    qa:fail) printf 'changes-requested' ;;
-    qa:spec) printf 'needs-spec-rework' ;;
-    merge:pass) printf 'done' ;;
-    merge:fail) printf 'changes-requested' ;;
-    merge:spec) printf 'needs-spec-rework' ;;
-    *) return 1 ;;
-  esac
+  predicate_port_target "$1" "$2"
 }
 
 round_snapshot_fields() {
