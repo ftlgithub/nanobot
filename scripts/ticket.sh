@@ -958,6 +958,31 @@ print("\n".join([
 PY
 }
 
+# review 置 review-approved 前置闸（item 88）：复用 scripts/review-gate.sh 查未 resolve review thread。
+# 有未 resolve（rc=1）或查询失败/无凭据（rc=3）都拒绝写票（不静默放行、不假装有线程）。
+review_gate_precheck() { # <node> <target> <project> <ticket-id>
+  local node="$1" target="$2" project="$3" id="$4" gate="${REVIEW_GATE_BIN:-}" ticket out rc candidate
+  [ "$node" = "review" ] && [ "$target" = "review-approved" ] || return 0
+  if [ -z "$gate" ]; then
+    for candidate in "$SCRIPT_DIR/review-gate.sh" "${ORCA_BIN_DIR:-$HOME/.orca/bin}/review-gate.sh"; do
+      if [ -f "$candidate" ]; then gate="$candidate"; break; fi
+    done
+  fi
+  [ -n "$gate" ] && [ -f "$gate" ] ||
+    die "review-gate.sh 不存在（${gate:-}）；拒绝置 review-approved（先 sync-runtime 安装 review-gate.sh）"
+  ticket="$(local_find_by_id "$id" 2>/dev/null || true)"
+  [ -n "$ticket" ] && [ -f "$ticket" ] || die "review-gate：找不到票 ${id}，拒绝置 review-approved"
+  out="$(bash "$gate" --ticket "$ticket" --repo "$project" 2>&1)"; rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$out" >&2
+    if [ "$rc" -eq 1 ]; then
+      die "review-gate 拦截：仍有未 resolve review thread，拒绝置 review-approved（先 resolve thread，或改 changes-requested）"
+    fi
+    die "review-gate 查询失败（rc=${rc}）：不静默放行；先解决凭据/API 后重试，或改 changes-requested"
+  fi
+  return 0
+}
+
 local_status_port() {
   local node port project key lock snapshot vals line idx claimed heartbeat held_session
   local scan working target write_keys allowed probe age
@@ -1019,6 +1044,7 @@ EOF
     [ "$target" != "done" ] ||
       die "端口形式不接受 done：done 只由 close 写（${node}.${port} → done）"
 
+    review_gate_precheck "$node" "$target" "$project" "$ID"
     allowed="$scan${working:+ $working}"
     local_status_apply "$target" "$allowed"
     return 0
@@ -1033,6 +1059,7 @@ EOF
         die "端口形式不接受 done：done 只由 close 写（${node}.${port} → done）"
       allowed="$(hardcoded_allowed_from "$target")" ||
         die "status 不能设置 \"${target}\"：ready-for-agent→in-progress 用 claim，in-progress→ready-for-agent 用 release，→done 用 close"
+      review_gate_precheck "$node" "$target" "$project" "$ID"
       local_status_apply "$target" "$allowed"
       ;;
     configured)
