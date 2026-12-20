@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | 2.4 |
+| 版本 | 2.5 |
 | 生效日期 | 2026-12-12 |
 | 适用范围 | 五个常驻 Bot + 按需架构师在 GitLab 项目上的协作（`.scratch` 本地票） |
 | 维护者 | 工程负责人 |
@@ -108,6 +108,7 @@ Spec ──写票(ready-for-agent)──> Dev ──开MR(in-review)──> Revi
 | `## 交接` | 每个阶段的收尾方 | 下一阶段的接手人 | ≤10 行，覆盖不累积 |
 | `## Review Digest` | review | qa | ≤8 行：改动面、风险点、建议先测 |
 | `## QA Evidence` | qa | merge 门禁 | 标题必须逐字一致；含矩阵、结论、遗留风险 |
+| `## Worker Report` | dev（收口时把 worker 九行回报原样落下，紧跟 `## 交接` 之后） | review / qa / merge / 审计 | 后续阶段**不得删除或改写**该节；只可整节替换为更新的一份 worker 回报。`poteto:` / `design-delta:` 两字段靠它跨阶段留存 |
 
 **Review 收口时**，在交接块固定加一行 `- QA: smoke` 或 `- QA: full`（判定见 §4.7）；QA 只升不降，Merge 不改分级。
 
