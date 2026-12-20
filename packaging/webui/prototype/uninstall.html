@@ -121,7 +121,7 @@
       <p class="lede">只读取本栈的 PM2 应用、systemd 单元、容器与目录，不会删除任何东西。</p>
       <div class="card">
         <h2>已检测到</h2>
-        <div class="row"><div class="k">网关</div><div class="v">nanobot-gateway · PM2 · /root/dct-ai</div><span class="pill ok">已安装</span></div>
+        <div class="row"><div class="k">网关</div><div class="v">nanobot-gateway · PM2 · ~/dct-ai</div><span class="pill ok">已安装</span></div>
         <div class="row"><div class="k">TTS</div><div class="v">nanobot-tts · PM2 · /opt/nanobot-tts-linux-x64-metax-v0.4.2</div><span class="pill ok">已安装</span></div>
         <div class="row"><div class="k">STT</div><div class="v">未检测到 PM2 应用、单元或目录</div><span class="pill plain">未检测到</span></div>
         <div class="row"><div class="k">ASR</div><div class="v">容器 qwen3-asr · 镜像 vllm-metax</div><span class="pill ok">已安装</span></div>
@@ -148,8 +148,8 @@
       <p class="lede">默认只移除服务；程序文件与数据默认保留。</p>
       <div class="card">
         <h2>程序与数据</h2>
-        <label class="choice"><input type="checkbox" id="opt-purge" onchange="sync()"><span><span class="t">同时删除程序文件</span><br><span class="d">/root/dct-ai、/opt/nanobot-tts-…、ASR 目录；数据目录会保留。</span></span><span class="tag pill warn">不可恢复</span></label>
-        <label class="choice"><input type="checkbox" id="opt-data" onchange="sync()"><span><span class="t">同时删除数据目录</span><br><span class="d">配置、会话与 workspace：/root/dct-ai/data</span></span><span class="tag pill err">不可恢复</span></label>
+        <label class="choice"><input type="checkbox" id="opt-purge" onchange="sync()"><span><span class="t">同时删除程序文件</span><br><span class="d">~/dct-ai、/opt/nanobot-tts-…、ASR 目录；数据目录会保留。</span></span><span class="tag pill warn">不可恢复</span></label>
+        <label class="choice"><input type="checkbox" id="opt-data" onchange="sync()"><span><span class="t">同时删除数据目录</span><br><span class="d">配置、会话与 workspace：~/dct-ai/data</span></span><span class="tag pill err">不可恢复</span></label>
         <div id="data-confirm" style="display:none">
           <label class="choice"><input type="checkbox" id="opt-data-confirm" onchange="sync()"><span><span class="t">我确认删除数据目录</span><span class="why">删除后配置、会话与 workspace 都无法恢复。</span></span></label>
         </div>
@@ -167,8 +167,8 @@
         <div class="row"><div class="k">1</div><div class="v">停止并移除 PM2 应用 <code>nanobot-gateway</code>、<code>nanobot-tts</code></div></div>
         <div class="row"><div class="k">2</div><div class="v">移除 systemd 单元 <code>nanobot-gateway.service</code>、<code>nanobot-tts.service</code></div></div>
         <div class="row"><div class="k">3</div><div class="v">删除 ASR 容器 <code>qwen3-asr</code>（保留镜像）</div></div>
-        <div class="row"><div class="k">4</div><div class="v">删除程序目录 <code>/root/dct-ai</code>、<code>/opt/nanobot-tts-…</code></div></div>
-        <div class="row"><div class="k">5</div><div class="v">删除数据目录 <code>/root/dct-ai/data</code>（已二次确认）</div></div>
+        <div class="row"><div class="k">4</div><div class="v">删除程序目录 <code>~/dct-ai</code>、<code>/opt/nanobot-tts-…</code></div></div>
+        <div class="row"><div class="k">5</div><div class="v">删除数据目录 <code>~/dct-ai/data</code>（已二次确认）</div></div>
         <div class="note">影响范围：只操作本栈应用；不会改动其他 PM2 应用与 <code>dump.pm2</code>。</div>
       </div>
       <div class="actions"><button class="btn" onclick="go('options')">返回修改</button><button class="btn danger" onclick="go('progress')">开始卸载</button></div>

@@ -407,7 +407,7 @@ cmd_help() {
     echo -e "  ${0##*/} start              # 启动自动探测到的实例"
     echo -e "  ${0##*/} status             # 状态"
     echo -e "  ${0##*/} logs -f            # 跟踪日志"
-    echo -e "  NANOBOT_PREFIX=/root/dct-ai NANOBOT_DATA_DIR=/root/dct-ai/data ${0##*/} status"
+    echo -e "  NANOBOT_PREFIX=~/dct-ai NANOBOT_DATA_DIR=~/dct-ai/data ${0##*/} status"
     echo ""
 }
 

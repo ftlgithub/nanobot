@@ -107,6 +107,86 @@ export const FIELDS = [
 ];
 
 const FIELD_NAMES = new Set(FIELDS.map((field) => field.name));
+// Path fields that get a directory picker button in the WebUI.
+export const PATH_FIELDS = new Set(["prefix", "data_dir", "tts_dir", "asr_dir", "asr_model_dir"]);
+
+function normalizeDefaultValue(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return "";
+}
+
+// Driver detect defaults (already computed by install-stack.sh init_defaults).
+export function stateDefaults(state = {}) {
+  const raw = (state && state.defaults) || (state && state.detect && state.detect.defaults) || {};
+  const out = {};
+  for (const field of FIELDS) {
+    const value = normalizeDefaultValue(raw[field.name]);
+    if (value !== "") out[field.name] = value;
+  }
+  return out;
+}
+
+// Fill fields that are not present in the draft; existing keys (including an
+// explicitly cleared "") stay untouched so the user can always clear a field
+// and let the driver default apply.
+export function mergeDefaults(state = {}, values = {}) {
+  const resolved = { ...(values || {}) };
+  const defaults = stateDefaults(state);
+  for (const field of FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(resolved, field.name) && defaults[field.name] != null) {
+      resolved[field.name] = defaults[field.name];
+    }
+  }
+  return resolved;
+}
+
+// Values that are actually in effect: empty/absent fields fall back to the
+// defaults (matches driver validate/install behavior for blank fields).
+export function effectiveValues(state = {}, values = {}) {
+  const defaults = stateDefaults(state);
+  const out = { ...(values || {}) };
+  for (const field of FIELDS) {
+    if (out[field.name] == null || out[field.name] === "") {
+      out[field.name] = defaults[field.name] || "";
+    }
+  }
+  return out;
+}
+
+// Pure model for GET /api/dirs: normalize the directory listing payload.
+export function dirListModel(data = {}) {
+  const raw = data && typeof data === "object" ? data : {};
+  const path = typeof raw.path === "string" ? raw.path : "";
+  const parent =
+    typeof raw.parent === "string" && raw.parent && raw.parent !== path ? raw.parent : null;
+  const home = typeof raw.home === "string" ? raw.home : "";
+  const dirs = Array.isArray(raw.dirs)
+    ? raw.dirs
+        .filter((entry) => entry && typeof entry.name === "string" && typeof entry.path === "string")
+        .map((entry) => ({ name: entry.name, path: entry.path }))
+    : [];
+  return {
+    path,
+    parent,
+    home,
+    dirs,
+    empty: dirs.length === 0,
+    truncated: Boolean(raw.truncated),
+  };
+}
+
+// Target of the “上一级” action, or null at the filesystem root.
+export function dirUpTarget(model = {}) {
+  const parent = model && typeof model.parent === "string" ? model.parent : "";
+  if (!parent || parent === model.path) return null;
+  return parent;
+}
+
+// Path filled into the form when “选择此目录” is confirmed.
+export function dirChoicePath(model = {}) {
+  return model && typeof model.path === "string" ? model.path : "";
+}
 
 const FIELDS_BY_COMPONENT = {
   main: ["data_dir", "gw_port", "ws_port"],
@@ -198,10 +278,15 @@ export function effectiveSelection(selected, available) {
 export function initialView(state = {}) {
   if (isUninstallMode(state)) return initialUninstallView(state);
   const form = state.form || {};
+  const defaults = stateDefaults(state);
   const values = {};
   for (const field of FIELDS) {
-    const value = form[field.name];
-    if (typeof value === "string" || typeof value === "number") values[field.name] = String(value);
+    const formValue = form[field.name];
+    if (typeof formValue === "string" || typeof formValue === "number") {
+      values[field.name] = String(formValue);
+    } else if (Object.prototype.hasOwnProperty.call(defaults, field.name)) {
+      values[field.name] = defaults[field.name];
+    }
   }
   return {
     screen: screenOf(state),
@@ -292,6 +377,7 @@ export function fieldModel(view) {
     type: field.type,
     card: field.card,
     full: Boolean(field.full),
+    path: PATH_FIELDS.has(field.name),
     options: field.options || [],
     value: view.values[field.name] || "",
     disabled: Boolean(field.needs && !view.selected.includes(field.needs)),
@@ -333,7 +419,7 @@ function residentText(value) {
 export function facts(state = {}, view) {
   const available = availability(state);
   const selected = effectiveSelection(view.selected, available);
-  const values = view.values;
+  const values = effectiveValues(state, view.values);
   const ports = [];
   if (selected.includes("main")) ports.push(values.gw_port, values.ws_port);
   if (selected.includes("tts")) ports.push(values.tts_port);

@@ -657,6 +657,13 @@ check "driver detect no stderr"     '[ ! -s "$CASE/err" ]'
 check "driver detect protocol ok"   'python3 "$PROTO" detect "$FIXTURE" "$OUT"'
 check "driver detect hello first"   '[ "$(head -1 "$OUT")" = "$(head -1 "$FIXTURE")" ]'
 check "driver detect end last"      'tail -1 "$OUT" | grep -qF "\"type\":\"end\""'
+check "driver detect defaults event" 'grep -Fq "\"type\":\"defaults\"" "$OUT"'
+check "driver detect defaults paths" 'grep -Fq "\"prefix\":\"$CASE/home/dct-ai\"" "$OUT" && grep -Fq "\"data_dir\":\"$CASE/home/dct-ai/data\"" "$OUT"'
+check "driver detect defaults ports" 'grep -Fq "\"gw_port\":\"18790\"" "$OUT" && grep -Fq "\"ws_port\":\"8765\"" "$OUT" && grep -Fq "\"tts_port\":\"8081\"" "$OUT" && grep -Fq "\"asr_port\":\"9100\"" "$OUT" && grep -Fq "\"asr_gpu\":\"1\"" "$OUT" && grep -Fq "\"resident_mode\":\"manual\"" "$OUT"'
+
+reset_case driver-detect-defaults-existing
+mkdir -p "$CASE/home/.nanobot"; echo '{}' > "$CASE/home/.nanobot/config.json"
+check "driver detect existing .nanobot data_dir" '[ "$(run_driver --driver --action detect)" = 0 ] && grep -Fq "\"data_dir\":\"$CASE/home/.nanobot\"" "$OUT" && grep -Fq "\"prefix\":\"$CASE/home/dct-ai\"" "$OUT"'
 
 reset_case driver-detect-macos
 export FAKE_OS=Darwin FAKE_ARCH=arm64 FAKE_DISK_GB=75

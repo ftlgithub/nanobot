@@ -146,8 +146,8 @@
         <div class="kicker"><b>需要填写</b> · 主程序与网关</div>
         <h2 class="headline">安装目录、数据目录与端口</h2>
         <div class="form">
-          <div><label class="f">安装目录</label><input type="text" id="in-prefix" value="/root/dct-ai"></div>
-          <div><label class="f">数据目录</label><input type="text" id="in-data" value="/root/dct-ai/data"></div>
+          <div><label class="f">安装目录</label><div class="path-row"><input type="text" id="in-prefix" value="~/dct-ai"><button class="btn small" type="button">选择…</button></div></div>
+          <div><label class="f">数据目录</label><div class="path-row"><input type="text" id="in-data" value="~/dct-ai/data"><button class="btn small" type="button">选择…</button></div></div>
           <div><label class="f">网关端口</label><input type="number" id="in-gw" value="18790"></div>
           <div><label class="f">WS 端口</label><input type="number" id="in-ws" value="8765"></div>
         </div>
@@ -184,7 +184,7 @@
         <div class="kicker"><b>待确认</b> · 执行前最后一步</div>
         <h2 class="headline">将执行以下操作</h2>
         <ul class="sublist" id="summary-list">
-          <li>安装主程序 → <code>/root/dct-ai</code>（18790 / 8765）</li>
+          <li>安装主程序 → <code>~/dct-ai</code>（18790 / 8765）</li>
           <li>安装 TTS → <code>/opt/nanobot-tts-…</code>（8081，局域网）</li>
           <li>安装 ASR → 容器 <code>qwen3-asr</code>（GPU1，9100）</li>
           <li>PM2 常驻 → <code>nanobot-gateway</code>、<code>nanobot-tts</code></li>

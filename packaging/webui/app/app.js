@@ -17,12 +17,16 @@ import {
   choiceModel,
   confirmModel,
   detectModel,
+  dirChoicePath,
+  dirListModel,
+  dirUpTarget,
   effectiveSelection,
   fieldErrors,
   formPayload,
   hostLine,
   initialView,
   logLinesModel,
+  mergeDefaults,
   needsDetect,
   paramsModel,
   progressModel,
@@ -58,6 +62,7 @@ const app = {
   taskCommandBusy: false,
   progressNodes: null,
   log: null,
+  dirPicker: null,
 };
 
 function el(tag, attrs = {}, ...children) {
@@ -163,6 +168,7 @@ function handleFailure(response, fallback) {
 
 async function loadState() {
   stopPolling();
+  app.dirPicker = null;
   const response = await api("/api/state");
   if (response.status !== 200) {
     handleFailure(response, "读取页面状态失败");
@@ -197,6 +203,8 @@ async function runDetect() {
       app.view.screen = "detect";
     } else {
       app.state.detect = { items: response.body.items, components: response.body.components };
+      app.state.defaults = response.body.defaults || {};
+      if (app.view) app.view.values = mergeDefaults(app.state, app.view.values);
     }
     clearError();
   } else {
@@ -405,6 +413,7 @@ function renderSteps() {
 
 async function switchMode(target) {
   if (!app.view || app.busy || !app.state || app.state.mode === target) return;
+  app.dirPicker = null;
   const label = target === "uninstall" ? "卸载" : "安装";
   if (typeof confirm === "function" && !confirm(`切换到${label}模式会重置未提交的表单，确定继续吗？`)) {
     return;
@@ -426,6 +435,7 @@ async function switchMode(target) {
 
 function go(screen) {
   if (!app.view || screen === app.view.screen || !canNavigate(screen, app.state)) return;
+  app.dirPicker = null;
   app.view.screen = screen;
   if (screen === "params") app.view.validated = false;
   clearError();
@@ -456,7 +466,12 @@ function renderScreen() {
           result: renderResult,
         };
   const builder = builders[app.view.screen] || builders.detect;
-  screensRoot.replaceChildren(builder());
+  const screenNode = builder();
+  if (app.dirPicker && app.view.screen === "params" && app.state.mode !== "uninstall") {
+    screensRoot.replaceChildren(screenNode, renderDirPicker());
+  } else {
+    screensRoot.replaceChildren(screenNode);
+  }
   updateActions();
 }
 
@@ -605,7 +620,177 @@ function renderField(field) {
         });
   const error = el("div", { class: "field-err", hidden: !field.error }, field.error || "");
   app.nodes.fieldErrors.set(field.name, error);
-  return el("div", { class: field.full ? "full" : "" }, el("label", { class: "f", for: id }, field.label), control, error);
+  const inputNode = field.path
+    ? el(
+        "div",
+        { class: "path-row" },
+        control,
+        el(
+          "button",
+          {
+            type: "button",
+            class: "btn small",
+            disabled: field.disabled,
+            on: { click: () => openDirPicker(field) },
+          },
+          "选择…",
+        ),
+      )
+    : control;
+  return el("div", { class: field.full ? "full" : "" }, el("label", { class: "f", for: id }, field.label), inputNode, error);
+}
+
+function closeDirPicker() {
+  if (!app.dirPicker) return;
+  app.dirPicker = null;
+  if (app.view && app.view.screen === "params") renderScreen();
+}
+
+function openDirPicker(field) {
+  if (!app.view || field.disabled || !field.path) return;
+  app.dirPicker = { field: field.name, label: field.label, data: null, loading: true, error: "" };
+  renderScreen();
+  fetchDirPicker("");
+}
+
+async function fetchDirPicker(path) {
+  const picker = app.dirPicker;
+  if (!picker || path == null) return;
+  picker.loading = true;
+  picker.error = "";
+  if (app.view && app.view.screen === "params") renderScreen();
+  const suffix = path ? `?path=${encodeURIComponent(path)}` : "";
+  const response = await api(`/api/dirs${suffix}`);
+  if (!app.dirPicker || app.dirPicker !== picker) return;
+  picker.loading = false;
+  if (response.status === 200) {
+    picker.data = dirListModel(response.body);
+    picker.error = "";
+  } else if (response.status === 401 || response.status === 0) {
+    app.dirPicker = null;
+    handleFailure(response, "读取目录失败");
+    return;
+  } else {
+    picker.error = (response.body && response.body.message) || "读取目录失败";
+  }
+  if (app.view && app.view.screen === "params") renderScreen();
+}
+
+function chooseDirPicker() {
+  if (!app.dirPicker || !app.dirPicker.data) return;
+  const path = dirChoicePath(app.dirPicker.data);
+  if (!path) return;
+  const field = app.dirPicker.field;
+  app.dirPicker = null;
+  app.view.values[field] = path;
+  app.view.validated = false;
+  renderScreen();
+  renderAside();
+  updateActions();
+  validate();
+}
+
+function renderDirPicker() {
+  const picker = app.dirPicker;
+  const data = picker.data;
+  const parts = [
+    el(
+      "div",
+      { class: "dir-head" },
+      el("h2", {}, `选择目录 · ${picker.label}`),
+      el("button", { type: "button", class: "btn small", on: { click: closeDirPicker } }, "关闭"),
+    ),
+  ];
+  if (picker.loading) parts.push(el("p", { class: "hint" }, "正在读取目录…"));
+  if (picker.error) parts.push(el("p", { class: "field-err" }, picker.error));
+  if (data) {
+    const up = dirUpTarget(data);
+    parts.push(
+      el(
+        "div",
+        { class: "dir-nav" },
+        el(
+          "button",
+          { type: "button", class: "btn small", disabled: !up, on: { click: () => fetchDirPicker(up) } },
+          "上一级",
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "btn small",
+            disabled: !data.home || data.path === data.home,
+            on: { click: () => fetchDirPicker(data.home) },
+          },
+          "主目录",
+        ),
+        el("code", { class: "dir-path" }, data.path),
+      ),
+      data.empty
+        ? el("p", { class: "hint" }, "此目录下没有子目录。")
+        : el(
+            "div",
+            { class: "dir-list" },
+            data.dirs.map((dir) =>
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: "dir-item",
+                  on: { click: () => fetchDirPicker(dir.path) },
+                },
+                `📁 ${dir.name}`,
+              ),
+            ),
+          ),
+      data.truncated ? el("p", { class: "hint" }, "子目录过多，仅显示前 500 个。") : null,
+      el(
+        "div",
+        { class: "actions" },
+        el("button", { type: "button", class: "btn", on: { click: closeDirPicker } }, "取消"),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "btn primary",
+            disabled: !dirChoicePath(data),
+            on: { click: chooseDirPicker },
+          },
+          "选择此目录",
+        ),
+      ),
+    );
+  } else {
+    parts.push(
+      el(
+        "div",
+        { class: "actions" },
+        el("button", { type: "button", class: "btn", on: { click: closeDirPicker } }, "取消"),
+      ),
+    );
+  }
+  const modal = el(
+    "div",
+    { class: "dir-modal", role: "dialog", "aria-modal": "true", "aria-label": "选择目录" },
+    parts,
+  );
+  let overlay = null;
+  overlay = el(
+    "div",
+    {
+      class: "dir-overlay",
+      on: {
+        click: (event) => {
+          if (event.target === overlay) closeDirPicker();
+        },
+        keydown: (event) => {
+          if (event.key === "Escape") closeDirPicker();
+        },
+      },
+    },
+    modal,
+  );
+  return overlay;
 }
 
 function renderParams() {

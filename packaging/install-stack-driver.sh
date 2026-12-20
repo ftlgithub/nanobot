@@ -52,6 +52,30 @@ driver_emit_field() {
   driver_emit field "\"field\":$(driver_json_str "$1"),\"ok\":$(driver_json_bool "$2"),\"reason\":$(driver_json_str "$3")"
 }
 
+# Paths and ports resolved by install-stack.sh init_defaults(); the WebUI
+# prefills its parameter form from this event instead of duplicating defaults.
+driver_emit_defaults() {
+  local frag="" k v
+  for k in prefix data_dir gw_port ws_port tts_dir tts_port tts_host asr_dir asr_model_dir asr_gpu asr_port resident_mode; do
+    case "$k" in
+      prefix) v="$PREFIX" ;;
+      data_dir) v="$DATA_DIR" ;;
+      gw_port) v="$GW_PORT" ;;
+      ws_port) v="$WS_PORT" ;;
+      tts_dir) v="$TTS_DIR" ;;
+      tts_port) v="$TTS_PORT" ;;
+      tts_host) v="$TTS_HOST" ;;
+      asr_dir) v="$ASR_DIR" ;;
+      asr_model_dir) v="$ASR_MODEL_DIR" ;;
+      asr_gpu) v="$ASR_GPU" ;;
+      asr_port) v="$ASR_PORT" ;;
+      resident_mode) v="$RESIDENT_MODE" ;;
+    esac
+    frag+="${frag:+,}$(driver_json_str "$k"):$(driver_json_str "$v")"
+  done
+  driver_emit defaults "\"defaults\":{${frag}}"
+}
+
 # ---------------------------------------------------------------- TUI overrides
 # Driver mode never prints human text on stdout and never writes a log file.
 say() { printf '%s\n' "$*" >&2; }
@@ -62,6 +86,7 @@ log() { :; }
 driver_action_detect() {
   local i c
   detect_env
+  init_defaults
   detect_items
   for i in "${!ITEM_ID[@]}"; do
     driver_emit_item "${ITEM_ID[$i]}" "${ITEM_LABEL[$i]}" "${ITEM_VALUE[$i]}" \
@@ -74,6 +99,7 @@ driver_action_detect() {
       driver_emit_component "$c" 0 "$UNSUPPORTED_REASON"
     fi
   done
+  driver_emit_defaults
   return 0
 }
 

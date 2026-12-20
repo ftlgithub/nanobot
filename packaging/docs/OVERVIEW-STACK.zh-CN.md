@@ -16,7 +16,7 @@
 
 | 组件 | 程序在哪 | 谁管进程 | GPU |
 |---|---|---|---|
-| 耘智管家网关 | `<prefix>`（主包，如 `/root/dct-ai`） | PM2 `nanobot-gateway`，或 `nbctl.sh` 后台守护 | — |
+| 耘智管家网关 | `<prefix>`（主包，如 `~/dct-ai`） | PM2 `nanobot-gateway`，或 `nbctl.sh` 后台守护 | — |
 | TTS 语音合成 | `/opt/nanobot-tts-linux-x64-metax-v<ver>` | PM2 `nanobot-tts` | GPU1，约 6 GB，端口 8081（可 `TTS_PORT` 覆盖） |
 | ASR 语音识别 | `/opt/nanobot-asr-linux-x64-metax-v<ver>` + 模型 + 厂商镜像 | **docker 容器 `qwen3-asr`** | GPU1，约 9 GB |
 | 浏览器扩展 | 用户电脑的 Chrome/Edge | 浏览器 | 客户端 |

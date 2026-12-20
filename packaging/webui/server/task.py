@@ -236,6 +236,7 @@ def decode_events(stdout, action, returncode=0):
     items = []
     components = []
     fields = []
+    defaults = {}
     for number, line in enumerate(stdout.splitlines(), 1):
         line = line.strip()
         if not line:
@@ -270,6 +271,15 @@ def decode_events(stdout, action, returncode=0):
             fields.append(
                 {"field": event.get("field", ""), "ok": bool(event.get("ok")), "reason": event.get("reason", "")}
             )
+        elif kind == "defaults":
+            raw_defaults = event.get("defaults")
+            if not isinstance(raw_defaults, dict):
+                raise DriverError("驱动第 %d 行 defaults 不是对象" % number)
+            defaults = {
+                str(key): "" if value is None else str(value)
+                for key, value in raw_defaults.items()
+                if isinstance(key, str) and isinstance(value, (str, int, float))
+            }
         elif kind in ("plan", "step", "log", "result"):
             # Valid v1 events that only the install/uninstall task produces.
             continue
@@ -283,7 +293,14 @@ def decode_events(stdout, action, returncode=0):
         rc = int(end.get("rc", returncode))
     except (TypeError, ValueError):
         raise DriverError("驱动 end 的 rc 不是整数") from None
-    return {"action": action, "rc": rc, "items": items, "components": components, "fields": fields}
+    return {
+        "action": action,
+        "rc": rc,
+        "items": items,
+        "components": components,
+        "fields": fields,
+        "defaults": defaults,
+    }
 
 
 class Driver:

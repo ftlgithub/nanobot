@@ -22,6 +22,9 @@ import {
   choiceModel,
   confirmModel,
   detectModel,
+  dirChoicePath,
+  dirListModel,
+  dirUpTarget,
   effectiveSelection,
   fieldErrors,
   formatDuration,
@@ -63,9 +66,32 @@ const COMPONENTS = [
   { id: "asr", ok: false, reason: "ASR 需要 docker" },
 ];
 
-function makeState({ items = [], components = COMPONENTS, form = {}, validation = {}, screen = "detect", task = null } = {}) {
-  return { mode: "install", screen, form, detect: { items, components }, validation, task };
+function makeState({
+  items = [],
+  components = COMPONENTS,
+  form = {},
+  validation = {},
+  screen = "detect",
+  task = null,
+  defaults = {},
+} = {}) {
+  return { mode: "install", screen, form, detect: { items, components }, defaults, validation, task };
 }
+
+const DEFAULTS = {
+  prefix: "/home/installer/dct-ai",
+  data_dir: "/home/installer/dct-ai/data",
+  gw_port: "18790",
+  ws_port: "8765",
+  tts_dir: "/opt/nanobot-tts-linux-x64-metax-v0.4.2",
+  tts_port: "8081",
+  tts_host: "127.0.0.1",
+  asr_dir: "/opt/nanobot-asr-linux-x64-metax-v0.4.2",
+  asr_model_dir: "/data/models/Qwen3-ASR-0.6B",
+  asr_gpu: "1",
+  asr_port: "9100",
+  resident_mode: "manual",
+};
 
 function makeView({ selected = ["main", "tts", "asr"], values = {}, validated = true, pending = null } = {}) {
   return { screen: "params", selected, values, validated, pending };
@@ -239,6 +265,96 @@ test("confirm card numbers every fact, including the data directory", () => {
   assert.deepEqual(confirm.rows.map((row) => row.index), ["1", "2", "3", "4", "5", "6"]);
   assert.deepEqual(confirm.rows.filter((row) => row.label === "数据目录").map((row) => row.value), ["/srv/dct/data"]);
   assert.match(confirm.note, /dump\.pm2/);
+});
+
+test("initialView prefills current-user path and port defaults; overrides win", () => {
+  const state = makeState({ screen: "params", defaults: DEFAULTS });
+  const view = initialView(state);
+  assert.equal(view.screen, "params");
+  assert.equal(view.values.prefix, "/home/installer/dct-ai");
+  assert.equal(view.values.data_dir, "/home/installer/dct-ai/data");
+  assert.equal(view.values.gw_port, "18790");
+  assert.equal(view.values.ws_port, "8765");
+  assert.equal(view.values.tts_port, "8081");
+  assert.equal(view.values.tts_host, "127.0.0.1");
+  assert.equal(view.values.asr_port, "9100");
+  assert.equal(view.values.asr_gpu, "1");
+  assert.equal(view.values.resident_mode, "manual");
+  // A saved form override wins; missing fields still come from defaults.
+  const overridden = initialView(
+    makeState({
+      screen: "params",
+      defaults: DEFAULTS,
+      form: { prefix: "/srv/custom", gw_port: "18888" },
+    }),
+  );
+  assert.equal(overridden.values.prefix, "/srv/custom");
+  assert.equal(overridden.values.gw_port, "18888");
+  assert.equal(overridden.values.ws_port, "8765");
+  assert.equal(overridden.values.tts_port, "8081");
+  // No defaults: existing fallback behavior is unchanged.
+  assert.deepEqual(initialView(makeState({ screen: "params" })).values, {});
+});
+
+test("summary shows effective defaults when fields are blank and user changes override", () => {
+  const state = makeState({ defaults: DEFAULTS });
+  const cleared = summaryModel(
+    state,
+    makeView({ selected: ["main"], values: { prefix: "", gw_port: "", ws_port: "" } }),
+  );
+  assert.equal(cleared.rows.find((row) => row.label === "安装目录").value, "/home/installer/dct-ai");
+  assert.equal(cleared.rows.find((row) => row.label === "端口").value, "18790 / 8765");
+  assert.equal(cleared.rows.find((row) => row.label === "常驻").value, "手工");
+  assert.deepEqual(formPayload(state, makeView({ selected: ["main"], values: { prefix: "", gw_port: "" } })), {
+    components: "main",
+  });
+  const changed = confirmModel(
+    state,
+    makeView({ selected: ["main"], values: { prefix: "/srv/new", gw_port: "18888", ws_port: "8765" } }),
+  );
+  assert.equal(changed.rows.find((row) => row.label === "安装目录").value, "/srv/new");
+  assert.equal(changed.rows.find((row) => row.label === "端口").value, "18888 / 8765");
+});
+
+test("params model marks path fields for the directory picker", () => {
+  const model = paramsModel(makeState({ defaults: DEFAULTS }), makeView({ selected: ["main"], values: {} }));
+  const field = (name) => model.cards.flatMap((card) => card.fields).find((entry) => entry.name === name);
+  assert.equal(field("prefix").path, true);
+  assert.equal(field("data_dir").path, true);
+  assert.equal(field("tts_dir").path, true);
+  assert.equal(field("asr_dir").path, true);
+  assert.equal(field("asr_model_dir").path, true);
+  assert.equal(field("gw_port").path, false);
+  assert.equal(field("prefix").value, "");
+});
+
+test("directory picker model lists subdirectories, parent and current choice", () => {
+  const model = dirListModel({
+    path: "/home/installer",
+    parent: "/home",
+    home: "/home/installer",
+    dirs: [
+      { name: "docs", path: "/home/installer/docs" },
+      { name: "more", path: "/home/installer/more" },
+      { bad: true },
+    ],
+  });
+  assert.equal(model.path, "/home/installer");
+  assert.equal(model.home, "/home/installer");
+  assert.equal(model.empty, false);
+  assert.deepEqual(model.dirs, [
+    { name: "docs", path: "/home/installer/docs" },
+    { name: "more", path: "/home/installer/more" },
+  ]);
+  assert.equal(dirUpTarget(model), "/home");
+  assert.equal(dirChoicePath(model), "/home/installer");
+  const root = dirListModel({ path: "/", parent: "/", home: "/home/installer", dirs: [] });
+  assert.equal(root.parent, null);
+  assert.equal(root.empty, true);
+  assert.equal(dirUpTarget(root), null);
+  assert.equal(dirUpTarget(dirListModel({ path: "/home/installer", parent: "/home/installer" })), null);
+  assert.equal(dirChoicePath(dirListModel({})), "");
+  assert.equal(dirChoicePath(null), "");
 });
 
 // ---------------------------------------------------------------- params
@@ -1468,6 +1584,92 @@ test("--keep-alive: result stays live while polling, keeps full log open, and ex
         }
         if (record.path === "/api/log") return textResponse(200, "==> step main start\nmain done\n");
         if (record.path === "/api/task" && record.method === "POST") return jsonResponse(200, { ok: true });
+        throw new Error(`unexpected request: ${record.path}`);
+      },
+    },
+  );
+});
+
+test("params screen prefills defaults and the directory picker lists and fills a path", async () => {
+  const state = makeState({
+    items: DETECT_ITEMS,
+    screen: "params",
+    defaults: DEFAULTS,
+    form: { components: "main" },
+  });
+  await withApp(
+    state,
+    null,
+    async (app, requests) => {
+      assert.equal(app.findById("in-prefix").value, "/home/installer/dct-ai");
+      assert.equal(app.findById("in-gw_port").value, "18790");
+      assert.equal(app.findById("in-ws_port").value, "8765");
+      const pickers = findNodes(
+        app.screens(),
+        (node) => node.tagName === "BUTTON" && node.textContent.trim() === "选择…",
+      );
+      assert.equal(pickers.length, 5);
+      for (const label of ["prefix", "data_dir", "tts_dir", "asr_dir", "asr_model_dir"]) {
+        const input = app.findById("in-" + label);
+        assert.ok(input, `${label} input exists`);
+      }
+      pickers[0].dispatch("click");
+      assert.equal(
+        await waitFor(() => Boolean(findButton(app.screens(), "选择此目录"))),
+        true,
+        "directory picker dialog opens",
+      );
+      assert.equal(requests.some((request) => request.path === "/api/dirs"), true);
+      const dirButton = findNode(
+        app.screens(),
+        (node) => node.tagName === "BUTTON" && node.textContent.includes("docs"),
+      );
+      assert.ok(dirButton, "picker renders subdirectory entries");
+      dirButton.dispatch("click");
+      assert.equal(
+        await waitFor(() => app.screens().textContent.includes("/home/installer/docs")),
+        true,
+        "picker navigates into the chosen directory",
+      );
+      const choose = findButton(app.screens(), "选择此目录");
+      choose.dispatch("click");
+      assert.equal(
+        await waitFor(() => app.findById("in-prefix").value === "/home/installer/docs"),
+        true,
+        "picker fills the input with the selected directory",
+      );
+      assert.equal(
+        await waitFor(() => requests.some((request) => request.path === "/api/validate")),
+        true,
+        "choosing a directory triggers the existing validation",
+      );
+      const validate = requests.filter((request) => request.path === "/api/validate").at(-1);
+      assert.equal(validate.body.prefix, "/home/installer/docs");
+      assert.equal(findButton(app.screens(), "选择此目录"), null, "picker closes after choosing");
+    },
+    {
+      fetch(record) {
+        if (record.path === "/api/state") return jsonResponse(200, state);
+        if (record.path === "/api/dirs") {
+          return jsonResponse(200, {
+            path: "/home/installer",
+            parent: "/home",
+            home: "/home/installer",
+            dirs: [
+              { name: "docs", path: "/home/installer/docs" },
+              { name: "more", path: "/home/installer/more" },
+            ],
+          });
+        }
+        if (record.path === "/api/dirs?path=%2Fhome%2Finstaller%2Fdocs") {
+          return jsonResponse(200, {
+            path: "/home/installer/docs",
+            parent: "/home/installer",
+            home: "/home/installer",
+            dirs: [],
+          });
+        }
+        if (record.path === "/api/validate") return jsonResponse(200, { fields: [] });
         throw new Error(`unexpected request: ${record.path}`);
       },
     },

@@ -253,6 +253,7 @@ case "$action" in
     printf '%s\n' '{"v":1,"type":"items","id":"gpu","label":"显卡","value":"MetaX N260 × 2 张","state":"warn","reason":"测试"}'
     printf '%s\n' '{"v":1,"type":"components","id":"main","ok":true,"reason":""}'
     printf '%s\n' '{"v":1,"type":"components","id":"asr","ok":false,"reason":"ASR 需要 docker"}'
+    printf '%s\n' '{"v":1,"type":"defaults","defaults":{"prefix":"/home/installer/dct-ai","data_dir":"/home/installer/dct-ai/data","gw_port":"18790","ws_port":"8765","tts_dir":"/opt/nanobot-tts-linux-x64-metax-v0.4.2","tts_port":"8081","tts_host":"127.0.0.1","asr_dir":"/opt/nanobot-asr-linux-x64-metax-v0.4.2","asr_model_dir":"/data/models/Qwen3-ASR-0.6B","asr_gpu":"1","asr_port":"9100","resident_mode":"manual"}}'
     printf '%s\n' '{"v":1,"type":"end","rc":0}'
     ;;
   validate)

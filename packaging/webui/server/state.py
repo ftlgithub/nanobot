@@ -28,6 +28,7 @@ class PageState:
         self._screen = "detect"
         self._form = {}
         self._detect = {"items": [], "components": []}
+        self._defaults = {}
         self._validation = {}
         self._uninstall_detect = {"items": [], "components": []}
         self._uninstall_form = dict(UNINSTALL_DEFAULT_FORM)
@@ -43,6 +44,7 @@ class PageState:
                     "items": list(detect["items"]),
                     "components": list(detect["components"]),
                 },
+                "defaults": dict(self._defaults),
                 "validation": {field: dict(result) for field, result in self._validation.items()},
                 "uninstall": {"form": dict(self._uninstall_form)},
             }
@@ -54,6 +56,7 @@ class PageState:
             self._screen = "detect"
             self._form = {}
             self._detect = {"items": [], "components": []}
+            self._defaults = {}
             self._validation = {}
             self._uninstall_detect = {"items": [], "components": []}
             self._uninstall_form = dict(UNINSTALL_DEFAULT_FORM)
@@ -62,9 +65,24 @@ class PageState:
         with self._lock:
             self._form.update(fields)
 
-    def record_detect(self, items, components):
+    def set_form(self, fields):
+        """Replace the install draft with the exact validated override set.
+
+        Omitted/blank fields are not stored, so a refresh falls back to the
+        driver's defaults instead of resurrecting a cleared override.
+        """
+        with self._lock:
+            self._form = dict(fields)
+
+    def drop_form_fields(self, names):
+        with self._lock:
+            for name in names:
+                self._form.pop(name, None)
+
+    def record_detect(self, items, components, defaults=None):
         with self._lock:
             self._detect = {"items": list(items), "components": list(components)}
+            self._defaults = dict(defaults or {})
 
     def record_validation(self, fields):
         with self._lock:

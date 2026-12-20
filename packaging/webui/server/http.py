@@ -19,6 +19,7 @@ from typing import Protocol, cast
 from .auth import Auth, COOKIE_NAME
 from .state import PageState
 from .task import (
+    FIELD_NAMES,
     Driver,
     DriverError,
     FieldError,
@@ -63,6 +64,64 @@ ERROR_PAGE = """<!doctype html>
 """
 
 MAX_BODY = 64 * 1024
+DIR_LIST_LIMIT = 500
+
+
+class DirListError(ValueError):
+    """A directory browsing request that cannot be fulfilled safely."""
+
+
+def _home_dir():
+    home = os.environ.get("HOME") or os.path.expanduser("~")
+    return os.path.realpath(home)
+
+
+def list_dirs(raw_path):
+    """Return one directory level: names/paths only, never file contents.
+
+    Absolute paths are allowed (install targets live under /opt, /data, ...).
+    Relative paths, NUL bytes and ``..`` segments are rejected; the resolved
+    path must be an existing, readable directory. Errors carry a short Chinese
+    reason and never echo the raw path.
+    """
+    raw = "" if raw_path is None else str(raw_path)
+    if raw == "":
+        raw = _home_dir()
+    if "\x00" in raw:
+        raise DirListError("路径不合法")
+    if not os.path.isabs(raw):
+        raise DirListError("路径必须是绝对路径")
+    if ".." in raw.split("/"):
+        raise DirListError("路径不合法")
+    real = os.path.realpath(raw)
+    if not os.path.exists(real):
+        raise DirListError("目录不存在")
+    if not os.path.isdir(real):
+        raise DirListError("路径不是目录")
+    try:
+        with os.scandir(real) as entries:
+            dirs = []
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=True):
+                        dirs.append({"name": entry.name, "path": os.path.join(real, entry.name)})
+                except OSError:
+                    continue
+    except PermissionError:
+        raise DirListError("无法读取目录：权限不足") from None
+    except OSError:
+        raise DirListError("无法读取目录") from None
+    dirs.sort(key=lambda item: item["name"].lower())
+    parent = os.path.dirname(real)
+    if parent == real:
+        parent = None
+    return {
+        "path": real,
+        "parent": parent,
+        "home": _home_dir(),
+        "dirs": dirs[:DIR_LIST_LIMIT],
+        "truncated": len(dirs) > DIR_LIST_LIMIT,
+    }
 
 
 def content_type(path):
@@ -339,6 +398,8 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
             self._json(200, self._state_payload())
         elif path == "/api/log":
             self._get_log(query)
+        elif path == "/api/dirs":
+            self._get_dirs(query)
         elif path == "/api/report":
             self._get_report()
         elif path == "/api/task":
@@ -376,6 +437,28 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
             self._error(404, "not_found", "当前没有任务日志")
             return
         self._send(200, body, "text/plain; charset=utf-8")
+
+    def _get_dirs(self, query):
+        # Read-only API, but still reject cross-origin/cross-site callers.
+        origin = self.headers.get("Origin")
+        if origin is not None and origin != "http://" + (self.headers.get("Host") or ""):
+            self._error(403, "bad_origin", "Origin 与 Host 不一致")
+            return
+        site = self.headers.get("Sec-Fetch-Site")
+        if site and site.lower() == "cross-site":
+            self._error(403, "cross_site", "拒绝跨站请求")
+            return
+        params = urllib.parse.parse_qs(query, keep_blank_values=True)
+        raw = params.get("path", [""])[0]
+        try:
+            payload = list_dirs(raw)
+        except DirListError as exc:
+            self._error(400, "bad_path", str(exc))
+            return
+        except OSError:
+            self._error(400, "bad_path", "无法读取目录")
+            return
+        self._json(200, payload)
 
     def _get_report(self):
         try:
@@ -461,7 +544,9 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
                 self.app.state.update_uninstall_form(fields)
             else:
                 fields = clean_fields(payload)
-                self.app.state.update_form(fields)
+                # A blank field means "use the driver default"; do not keep a
+                # previous override so /api/state reflects what will run.
+                self.app.state.set_form(fields)
         except FieldError as exc:
             self._error(400, "bad_field", str(exc))
             return
@@ -493,10 +578,16 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
                 },
             )
         elif path == "/api/detect":
-            self.app.state.record_detect(result["items"], result["components"])
+            defaults = result.get("defaults", {})
+            self.app.state.record_detect(result["items"], result["components"], defaults)
             self._json(
                 200,
-                {"rc": result["rc"], "items": result["items"], "components": result["components"]},
+                {
+                    "rc": result["rc"],
+                    "items": result["items"],
+                    "components": result["components"],
+                    "defaults": defaults,
+                },
             )
         else:
             self.app.state.record_validation(result["fields"])
@@ -525,6 +616,9 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
             else:
                 clean = clean_fields(payload)
                 self.app.state.update_form(clean)
+                blank = [name for name, value in payload.items() if name in FIELD_NAMES and value == ""]
+                if blank:
+                    self.app.state.drop_form_fields(blank)
         except FieldError as exc:
             self._error(400, "bad_field", str(exc))
             return

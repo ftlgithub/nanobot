@@ -140,7 +140,7 @@ export PATH="$HOME/dct-ai/bin:$PATH"
 nanobot --version      # 🐈 nanobot v0.4.2
 ```
 
-安装目录就是第一个参数，可任意指定（`.58` 上用的是 `/root/dct-ai`）。注意程序目录与数据目录是分开的：数据目录默认 `~/.nanobot`；若希望数据也放在 `<prefix>/data`，用交互式安装指定，或启动时设 `NANOBOT_DATA_DIR=~/dct-ai/data`（`nbctl.sh` 会自动探测 `<prefix>/data`）。
+安装目录就是第一个参数，可任意指定（默认当前登录用户的 `~/dct-ai`；`.58` 以 root 登录时即 `/root` 下的 `dct-ai`）。注意程序目录与数据目录是分开的：数据目录默认 `~/.nanobot`；若希望数据也放在 `<prefix>/data`，用交互式安装指定，或启动时设 `NANOBOT_DATA_DIR=~/dct-ai/data`（`nbctl.sh` 会自动探测 `<prefix>/data`）。
 
 也可用交互式安装（会询问安装目录、数据目录、网关与 WS 端口）：
 
@@ -317,7 +317,7 @@ curl -s -X POST http://127.0.0.1:9100/v1/audio/transcriptions \
 
 ### 7.4 把网关转写指向语音服务
 
-编辑实例的 `config.json`（`.58` 上为 `/root/dct-ai/data/config.json`），ASR 示例：
+编辑实例的 `config.json`（`.58` 上为 `~/dct-ai/data/config.json`），ASR 示例：
 
 ```json
 "transcription": {
@@ -416,7 +416,7 @@ bash nbctl.sh stop
 
 | 内容 | 路径 |
 |---|---|
-| 主程序 | `~/dct-ai`（示例）或 `/root/dct-ai` |
+| 主程序 | `~/dct-ai`（示例）或 `~/dct-ai` |
 | 数据/配置 | `~/.nanobot` 或 `<prefix>/data` |
 | TTS | `/opt/nanobot-tts-linux-x64-metax-v0.4.2` |
 | ASR | `/opt/nanobot-asr-linux-x64-metax-v0.4.2` |

@@ -342,6 +342,104 @@ class HttpTests(unittest.TestCase):
             self.assertEqual(server.request("GET", "/api/state").status, 401)
             self.assertEqual(server.request("GET", "/").status, 403)
 
+    def test_dirs_requires_session_and_trust_checks(self):
+        with InstallerServer() as server:
+            self.assertEqual(server.request("GET", "/api/dirs").status, 401)
+            cookie = server.exchange()
+            ok = server.request("GET", "/api/dirs", cookie=cookie)
+            self.assertEqual(ok.status, 200, ok.text())
+            bad_origin = server.request(
+                "GET",
+                "/api/dirs",
+                cookie=cookie,
+                headers={"Origin": "http://evil.example"},
+            )
+            self.assertEqual(bad_origin.status, 403)
+            self.assertEqual(bad_origin.json()["error"], "bad_origin")
+            cross_site = server.request(
+                "GET",
+                "/api/dirs",
+                cookie=cookie,
+                headers={"Sec-Fetch-Site": "cross-site"},
+            )
+            self.assertEqual(cross_site.status, 403)
+            self.assertEqual(cross_site.json()["error"], "cross_site")
+
+    def test_dirs_lists_only_directories_and_rejects_bad_paths(self):
+        with tempfile.TemporaryDirectory(prefix="installer-dirs-") as root:
+            home = os.path.realpath(os.path.join(root, "home"))
+            alpha = os.path.join(home, "alpha")
+            nested = os.path.join(alpha, "nested")
+            beta = os.path.join(home, "beta")
+            os.makedirs(nested)
+            os.makedirs(beta)
+            secret_file = os.path.join(home, "secret.txt")
+            write(secret_file, SECRET + "\n")
+            with InstallerServer(env={"HOME": home}) as server:
+                cookie = server.exchange()
+                default = server.request("GET", "/api/dirs", cookie=cookie)
+                self.assertEqual(default.status, 200, default.text())
+                payload = default.json()
+                self.assertEqual(payload["path"], home)
+                self.assertEqual(payload["home"], home)
+                self.assertEqual(payload["parent"], os.path.dirname(home))
+                names = [entry["name"] for entry in payload["dirs"]]
+                self.assertIn("alpha", names)
+                self.assertIn("beta", names)
+                self.assertNotIn("secret.txt", names)
+                self.assertIn(alpha, [entry["path"] for entry in payload["dirs"]])
+                self.assertNotIn("secret", default.text())
+                self.assertNotIn(SECRET, default.text())
+                self.assertNotIn("\x00", default.text())
+
+                quoted = urllib.parse.quote(alpha, safe="")
+                sub = server.request("GET", "/api/dirs?path=" + quoted, cookie=cookie)
+                self.assertEqual(sub.status, 200, sub.text())
+                sub_payload = sub.json()
+                self.assertEqual(sub_payload["path"], alpha)
+                self.assertEqual(sub_payload["parent"], home)
+                self.assertEqual([entry["name"] for entry in sub_payload["dirs"]], ["nested"])
+
+                for path in (
+                    os.path.join(home, "secret.txt"),
+                    os.path.join(home, "missing"),
+                    "relative/path",
+                    "/tmp/../etc",
+                    "/etc/passwd",
+                ):
+                    bad = server.request(
+                        "GET",
+                        "/api/dirs?path=" + urllib.parse.quote(path, safe=""),
+                        cookie=cookie,
+                    )
+                    self.assertEqual(bad.status, 400, path)
+                    body = bad.json()
+                    self.assertEqual(body["error"], "bad_path")
+                    self.assertTrue(body["message"])
+                    self.assertNotIn(SECRET, bad.text())
+
+                if hasattr(os, "geteuid") and os.geteuid() != 0:
+                    locked = os.path.join(home, "locked")
+                    os.makedirs(locked)
+                    os.chmod(locked, 0)
+                    try:
+                        denied = server.request(
+                            "GET",
+                            "/api/dirs?path=" + urllib.parse.quote(locked, safe=""),
+                            cookie=cookie,
+                        )
+                        self.assertEqual(denied.status, 400)
+                        self.assertIn("权限", denied.json()["message"])
+                    finally:
+                        os.chmod(locked, 0o700)
+
+                with open(server.log_path, encoding="utf-8") as handle:
+                    log_text = handle.read()
+                self.assertIn("/api/dirs", log_text)
+                self.assertNotIn("alpha", log_text)
+                self.assertNotIn(server.token, log_text)
+                self.assertNotIn(root, log_text)
+
     def test_write_requires_json_content_type(self):
         with InstallerServer() as server:
             cookie = server.exchange()
@@ -434,11 +532,18 @@ class HttpTests(unittest.TestCase):
                 payload["components"][1],
                 {"id": "asr", "ok": False, "reason": "ASR 需要 docker"},
             )
+            self.assertEqual(payload["defaults"]["prefix"], "/home/installer/dct-ai")
+            self.assertEqual(payload["defaults"]["data_dir"], "/home/installer/dct-ai/data")
+            self.assertEqual(payload["defaults"]["gw_port"], "18790")
+            self.assertEqual(payload["defaults"]["ws_port"], "8765")
+            self.assertEqual(payload["defaults"]["tts_port"], "8081")
+            self.assertEqual(payload["defaults"]["asr_port"], "9100")
             argv = server.stub_argv()
             self.assertEqual(argv[:3], ["--driver", "--action", "detect"])
             self.assertNotIn("--gw-port", argv)
             state = server.request("GET", "/api/state", cookie=cookie).json()
             self.assertEqual(state["detect"]["items"][0]["id"], "os")
+            self.assertEqual(state["defaults"], payload["defaults"])
             env_dump = server.stub("env.last") or ""
             self.assertNotIn("INSTALLER_WEBUI_TOKEN", env_dump)
             self.assertNotIn(server.token, env_dump)
@@ -465,6 +570,38 @@ class HttpTests(unittest.TestCase):
             self.assertEqual(first["form"], {"gw_port": "0", "prefix": "/tmp/prefix"})
             self.assertEqual(first["validation"]["gw_port"], {"ok": False, "reason": "无效端口：0"})
             self.assertEqual(first["validation"]["prefix"], {"ok": True, "reason": ""})
+
+    def test_blank_fields_fall_back_to_defaults_and_clear_old_overrides(self):
+        with InstallerServer() as server:
+            cookie = server.exchange()
+            detect = self._post(server, cookie, "/api/detect", {})
+            self.assertEqual(detect.status, 200)
+            defaults = detect.json()["defaults"]
+            seed = self._post(
+                server,
+                cookie,
+                "/api/validate",
+                {"prefix": "/srv/custom", "gw_port": "18888"},
+            )
+            self.assertEqual(seed.status, 200)
+            state = self._state(server, cookie)
+            self.assertEqual(state["form"], {"prefix": "/srv/custom", "gw_port": "18888"})
+            cleared = self._post(server, cookie, "/api/form", {"prefix": ""})
+            self.assertEqual(cleared.status, 200)
+            self.assertEqual(cleared.json()["form"], {})
+            state = self._state(server, cookie)
+            self.assertEqual(state["form"], {"gw_port": "18888"})
+            self.assertEqual(state["defaults"], defaults)
+            blank = self._post(server, cookie, "/api/validate", {"gw_port": ""})
+            self.assertEqual(blank.status, 200)
+            argv = server.stub_argv()
+            self.assertEqual(argv[:3], ["--driver", "--action", "validate"])
+            self.assertNotIn("--gw-port", argv)
+            self.assertNotIn("--prefix", argv)
+            state = self._state(server, cookie)
+            self.assertEqual(state["form"], {})
+            self.assertEqual(state["defaults"]["gw_port"], defaults["gw_port"])
+            self.assertEqual(state["defaults"]["prefix"], defaults["prefix"])
 
     def test_malformed_fields_are_rejected_before_the_driver(self):
         with InstallerServer() as server:
@@ -971,6 +1108,7 @@ class HttpTests(unittest.TestCase):
             self.assertEqual(state["form"], {})
             self.assertEqual(state["validation"], {})
             self.assertEqual(state["detect"], {"items": [], "components": []})
+            self.assertEqual(state["defaults"], {})
             self.assertEqual(
                 state["uninstall"]["form"],
                 {"components": "", "purge": False, "purge_data": False, "data_confirm": False},

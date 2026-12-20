@@ -70,6 +70,7 @@ cd nanobot-delivery-v0.4.2
 - 表格逐项显示：操作系统、架构、C 库（Linux glibc / macOS Apple libc）、显卡（真实型号）、GPU 余量、内存、磁盘、端口、pm2/docker/whiptail。
 - 每项状态：`✔ 通过` / `⚠ 警告` / `✘ 不可用`，附一行原因。
 - 底部按钮：`[重新检测] [继续]`；有组件不可用时 `继续` 仍可进入选择页，但对应组件会置灰。
+- 检测完成时 driver 同时下发 `defaults`（与 `install-stack.sh init_defaults()` 同一份计算结果），服务端存入 `/api/state` 顶层 `defaults` 并在 `/api/detect` 响应返回，参数页据此预填（当前登录用户 `$HOME` 下目录与端口默认值）。
 
 ### 4.2 组件选择
 
@@ -83,11 +84,14 @@ cd nanobot-delivery-v0.4.2
 
 | 输入 | 默认 | 即时校验 |
 |---|---|---|
-| 安装目录 | `~/dct-ai` | 可写、路径合法；已存在时提示「将复用/升级」 |
-| 数据目录 | 探测结果 | 已有 `config.json` 时提示复用 |
-| 网关端口 | 18790 | 1–65535、空闲（被现有网关占用时提示「将接管」） |
-| WS 端口 | 8765 | 同上，且不同于网关端口 |
+| 安装目录 | `~/dct-ai`（当前登录用户 HOME 展开后的绝对路径，预填显示） | 可写、路径合法；已存在时提示「将复用/升级」；带「选择…」按钮 |
+| 数据目录 | `~/dct-ai/data`（若 `~/.nanobot/config.json` 存在则 `~/.nanobot`，预填显示） | 已有 `config.json` 时提示复用；带「选择…」按钮 |
+| 网关端口 | 18790（输入框预填，不再空白） | 1–65535、空闲（被现有网关占用时提示「将接管」） |
+| WS 端口 | 8765（输入框预填） | 同上，且不同于网关端口 |
 
+- 默认值来自 driver `detect` 的 `defaults` 事件（= `init_defaults()` 同源：`PREFIX=$HOME/dct-ai`、`DATA_DIR` 按配置存在性取 `$PREFIX/data` 或 `$HOME/.nanobot`，端口 18790/8765/8081/9100、ASR GPU 1、`tts_host=127.0.0.1`、`resident_mode` 等），服务端 `/api/state` 与 `/api/detect` 均暴露，前端 `initialView` 预填到输入框；用户修改值优先，清空字段时提交省略该字段由 driver 默认值生效，摘要/确认按实际生效值显示。
+- 路径字段（`prefix`、`data_dir`、`tts_dir`、`asr_dir`、`asr_model_dir`，按所选组件显示）带「选择…」按钮：弹出目录选择对话框，从 `$HOME` 开始列出子目录，可「上一级」「主目录」、点目录进入、`[选择此目录]` 回填输入框并触发既有校验；支持键盘操作（Enter/Esc）与移动端滚动。
+- 目录 API：`GET /api/dirs?path=<绝对路径>`（省略 `path` 返回 `$HOME`），需会话 cookie 并校验 Host/Origin/Sec-Fetch-Site；只返回 `path,parent,home,dirs`（目录名/路径）与 `truncated`，不读取文件内容；拒绝相对路径、含 `..`、不存在/非目录/无权限目录（返回 400 可读中文错误，不崩）；日志只记录 `/api/dirs`，不记录 query 路径或 token；不提供新建目录（保持只读）。
 - 输入框失焦即校验，错误显示在字段下方，`下一步` 在错误未修正前禁用。
 - 路径显示展开后的绝对路径。
 
@@ -106,6 +110,7 @@ cd nanobot-delivery-v0.4.2
 | 常驻方式 | PM2 | 单选：PM2 / 手工；无 pm2 时只能手工 |
 | 局域网网关访问 | 保持现状 | 单选：保持现状 / 开放 / 关闭并还原 |
 
+- TTS/ASR 的目录、端口、GPU、绑定地址和常驻方式同样由 `defaults` 预填，可按组件修改；目录字段带「选择…」目录选择。
 - 缺少厂商镜像或模型时显示提示卡片与准备方式，`下一步` 保持禁用，直到修正或返回取消 ASR。
 
 ### 4.5 摘要确认
@@ -156,6 +161,7 @@ cd nanobot-delivery-v0.4.2
 | 后端脚本失败 | 进度页显示失败项与日志尾部，提供重试/跳过/中止 |
 | 页面刷新/断线重连 | 通过会话恢复当前步骤与日志 |
 | 参数缺失 | 对应步骤显示错误，不允许前进 |
+| 目录选择失败/无权限 | 对话框内显示可读中文错误（如「无法读取目录：权限不足」），页面不崩；可返回上一级、主目录或手输路径 |
 
 ## 7. 与 TUI 的对应关系
 
@@ -200,8 +206,9 @@ install-stack.sh --driver --action <detect|validate|install|uninstall> [既有�
 
 - `--driver` 隐含非交互；协议实现位于同级 `install-stack-driver.sh`，仅在 `--driver` 下由 `install-stack.sh` source。只复制 `install-stack.sh` 运行 `--driver` 会明确报缺驱动文件；非 `--driver` 的 TUI 行为与输出不变。
 - stdout 每行一个 JSON：首行 `{"v":1,"type":"hello",...}`，末行 `{"v":1,"type":"end","rc":N}`。
-- 事件类型（v1 冻结）：`items`（`id,label,value,state:ok|warn|blocked,reason,component?`）、`components`（可用性与原因）、`field`（`field,ok,reason`）、`plan`（步骤与影响范围）、`step`（`id,state,duration_ms`）、`log`（`line`）、`result`（`exit_code,report_path,log_path,addresses,extension_values,transcript_json`，卸载另含 `kept,failed`）。
+- 事件类型（v1 冻结）：`items`（`id,label,value,state:ok|warn|blocked,reason,component?`）、`components`（可用性与原因）、`field`（`field,ok,reason`）、`defaults`（仅 `detect`：`defaults` 对象，含 `prefix,data_dir,gw_port,ws_port,tts_dir,tts_port,tts_host,asr_dir,asr_model_dir,asr_gpu,asr_port,resident_mode`，与 `init_defaults()` 同源）、`plan`（步骤与影响范围）、`step`（`id,state,duration_ms`）、`log`（`line`）、`result`（`exit_code,report_path,log_path,addresses,extension_values,transcript_json`，卸载另含 `kept,failed`）。
 - 步骤状态：`pending / running / done / already_ready / failed / skipped / aborted`。`already_ready` 与 `skipped` 语义不同：前者为检测已就绪、未执行（页面显示「已就绪跳过」），后者为失败后用户选择跳过（页面显示「失败后跳过」）。
 - stdin 仅在 `install` / `uninstall` 运行中按行接收命令：`{"cmd":"retry|skip|abort"}`。`retry` 只对当前失败步有效；`skip` 把当前失败步记为 `skipped` 并继续后续步骤；`abort` 终止当前步（先 TERM 后 KILL）并以失败结束。
 - `result.extension_values` 恰好包含三项扩展配置值：`gateway`（网关地址）、`tts`（TTS 地址）、`client_id`（客户端标识）；平台地址不进入 WebUI 结果页，由扩展自身选项页填写（Markdown 报告保留现有平台地址行）。
 - 卸载动作只接受组件枚举、`--keep <comps>`、`--purge`、`--purge-data`；删除路径只来自检测值/默认值/本次安装会话，客户端不能传路径；`remove_dir` 拒绝 `/`、`$HOME`、空路径与 `/etc /usr /var /opt /root /home /tmp` 本身。
+- WebUI HTTP 额外接口：`GET /api/state` 顶层返回 `defaults`；`GET /api/dirs?path=<绝对路径>` 只读列出目录（见 4.3，需会话与 Origin/Host 校验）。
