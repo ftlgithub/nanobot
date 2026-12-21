@@ -4,6 +4,17 @@ labels: [ready-for-agent]
 
 # Spec: Fork 补丁层（统一抽离本地修改，最小化上游 rebase 冲突）
 
+## Surface
+
+backend
+
+- 无 UI：纯后端模块 / 命令行安装器 / 离线包，无页面、无设计 token、无原型。
+
+## Design
+
+- 后端设计契约：`.scratch/fork-patch-layer/design-contract.md @ 4112f98dc`
+- `approved by ftl on 2026-12-21 @ 4112f98dc`（owner 聊天裁定，chief 转达：Surface=backend，后端无 UI 设计）
+
 ## Problem Statement
 
 fork 目前有 10 个文件相对上游做了修改（249 行新增）。这些修改以**内联侵入**方式散布在上游函数体内部：NAV 标记解析、LLM 错误掩蔽、CORS 响应头、用户会话映射、navigation 事件分发。每次同步上游（如 v0.3.5 的 166 个提交）时，只要上游重构了这些函数（`_run_agent_loop`、`send_projected_message`、`http_response`、`_dispatch_envelope`），fork 的内联修改就会产生结构性冲突，需要逐个重新定位、重新移植——上次 rebase 已为此花费大量精力。

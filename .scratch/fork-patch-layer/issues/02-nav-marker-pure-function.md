@@ -4,6 +4,8 @@
 
 **Blocked by:** 01 — 建立 `nanobot/fork/` 包骨架 + git rerere 配置
 
+**测试 seam:** `nanobot.fork.navigation.parse_nav_marker` 公共 API（含标记 / 无标记 / 畸形 JSON 三种输入返回 `(dict|None, str)`），入口 `python -m pytest tests/fork/test_navigation.py`；回归 `tests/agent/test_loop_runner_integration.py`。
+
 **Status:** ready-for-agent
 
 - [ ] `nanobot/fork/navigation.py` 定义 `parse_nav_marker(text: str) -> tuple[dict | None, str]`：找到 `<!--NAV:{json}-->` 则返回 `(json_dict, 剥离后的文本)`；无标记返回 `(None, 原文)`；畸形 JSON 返回 `(None, 原文)`

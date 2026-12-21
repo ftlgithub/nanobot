@@ -4,6 +4,8 @@
 
 **Blocked by:** 01 — 建立 `nanobot/fork/` 包骨架 + git rerere 配置
 
+**测试 seam:** `nanobot.fork.cors.cors_header` 公共 API 返回 `("Access-Control-Allow-Origin", "*")` 且 `CORS_ALLOW_ALL == "*"`；端到端 `curl -H "Origin: http://example.com" http://127.0.0.1:8765/webui/bootstrap` 返回 `Access-Control-Allow-Origin: *`。
+
 **Status:** ready-for-agent
 
 - [ ] `nanobot/fork/cors.py` 定义 `CORS_ALLOW_ALL = "*"` 与 `cors_header(origin: str) -> tuple[str, str]` helper

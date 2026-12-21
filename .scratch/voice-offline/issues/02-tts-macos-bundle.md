@@ -4,6 +4,14 @@
 
 **Blocked by:** None — 与 01 可并行
 
+**Surface:** backend
+
+**Design:** `.scratch/voice-offline/design-contract.md @ 4112f98dc`
+
+**模块:** `packaging/build-tts.sh`、`packaging/tts/`
+
+**测试 seam:** 运行中的 `POST http://127.0.0.1:8081/v1/audio/speech` 返回可播放音频（非空、时长/采样率正常）；`packaging/build-tts.sh` 产出的 tarball 含 `BUILD-INFO.txt` 且 `SHA256SUMS` 校验通过。
+
 > ❓
 **Status:** needs-decision
 
@@ -13,6 +21,11 @@
 - [ ] PM2 配置（沿用现有 `tts-server` 管理方式）
 - [ ] 本机验证：POST `/v1/audio/speech` 返回可播放音频（时长/采样率正常，非空文件）
 - [ ] 组包脚本 + sha256；包内附 `BUILD-INFO.txt`（来源 commit/日期）
+
+## Owner 裁定
+
+- 2026-12-21，owner（经 chief 聊天转达）：本票 **Surface=backend**、无 UI 设计（后端无 UI 设计，故无 UI 原型）。
+- Design 门禁要求 `**Design:** <path> @ <sha>` 且拒绝 `n/a`：按 backend 补最小后端设计契约 `.scratch/voice-offline/design-contract.md @ 4112f98dc`，票面 `**Design:**` 指向该产物；不新增 UI 设计、不改需求/验收/Blocked by。
 
 ## 交接
 

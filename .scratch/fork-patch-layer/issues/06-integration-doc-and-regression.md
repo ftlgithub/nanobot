@@ -4,6 +4,8 @@
 
 **Blocked by:** 02 — 抽离 NAV 标记解析为纯函数 · 03 — 抽离 LLM 错误掩蔽为纯函数 · 04 — 用户映射统一出口 + 锚点 · 05 — CORS helper 抽离 + 锚点
 
+**测试 seam:** `docs/fork-integration.md` 清单与 `git grep "FORK-HOOK" -- nanobot` 集合一一对应（无遗漏无多余）；全量 `pytest` 失败集等于基线 9 个、`ruff check nanobot/` 通过。
+
 **Status:** ready-for-agent
 
 - [ ] `docs/fork-integration.md` 建表：hook id / 文件 / 锚点字符串 / 目的 / rebase 检查项，覆盖全部 `# FORK-HOOK` 锚点（`fork-nav-stream`、`fork-nav-persist`、`fork-err-mask`、`fork-cors-*`、`fork-user-map-*`、`fork-nav-send`）

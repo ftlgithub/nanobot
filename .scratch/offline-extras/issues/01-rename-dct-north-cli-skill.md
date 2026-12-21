@@ -4,6 +4,14 @@
 
 **Blocked by:** None — can start immediately
 
+**Surface:** backend
+
+**Design:** `.scratch/offline-extras/design-contract.md @ 4112f98dc`
+
+**模块:** n/a（开发机 workspace skill 目录改名；仓库内无对应模块，extras 资产已在 `packaging/extras/assets/skills/`）
+
+**测试 seam:** `SkillsLoader(workspace).list_skills()` 含 `cli-app-dct-north-cli` 且无 `dct-north-cli` 重复条目；`run_cli_app(name="dct-north-cli")` 仍可调用（app 名不变）。
+
 > ❓
 **Status:** needs-decision
 
@@ -12,6 +20,11 @@
 - [ ] `SkillsLoader(workspace).list_skills()` 显示 `cli-app-dct-north-cli`，且**无重复条目**、无残留 `dct-north-cli`
 - [ ] 确认无引用断裂：全库无 `$dct-north-cli` 形式引用；`run_cli_app(name="dct-north-cli")` 仍正常（app 名不变，仅 skill 名变）
 - [ ] 注意：gitlab 仓库 `cloud-ops/dct-north-cli` **不改**（仓库未打包/暴露 SKILL.md 给 nanobot，改名对其无影响）
+
+## Owner 裁定
+
+- 2026-12-21，owner（经 chief 聊天转达）：本票 **Surface=backend**、无 UI 设计（后端无 UI 设计，故无 UI 原型）。
+- Design 门禁要求 `**Design:** <path> @ <sha>` 且拒绝 `n/a`：按 backend 补最小后端设计契约 `.scratch/offline-extras/design-contract.md @ 4112f98dc`，票面 `**Design:**` 指向该产物；不新增 UI 设计、不改需求/验收/Blocked by。
 
 ## 交接
 

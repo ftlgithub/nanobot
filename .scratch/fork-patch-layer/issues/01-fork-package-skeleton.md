@@ -4,6 +4,14 @@
 
 **Blocked by:** None — can start immediately
 
+**Surface:** backend
+
+**Design:** `.scratch/fork-patch-layer/design-contract.md @ 4112f98dc`
+
+**模块:** `nanobot/fork/`
+
+**测试 seam:** `python -c "import nanobot.fork"` 成功且公共导出（`parse_nav_marker`、`mask_llm_error` 等）可解析；`git config rerere.enabled` 返回 `true`；`ruff check nanobot/fork/` 无错误。
+
 > ❓
 **Status:** needs-decision
 
@@ -12,6 +20,11 @@
 - [ ] `git config rerere.enabled true` 已生效（`git config rerere.enabled` 返回 true）
 - [ ] `python -c "import nanobot.fork"` 无报错
 - [ ] ruff 对 `nanobot/fork/` 无错误
+
+## Owner 裁定
+
+- 2026-12-21，owner（经 chief 聊天转达）：本票 **Surface=backend**、无 UI 设计（后端无 UI 设计，故无 UI 原型）。
+- Design 门禁要求 `**Design:** <path> @ <sha>` 且拒绝 `n/a`：按 backend 补最小后端设计契约 `.scratch/fork-patch-layer/design-contract.md @ 4112f98dc`，票面 `**Design:**` 指向该产物；不新增 UI 设计、不改需求/验收/Blocked by。
 
 ## 交接
 

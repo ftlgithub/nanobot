@@ -4,6 +4,17 @@ labels: [ready-for-agent]
 
 # Spec: nanobot 离线 Extras 包（CLI App + Skill + MCP）
 
+## Surface
+
+backend
+
+- 无 UI：纯后端模块 / 命令行安装器 / 离线包，无页面、无设计 token、无原型。
+
+## Design
+
+- 后端设计契约：`.scratch/offline-extras/design-contract.md @ 4112f98dc`
+- `approved by ftl on 2026-12-21 @ 4112f98dc`（owner 聊天裁定，chief 转达：Surface=backend，后端无 UI 设计）
+
 ## Problem Statement
 
 离线安装包（`nanobot-offline-*`）只带通用 nanobot（网关 + 内置 skill）。内网服务器装完后，告警分析等实际工作链路仍不可用：缺内部 CLI App（`dct-north-cli`、`cli-anything-asset-historical-data`、`chart`）、缺业务 skill（`alert-analysis`、`dynamic-monitor`、`doc-page`）、缺 `fastgpt-knowledge` MCP。这些资产目前散落在开发机上，且其安装态（`installed.json` 的入口路径、MCP 启动命令）全是**机器绝对路径**，直接拷贝到离线机不可用。

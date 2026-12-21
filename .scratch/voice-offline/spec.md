@@ -4,6 +4,17 @@ labels: [ready-for-agent]
 
 # Spec: 语音服务离线包（STT + TTS 独立分包）
 
+## Surface
+
+backend
+
+- 无 UI：纯后端模块 / 命令行安装器 / 离线包，无页面、无设计 token、无原型。
+
+## Design
+
+- 后端设计契约：`.scratch/voice-offline/design-contract.md @ 4112f98dc`
+- `approved by ftl on 2026-12-21 @ 4112f98dc`（owner 聊天裁定，chief 转达：Surface=backend，后端无 UI 设计）
+
 ## Problem Statement
 
 离线机上语音链路不可用：STT（语音转文字）当前走云端（`transcription.provider: siliconflow`），TTS（文字转语音）依赖本机 conda 环境与 HuggingFace 模型缓存，任一环节缺失即失败。主包与 extras 包均不含语音运行时，用户需要开箱即用的离线语音能力。

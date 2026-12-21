@@ -4,6 +4,8 @@
 
 **Blocked by:** 01 — 建立 `nanobot/fork/` 包骨架 + git rerere 配置
 
+**测试 seam:** `nanobot.fork.llm_error.mask_llm_error` 公共 API（任意输入含 `None` 返回固定文案），入口 `python -m pytest tests/fork/test_llm_error.py`；回归 `tests/agent/test_loop_runner_integration.py`。
+
 **Status:** ready-for-agent
 
 - [ ] `nanobot/fork/llm_error.py` 定义 `mask_llm_error(final_content: str | None) -> str | None`：始终返回固定文案 `"模型服务暂时不可用，请稍后重试。"`（当前掩蔽策略）

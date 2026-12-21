@@ -4,6 +4,14 @@
 
 **Blocked by:** None — can start immediately
 
+**Surface:** backend
+
+**Design:** `.scratch/voice-offline/design-contract.md @ 4112f98dc`
+
+**模块:** `packaging/build-stt.sh`、`packaging/stt/`
+
+**测试 seam:** 运行中的 `POST http://127.0.0.1:9090/audio/transcriptions` 上传中文测试音频返回非空中文文本（macOS 实机 + Linux `docker --platform linux/amd64`）；`packaging/build-stt.sh` 产出的 tarball 与 `SHA256SUMS` 校验通过。
+
 > ❓
 **Status:** needs-decision
 
@@ -13,6 +21,11 @@
 - [ ] PM2 配置（与现有 `tts-server` 管理方式一致）
 - [ ] macOS 实机 + Linux（docker `--platform linux/amd64`）各转写一段中文测试音频，返回中文文字
 - [ ] 组包脚本 + sha256（`packaging/build-stt.sh` 或并入现有构建入口，产物 git-ignored）
+
+## Owner 裁定
+
+- 2026-12-21，owner（经 chief 聊天转达）：本票 **Surface=backend**、无 UI 设计（后端无 UI 设计，故无 UI 原型）。
+- Design 门禁要求 `**Design:** <path> @ <sha>` 且拒绝 `n/a`：按 backend 补最小后端设计契约 `.scratch/voice-offline/design-contract.md @ 4112f98dc`，票面 `**Design:**` 指向该产物；不新增 UI 设计、不改需求/验收/Blocked by。
 
 ## 交接
 
