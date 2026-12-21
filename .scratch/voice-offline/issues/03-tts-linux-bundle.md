@@ -4,7 +4,8 @@
 
 **Blocked by:** 02 — TTS macOS bundle（复用环境重建与验证模式）
 
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 - [ ] 补 `faster-qwen3-tts` 包（现环境未装；`Qwen3TTSHandler` 非 darwin 自动走该后端）
 - [ ] 模型：原版 `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice`（约 3.5GB bf16，下载时确认实际大小）
