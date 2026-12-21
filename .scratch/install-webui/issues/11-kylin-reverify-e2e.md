@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/11-kylin-reverify-e2e
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/12
@@ -46,7 +46,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - 结论：QA PASS_WITH_RISK（full，5/5）；PR #12 head `534fbf7cb`，Kylin 真机独立复跑安装 55/55 + 卸载 41/41，PM2 21→22→21 与 `dump.pm2` 哈希不变
 - 独立复测：见下方 `## QA Evidence`；证据目录 `~/.orca/bots/qa-butler/evidence/qa-iw11-534fbf7cb/`
 - 线程/门禁：PR #12 OPEN / MERGEABLE / CLEAN，reviews 1 COMMENTED、inline 0、comments 0、checks 0；与 `origin/sync/v0.4.2 c616154e3` merge-tree 无冲突
@@ -91,3 +91,7 @@ design-delta: n/a（票面 Design: n/a；12 屏对照原型无新增 token/颜�
 - 09 预构建交付目录已被 10:46 原地刷新，原始过期包（`d0a27da4…`）仅存 `attempt-09-prebuilt/` 哈希与截图，无法独立重放该失败；当前源码已含 `4a97f0f9e` 修复，新测试反证承重。
 - P3（既有/已拆票）：purge 步骤详情固定列 4 目录（#13）；`build-delivery --check` 中文 locale 计数 0（#12）；静态原型与既有实现内容差异及 item 99 `dir-*` 目录选择弹窗（doc §7/§8，非本票新增）；安装期间 `$HOME/.nanobot/updates` 残留更新缓存目录（隔离 HOME 内观察到，卸载不清，非进程/非程序目录）。
 - 视觉结论来自无头 Chrome 12 屏截图 + computed style/静态 token 审计，未做实体显示器人工目视。
+
+## Outcome
+
+MR !12 merged at f2198c68e by merge-butler; tests (clean worktrees at head 534fbf7cb and merge f2198c68e): install-stack.test.sh PASS=221 FAIL=0, delivery.test.sh PASS=16 FAIL=0, python3.11 unittest test_http.py 45/45 OK, node --test test_state.mjs 43/43. No registered test command; acceptance re-run from ticket Worker Report.
