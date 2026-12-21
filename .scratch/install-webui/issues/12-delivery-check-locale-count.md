@@ -10,8 +10,11 @@
 
 **模块:** `packaging/build-delivery.sh`、`packaging/tests/delivery.test.sh`
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/12-delivery-check-locale-count
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
