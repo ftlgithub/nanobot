@@ -1,5 +1,7 @@
 # 耘智管家语音栈安装手册（AI 代理版）
 
+> 说明：本文示例主机 IP 统一用 `10.0.0.10`，平台地址示例用 `10.0.0.20`（均为占位，请替换为实际环境地址）。
+
 ## 0. 用途与约定
 
 本文件供编码代理（OpenCode / Codex / Claude 等）在目标主机上执行安装、验证与排障。概念与运行方式先看 `OVERVIEW-STACK.zh-CN.md`。执行原则：
@@ -12,7 +14,7 @@
 4. 不要修改与本次任务无关的服务（尤其是 GPU0 上的 vLLM 容器）。
 5. 需要用户决策时（端口冲突、GPU 余量不足、缺少模型或镜像），先停下询问，不要自行猜测。
 
-参考部署（已实测，以 root 登录，`~` 即 `/root`）：Kylin V11，主机 IP `192.168.12.26`（原 `.58`），主程序 `~/dct-ai`，数据 `~/dct-ai/data`，TTS `/opt/nanobot-tts-linux-x64-metax-v0.4.2`，ASR `/opt/nanobot-asr-linux-x64-metax-v0.4.2`。
+参考部署（已实测，以 root 登录，`~` 即 `/root`）：Kylin V11，主机 IP `10.0.0.10`，主程序 `~/dct-ai`，数据 `~/dct-ai/data`，TTS `/opt/nanobot-tts-linux-x64-metax-v0.4.2`，ASR `/opt/nanobot-asr-linux-x64-metax-v0.4.2`。
 
 ## 1. 组件与端口
 

@@ -1,5 +1,7 @@
 # 耘智管家语音栈安装手册（人工版）
 
+> 说明：本文示例主机 IP 统一用 `10.0.0.10`，平台地址示例用 `10.0.0.20`（均为占位，请替换为实际环境地址）。
+
 ## 1. 文档信息
 
 | 项 | 内容 |
@@ -101,7 +103,7 @@ cd <交付目录>
 ```bash
 ./install-stack.sh --check                       # 只做环境检测
 ./install-stack.sh --yes --components main,tts,asr --pm2 \
-  --lan on --platform-url http://192.168.12.42    # 全自动安装
+  --lan on --platform-url http://10.0.0.20    # 全自动安装
 ```
 
 常用参数：`--components`、`--pm2`、`--prefix`、`--data-dir`、`--gw-port`、`--ws-port`、`--tts-host`、`--asr-gpu`、`--asr-port`、`--lan on|off`、`--platform-url`、`--resident pm2|manual`、`--report-dir`。完整列表见 `./install-stack.sh --help` 或 `INSTALL-WIZARD.zh-CN.md`。
@@ -140,7 +142,7 @@ export PATH="$HOME/dct-ai/bin:$PATH"
 nanobot --version      # 🐈 nanobot v0.4.2
 ```
 
-安装目录就是第一个参数，可任意指定（默认当前登录用户的 `~/dct-ai`；`.58` 以 root 登录时即 `/root` 下的 `dct-ai`）。注意程序目录与数据目录是分开的：数据目录默认 `~/.nanobot`；若希望数据也放在 `<prefix>/data`，用交互式安装指定，或启动时设 `NANOBOT_DATA_DIR=~/dct-ai/data`（`nbctl.sh` 会自动探测 `<prefix>/data`）。
+安装目录就是第一个参数，可任意指定（默认当前登录用户的 `~/dct-ai`；root 登录时 `~` 即 `/root`，安装目录为 `/root` 下的 `dct-ai`）。注意程序目录与数据目录是分开的：数据目录默认 `~/.nanobot`；若希望数据也放在 `<prefix>/data`，用交互式安装指定，或启动时设 `NANOBOT_DATA_DIR=~/dct-ai/data`（`nbctl.sh` 会自动探测 `<prefix>/data`）。
 
 也可用交互式安装（会询问安装目录、数据目录、网关与 WS 端口）：
 
@@ -244,9 +246,9 @@ ls ~/dct-extension/manifest.json
 
 | 选项 | 示例 |
 |---|---|
-| 平台地址 | `http://192.168.12.42` |
-| 网关地址 | `192.168.12.26:8765` |
-| TTS 服务地址 | `http://192.168.12.26:8081` |
+| 平台地址 | `http://10.0.0.20` |
+| 网关地址 | `10.0.0.10:8765` |
+| TTS 服务地址 | `http://10.0.0.10:8081` |
 
 5. 验证：打开平台页面，扩展面板能连上网关；点 TTS 播放能听到声音。
 
@@ -317,7 +319,7 @@ curl -s -X POST http://127.0.0.1:9100/v1/audio/transcriptions \
 
 ### 7.4 把网关转写指向语音服务
 
-编辑实例的 `config.json`（`.58` 上为 `~/dct-ai/data/config.json`），ASR 示例：
+编辑实例的 `config.json`（实例中为 `~/dct-ai/data/config.json`），ASR 示例：
 
 ```json
 "transcription": {
@@ -428,9 +430,9 @@ bash nbctl.sh stop
 
 | 选项 | 示例 |
 |---|---|
-| 平台地址 `donghuanUrls` | `http://192.168.12.42` |
-| 网关 `gatewayHost` | `192.168.12.26:8765` |
-| TTS `ttsServerUrl` | `http://192.168.12.26:8081` |
+| 平台地址 `donghuanUrls` | `http://10.0.0.20` |
+| 网关 `gatewayHost` | `10.0.0.10:8765` |
+| TTS `ttsServerUrl` | `http://10.0.0.10:8081` |
 
 ### 12.3 相关文档
 

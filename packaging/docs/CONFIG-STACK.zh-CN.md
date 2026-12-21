@@ -1,12 +1,14 @@
 # 耘智管家语音栈配置手册
 
+> 说明：本文示例主机 IP 统一用 `10.0.0.10`，平台地址示例用 `10.0.0.20`（均为占位，请替换为实际环境地址）。
+
 ## 1. 文档信息
 
 | 项 | 内容 |
 |---|---|
 | 适用版本 | 主包 v0.4.2、扩展 0.1.0、TTS-Metax v0.4.2、ASR-Metax v0.4.2（CPU STT v0.3.5 已退役） |
 | 对应安装文档 | `INSTALL-STACK.zh-CN.md`（人工版）、`INSTALL-STACK.ai.md`（AI 版） |
-| 已实测环境 | Kylin V11 (Swan25)，192.168.12.26（原 .58），2 × MetaX N260 |
+| 已实测环境 | Kylin V11 (Swan25)，2 × MetaX N260 |
 | 更新日期 | 2026-12-16 |
 
 本文只讲**安装完成后的配置**：浏览器扩展选项、模型配置、语音转写接线，以及容易遗漏的网络与常驻配置。安装步骤见上述安装文档。
@@ -35,9 +37,9 @@
 
 | 字段 | 含义 | 格式 | 示例 |
 |---|---|---|---|
-| 动环系统地址 | 扩展注入内容的平台页面地址（可多行，每行一个） | 完整 URL，含 `http://` | `http://192.168.12.42` |
-| 耘智管家网关地址 | 耘智管家网关的 WebSocket 地址 | `主机:端口`，**不带协议** | `192.168.12.26:8765` |
-| 语音合成地址（TTS） | TTS 服务地址 | 完整 URL | `http://192.168.12.26:8081`（端口与 `TTS_PORT` 一致） |
+| 动环系统地址 | 扩展注入内容的平台页面地址（可多行，每行一个） | 完整 URL，含 `http://` | `http://10.0.0.20` |
+| 耘智管家网关地址 | 耘智管家网关的 WebSocket 地址 | `主机:端口`，**不带协议** | `10.0.0.10:8765` |
+| 语音合成地址（TTS） | TTS 服务地址 | 完整 URL | `http://10.0.0.10:8081`（端口与 `TTS_PORT` 一致） |
 | 客户端标识 | 扩展在网关侧的 client id | 字母/数字/短横线 | `dct-extension`（默认） |
 | 语言 | 扩展界面语言 | 下拉选择 | 跟随系统 |
 | 主题 | 扩展主题 | 下拉选择 | 跟随系统 |
@@ -53,7 +55,7 @@
 ### 3.4 校验规则（保存失败时对照）
 
 - 平台地址必须非空，且每行都是合法 URL，否则提示地址无效。
-- 网关地址必须匹配 `主机:端口`，写成 `http://192.168.12.26:8765` 会报格式错误。
+- 网关地址必须匹配 `主机:端口`，写成 `http://10.0.0.10:8765` 会报格式错误。
 - TTS 地址可以留空，但填了就必须是合法 URL（含协议）。
 - 主机 IP 变化后，网关地址与 TTS 地址都要同步修改（扩展不会自动跟随）。
 
@@ -186,7 +188,7 @@ firewall-cmd --reload
 
 ```bash
 TTS_HOST=0.0.0.0 pm2 restart nanobot-tts --update-env
-firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.12.0/24" port port="8081" protocol="tcp" accept'
+firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="10.0.0.0/24" port port="8081" protocol="tcp" accept'
 firewall-cmd --reload
 ```
 
@@ -218,7 +220,7 @@ firewall-cmd --reload
 | 机器人名称/图标 | `agents.defaults.botName` / `botIcon` | `nanobot` / `🐈` |
 | 上下文与 token 上限 | `agents.defaults` | `contextWindowTokens`、`maxTokens` |
 | 图片支持 | `agents.defaults.supportsImages` | `true` |
-| MCP 服务 | `tools.mcpServers` | 见 `.58` 的 `fastgpt-knowledge` 示例 |
+| MCP 服务 | `tools.mcpServers` | 见实例的 `fastgpt-knowledge` 示例 |
 | Web 搜索 | `tools.web.search.provider` | `duckduckgo` |
 | 并发生成 | `tools.maxSessionMessagesPerMinute` | `6` |
 | PM2 自启 | 主机 | `pm2 startup` + `pm2 save` |
@@ -261,9 +263,9 @@ firewall-cmd --reload
 
 | 键 | 所在位置 | 示例值 |
 |---|---|---|
-| `donghuanUrls` | 扩展选项 | `http://192.168.12.42` |
-| `gatewayHost` | 扩展选项 | `192.168.12.26:8765` |
-| `ttsServerUrl` | 扩展选项 | `http://192.168.12.26:8081`（按 TTS_PORT） |
+| `donghuanUrls` | 扩展选项 | `http://10.0.0.20` |
+| `gatewayHost` | 扩展选项 | `10.0.0.10:8765` |
+| `ttsServerUrl` | 扩展选项 | `http://10.0.0.10:8081`（按 TTS_PORT） |
 | `clientId` | 扩展选项 | `dct-extension` |
 | `providers.<name>.apiBase` | config.json / WebUI | `http://localhost:33301/v1` |
 | `modelPresets.<name>.model` | config.json / WebUI | `Qwen3.6-27B-W8A8` |
@@ -271,7 +273,7 @@ firewall-cmd --reload
 | `transcription.model` | config.json | `Qwen3-ASR-0.6B` |
 | `providers.siliconflow.apiBase` | config.json | `http://localhost:9100/v1` |
 | `gateway.port` | config.json | `18790` |
-| `channels.websocket.host` | config.json | `192.168.12.26` |
+| `channels.websocket.host` | config.json | `10.0.0.10` |
 | `channels.websocket.port` | config.json | `8765` |
 
 ## 11. 相关文档

@@ -216,9 +216,13 @@ for f in "$ROOT"/packaging/webui/server/*.py; do
   [ -f "$f" ] || continue
   cp "$f" "$OUT/webui/server/$(basename "$f")"
 done
+# Docs that stay in the repo as internal verification/rehearsal/vendor evidence
+# are not packaged into the customer delivery.
+internal_docs=" INSTALL-WEBUI-KYLIN-VERIFY.zh-CN.md REHEARSAL-FULL-REINSTALL.zh-CN.md VENDOR-METAX-HOST-HANG.md VENDOR-METAX-TTS-DEPLOY.md VLLM-OMNI-VERIFY.zh-CN.md "
 for f in "$ROOT"/packaging/docs/*.md; do
   [ -f "$f" ] || continue
   base="$(basename "$f")"
+  case "$internal_docs" in *" $base "*) continue ;; esac
   case "$base" in
     交付说明.md|测试验收指南.zh-CN.md) cp "$f" "$OUT/$base" ;;
     测试交付说明.md) cp "$f" "$OUT/main/测试交付说明.md" ;;
