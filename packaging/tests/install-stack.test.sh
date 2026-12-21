@@ -829,6 +829,21 @@ check "driver install rerun never skipped" '! grep -q "\"state\":\"skipped\"" "$
 check "driver install rerun kept" 'grep -Fq "\"kept\":[\"main\",\"config\"]" "$OUT"'
 check "driver install rerun no main run" '! grep -q "\"id\":\"main\",\"state\":\"running\"" "$OUT"'
 
+# WebUI server cd's into webui/ before invoking install-stack.sh; flat delivery
+# packages live under main/ and voice/ beside the script, so lookup must not
+# depend on the server's cwd (real-host regression, item 11).
+FLAT="$T/flat-delivery"
+mkdir -p "$FLAT/main" "$FLAT/webui"
+cp "$WIZ" "$REPO/packaging/install-stack-driver.sh" "$REPO/packaging/install-voice.sh" "$FLAT/"
+cp "$DLV/nanobot-offline-linux-x64-v0.4.2.tar.gz" "$FLAT/main/"
+reset_case driver-install-flat-delivery
+export FAKE_HEALTH_ALWAYS=1
+flat_rc=0
+( cd "$FLAT/webui" && bash "$FLAT/install-stack.sh" --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18861 --ws-port 18862 --report-dir "$CASE/report" < /dev/null > "$OUT" 2> "$CASE/err" ) || flat_rc=$?
+echo "$flat_rc" > "$CASE/rc"
+check "driver install flat delivery from webui cwd exits 0" '[ "$flat_rc" = 0 ]'
+check "driver install flat delivery finds main/ beside script" 'grep -q "\"id\":\"main\",\"state\":\"done\"" "$OUT" && grep -Fq "main/nanobot-offline-linux-x64-v0.4.2.tar.gz" "$OUT" && grep -q "\"exit_code\":0" "$OUT"'
+
 reset_case driver-install-retry
 touch "$T/fail_once"
 check "driver install retry exits 0" '[ "$(run_driver_cmds "$CMD_RETRY" --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18843 --ws-port 18844 --report-dir "$CASE/report")" = 0 ]'
