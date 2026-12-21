@@ -10,8 +10,11 @@
 
 **模块:** `packaging/install-stack-driver.sh`、`packaging/tests/install-stack.test.sh`
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/13-driver-purge-step-detail
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
