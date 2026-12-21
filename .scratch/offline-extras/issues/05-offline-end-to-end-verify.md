@@ -4,7 +4,8 @@
 
 **Blocked by:** 04 — `build-extras.sh` + 发版记录
 
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 - [ ] Linux：docker 容器（`--platform linux/amd64 --network none`）装主包 + extras，脚本退出码 0
 - [ ] macOS：干净 HOME 装主包 + extras，脚本退出码 0
