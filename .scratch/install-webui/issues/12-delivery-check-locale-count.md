@@ -12,17 +12,17 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/12-delivery-check-locale-count
 
-> ✅
-**Status:** review-approved
+> 🚀
+**Status:** ready-to-merge
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/13
 
-- [ ] `LANG=zh_CN.UTF-8` / `LC_ALL=zh_CN.UTF-8` 等非 C locale 下执行 `--check`，顶层、`main/`、`voice/` 三处报告的已校验文件数分别等于各自 `SHA256SUMS` 的条目数，不再出现 0。
-- [ ] `LC_ALL=C` 下计数与现在一致（基线不回归）。
-- [ ] 校验失败语义不变：任一文件被篡改或缺失时 `--check` 非 0 并以失败退出，失败行照常打印。
-- [ ] 新增用例可重复且不依赖本机已装中文 locale：用桩 `sha256sum` / `shasum` 产生本地化成功输出（或以可注入的环境/locale 覆盖）断言计数，同时保留 C locale 用例。
-- [ ] 不改交付清单内容、产物、必需文件判定与 `--check` 之外的构建行为；不新增依赖。
+- [x] `LANG=zh_CN.UTF-8` / `LC_ALL=zh_CN.UTF-8` 等非 C locale 下执行 `--check`，顶层、`main/`、`voice/` 三处报告的已校验文件数分别等于各自 `SHA256SUMS` 的条目数，不再出现 0。
+- [x] `LC_ALL=C` 下计数与现在一致（基线不回归）。
+- [x] 校验失败语义不变：任一文件被篡改或缺失时 `--check` 非 0 并以失败退出，失败行照常打印。
+- [x] 新增用例可重复且不依赖本机已装中文 locale：用桩 `sha256sum` / `shasum` 产生本地化成功输出（或以可注入的环境/locale 覆盖）断言计数，同时保留 C locale 用例。
+- [x] 不改交付清单内容、产物、必需文件判定与 `--check` 之外的构建行为；不新增依赖。
 
 **Part of:** `.scratch/install-webui/spec.md`
 
@@ -45,12 +45,11 @@
 
 ## 交接
 
-- 阶段：review → qa
-- 结论：review APPROVE（建议），无 Blocker；PR #13 head `05f5dfb46`（base `sync/v0.4.2`），review `6434342434` COMMENTED、0 inline，review-gate 0 unresolved pass
-- 改动面：2 文件 +90/−9，全在票面模块 `packaging/build-delivery.sh`、`packaging/tests/delivery.test.sh`；PR diff 无票面文件、无 scope creep、无新依赖；2 commits（test-first + fix）
-- 验证：隔离 worktree `bash packaging/tests/delivery.test.sh` PASS=19 FAIL=0、`bash packaging/tests/install-stack.test.sh` PASS=219 FAIL=0（与 worker 回报一致）；反证 ×2 均承重且恢复复绿；桩 locale 输出与篡改 fail-closed 逐条核对
-- 线程：PR #13 reviews 1 COMMENTED / comments 0 / unresolved threads 0 / CI checks 0（head 复测留 merge-butler）
-- 风险：无 P0/P1/P2；唯一小问题为桩本地化分支不可达（不阻塞，见 Review Digest）；无新增依赖，项目级 pytest 环境未装按打包测试约定跑两套全量
+- 阶段：qa → merge
+- 结论：QA PASS_WITH_RISK（full，5/5）；PR #13 head `05f5dfb46`，Kylin 真实 zh_CN locale 下顶层 35 / main 3 / voice 3 计数与清单条目相等，C locale 基线一致，篡改/缺失 fail-closed
+- 独立复测：见下方 `## QA Evidence`；证据目录 `~/.orca/bots/qa-butler/evidence/qa-iw12-05f5dfb46/`
+- 线程/门禁：PR #13 OPEN / MERGEABLE / CLEAN，reviews 1 COMMENTED、inline 0、comments 0、checks 0；与 `origin/sync/v0.4.2 c616154e3` merge-tree 无冲突
+- 遗留风险：桩本地化成功文本分支修复后不可达（测试钉住外层 locale 独立性）；de_DE 仅 stub 覆盖（Kylin 无 de_DE locale）；无 CI checks
 - 链接：https://github.com/ftlgithub/nanobot/pull/13
 - QA: full
 
@@ -65,3 +64,23 @@ risks: 仅 packaging 模块修复；项目级 pytest 环境未安装，按既有
 questions: 无
 poteto: poteto-mode, playbooks/bug-fix, principle-prove-it-works, principle-test-behavior-not-implementation, principle-model-the-domain, principle-fix-root-causes, principle-laziness-protocol, principle-sequence-verifiable-units, deslop
 design-delta: n/a（票面 Design: n/a）
+
+## QA Evidence
+
+- run 1797822609 · head `05f5dfb46` · 2026-12-21 11:20 CST
+- **结论：** PASS_WITH_RISK
+- **范围：** full（PR #13 2 文件 +90/−9：`packaging/build-delivery.sh` 6 行替换 + `packaging/tests/delivery.test.sh` +84/−3；`qa-tier.sh suggest` T1 `review_suggest_not_smoke(full)` → 交接 `QA: full` 只升不降取 full，3600s 预算）
+- MR：https://github.com/ftlgithub/nanobot/pull/13 `OPEN` / `MERGEABLE` / `CLEAN`，head `05f5dfb46` 与 REST / ls-remote 一致；reviews 1 COMMENTED、inline 0、comments 0、checks 0；与 `origin/sync/v0.4.2 c616154e3` merge-tree 无冲突
+
+| # | 验收标准 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 非 C locale 下 `--check` 顶层/main/voice 三处计数等于各自 SHA256SUMS 条目数，不出现 0 | ✅ | Kylin 真实 zh_CN.utf8（GNU coreutils 原始 `sha256sum -c` 输出「成功」，`: OK$` 行数 0；base 脚本复现「0 个文件」）；head `LC_ALL=zh_CN.UTF-8` 与 `LANG=zh_CN.UTF-8` 均输出 `35 个文件按顶层 SHA256SUMS 校验；main/ 3 个，voice/ 3 个按各自 SHA256SUMS 校验`，rc0，与 fixture 三级清单行数 35/3/3 相等；stub 覆盖 de_DE 等非 C locale（`kylin-real-locale-check.log`/`kylin-tamper-missing.log`/`delivery-test-*.log`） |
+| 2 | `LC_ALL=C` 下计数与基线一致（不回归） | ✅ | Kylin `LC_ALL=C` head 输出 35/3/3 等于清单条目；base 脚本 C 输出 35；base/head 构建的交付树与三级 SHA256SUMS `diff -r` 逐字节一致（`kylin-real-locale-check.log`/本地 fixture 对比） |
+| 3 | 篡改/缺失 fail-closed：`--check` 非 0、失败行照常打印 | ✅ | zh_CN 下顶层 `install-stack.sh` 篡改 → rc1 打印 `./install-stack.sh: FAILED` + `SHA256SUMS 校验失败`；顶层清单同步更新后嵌套 `main/nanobot-extras...tar.gz` 篡改 → rc1 打印嵌套 `FAILED` + `SHA256SUMS 校验失败：.../main`；缺 `voice/dct-nanobot.zip` → rc1「缺少包文件」；缺 `webui/app/app.js` → rc1「缺少必需文件」（`kylin-tamper-missing.log`/`kylin-nested-tamper.log`） |
+| 4 | 新增用例可重复且不依赖本机中文 locale（桩哈希工具本地化输出 + 保留 C 用例） | ✅ | `delivery.test.sh` 连续 2 次 19/0；用例用 `hash-stub` 按调用 locale 输出 `成功/失败`，`env -u LC_ALL -u LC_MESSAGES -u LANG` 驱动 sha256sum/shasum × zh_CN/de_DE，并保留 C locale 断言；反证：去掉两处 `LC_ALL=C` → 18/1（恰 non-C 计数红）；报告退回仅顶层计数 → 17/2（C 与 non-C 均红）；还原 19/0（`qa12-cp1-remove-lc.log`/`qa12-cp2-top-only.log`） |
+| 5 | 不改清单内容/产物/必需文件判定/`--check` 之外构建行为；不新增依赖 | ✅ | diff 仅 `verify_manifest` 两处 `LC_ALL=C` 与 `check_delivery` 报告三处计数（`verify_manifest` 仅被 `check_delivery` 调用）；独立合成 fixture base vs head 构建产物/清单逐字节一致；`bash -n` 通过；`install-stack.test.sh` 219/0；无新增依赖 |
+
+### 遗留风险
+- 小问题（Review 已记）：修复后 hash 命令被强制 `LC_ALL=C`，测试桩的「本地化成功文本」分支不再可达；测试实际钉住「外层 locale 不影响计数」。
+- Kylin 无 de_DE 实装 locale，de_DE 仅通过 stub 用例验证（与 zh_CN 同一机制；zh_CN 已真机实 locale 验证）；无 CI checks（0）。
+- 证据目录：`~/.orca/bots/qa-butler/evidence/qa-iw12-05f5dfb46/`（`SUMMARY.md`、`delivery-test-1/2.log`、`install-stack-test.log`、`kylin-real-locale-check.log`、`kylin-tamper-missing.log`、`kylin-nested-tamper.log`、`qa12-cp1-remove-lc.log`、`qa12-cp2-top-only.log`、`qa12-pr13.diff`、`pr13.json`）；隔离 worktree `/Users/ftl/.qa-nanobot-iw12-05f5dfb46` @ `05f5dfb46`
