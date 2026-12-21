@@ -4,7 +4,8 @@
 
 **Blocked by:** 02 — extras 资产 staging + 预编内部 wheel
 
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 **载体划分**
 - [ ] `installer.py`（纯 stdlib，任意 Python 3 可跑）：承载全部安装逻辑
