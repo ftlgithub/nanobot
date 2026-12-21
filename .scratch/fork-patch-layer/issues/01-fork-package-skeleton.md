@@ -18,11 +18,13 @@
 **Status:** in-progress
 **Assignee:** @me
 
-- [ ] 创建 `nanobot/fork/__init__.py`，导出占位公共 API（`parse_nav_marker`、`mask_llm_error` 先声明为待实现占位）
-- [ ] 创建空模块 `nanobot/fork/navigation.py`、`llm_error.py`、`cors.py`、`user_session.py`（可先空文件或 docstring）
-- [ ] `git config rerere.enabled true` 已生效（`git config rerere.enabled` 返回 true）
-- [ ] `python -c "import nanobot.fork"` 无报错
-- [ ] ruff 对 `nanobot/fork/` 无错误
+**MR:** https://github.com/ftlgithub/nanobot/pull/15 head `5cb1bac3a`（base `sync/v0.4.2`）
+
+- [x] 创建 `nanobot/fork/__init__.py`，导出占位公共 API（`parse_nav_marker`、`mask_llm_error` 先声明为待实现占位）
+- [x] 创建空模块 `nanobot/fork/navigation.py`、`llm_error.py`、`cors.py`、`user_session.py`（可先空文件或 docstring）
+- [x] `git config rerere.enabled true` 已生效（`git config rerere.enabled` 返回 true）
+- [x] `python -c "import nanobot.fork"` 无报错
+- [x] ruff 对 `nanobot/fork/` 无错误
 
 ## Owner 裁定
 
@@ -31,8 +33,21 @@
 
 ## 交接
 
-- 阶段：spec → human
-- 结论：转 `needs-decision`。退回原因：Design 门禁——票面与 `.scratch/fork-patch-layer/spec.md` 均缺 `**Surface:**` / `**Design:**`（提交 ec4d40291）。
-- 分诊：无模糊验收词、`Blocked by: None` 正确、范围未跨独立验收行为，不属可自动补的三类；票面无 `## Owner 裁定` 段，不适用「已裁定待 Spec 补产物」例外。
-- 需要谁定：请 owner 在票面写 `## Owner 裁定`，裁定本票 Surface（`backend` 或 `ui`）与 Design（`backend` → `n/a`；`ui` → 指定已冻结设计产物 `<path> @ <sha>` 并批准）。
-- 后续：裁定后由 Spec 补票面与 spec 的 Surface/Design，过 Design 门禁后回 `ready-for-agent`。
+- 阶段：dev → review
+- 结论：worker 完成，PR #15 已开（head `5cb1bac3a`，base `sync/v0.4.2`）；`nanobot/fork/__init__.py` 导出 `parse_nav_marker`/`mask_llm_error`，补 `cors.py`、`user_session.py` 骨架与 `tests/fork/test_package.py`，`rerere.enabled=true`
+- 验证：tests/fork/ 37 passed、import/exports OK、ruff check nanobot/fork/ clean；全量 pytest 2 failed / 12183 passed / 9 errors 均为既有环境问题
+- 遗留：`docs/fork-integration.md` 旧说明及 `get_user_map`/CORS/`FORK-HOOK` 由后续票 04–06 收口
+- 线程：PR #15 reviewThreads 0、reviews 0
+- 链接：https://github.com/ftlgithub/nanobot/pull/15
+
+## Worker Report
+
+status: done
+branch: feat/01-fork-package-skeleton
+mr: https://github.com/ftlgithub/nanobot/pull/15
+tests: tests/fork/ 37 passed; python -c "import nanobot.fork" OK with exports parse_nav_marker/mask_llm_error; git config rerere.enabled=true; ruff check nanobot/fork/ clean; full pytest -q -n 4 --dist loadfile: 2 failed, 12183 passed, 78 skipped, 9 errors (pre-existing env: codex timeout 45 vs 90, benchmark no uv.lock, tui_wheels .gitkeep x8, third-party linkpreview tests shadow x1; after removing linkpreview tests dir test_fork_navigation_dispatch.py = 3 passed)
+acceptance: [x] nanobot/fork/__init__.py re-exports parse_nav_marker + mask_llm_error; [x] navigation.py/llm_error.py already existed in base, added cors.py/user_session.py docstring skeletons; [x] git config rerere.enabled=true; [x] python -c "import nanobot.fork" succeeds; [x] ruff check nanobot/fork/ clean
+risks: docs/fork-integration.md still says __init__.py has no public re-exports and cors.py/user_session.py were removed for v0.4.2; ticket 06 should reconcile docs. Design contract §1 lists get_user_map/CORS_ALLOW_ALL/cors_header as __init__ exports, left to tickets 04/05 per ticket-01 scope.
+questions: none
+tdd: tests/fork/test_package.py first failed with AttributeError for nanobot.fork.parse_nav_marker/mask_llm_error and ModuleNotFoundError for nanobot.fork.cors; after re-exports + skeleton modules tests/fork/ = 37 passed and import/ruff/rerere seams pass.
+design-delta: 通过 — §1 __init__.py re-export parse_nav_marker/mask_llm_error, navigation.py/llm_error.py 既有实现未改, cors.py/user_session.py 按票面建空骨架（公开 API 留给票 04/05）; 通过 — §2 parse_nav_marker/mask_llm_error 契约经既有测试与包级导出验证; 未覆盖 — §2 其余 get_user_map/cors_header、§3 FORK-HOOK、§4 全量基线（属后续票/既有环境失败）; 通过 — §5 无新依赖、未改行为。
