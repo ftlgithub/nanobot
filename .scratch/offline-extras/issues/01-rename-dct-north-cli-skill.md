@@ -12,8 +12,11 @@
 
 **测试 seam:** `SkillsLoader(workspace).list_skills()` 含 `cli-app-dct-north-cli` 且无 `dct-north-cli` 重复条目；`run_cli_app(name="dct-north-cli")` 仍可调用（app 名不变）。
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/01-rename-dct-north-cli-skill
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 - [ ] 目录改名：`<workspace>/skills/dct-north-cli/` → `<workspace>/skills/cli-app-dct-north-cli/`
 - [ ] 同步改 SKILL.md 的 `name:` 字段为 `cli-app-dct-north-cli`
