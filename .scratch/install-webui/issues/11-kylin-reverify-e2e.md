@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/11-kylin-reverify-e2e
 
-> 🟡
-**Status:** in-progress
+> 🟣
+**Status:** in-review
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/12
