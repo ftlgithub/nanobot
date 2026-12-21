@@ -10,8 +10,11 @@
 
 **模块:** `packaging/build/`、`packaging/docs/`、`packaging/webui/`、`packaging/tests/`
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/11-kylin-reverify-e2e
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
