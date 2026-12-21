@@ -12,8 +12,8 @@
 
 **测试 seam:** 运行中的 `POST http://127.0.0.1:8081/v1/audio/speech` 返回可播放音频（非空、时长/采样率正常）；`packaging/build-tts.sh` 产出的 tarball 含 `BUILD-INFO.txt` 且 `SHA256SUMS` 校验通过。
 
-> 🔵
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 - [ ] 服务源码取自 `chrome-extension/tts-server/` 现状（含 `main.py` + helper 模块）
 - [ ] 运行环境重建为 standalone Python + wheels（conda 1.7GB 不可直接搬；与主包同款做法）
