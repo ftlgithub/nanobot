@@ -4,7 +4,8 @@
 
 **Blocked by:** 01 — skill 改名对齐
 
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 - [ ] `packaging/extras/assets/wheels/`：从本地源码预编 `dct-north-cli` 与 `cli-anything-asset-historical-data` 的 wheel（`--no-deps`，因依赖 click/rich 已在主包核心）
 - [ ] `packaging/extras/assets/cli-apps/chart/`：拷贝 chart 脚本目录（纯 Python 脚本）
