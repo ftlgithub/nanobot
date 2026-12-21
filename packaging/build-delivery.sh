@@ -66,12 +66,12 @@ sha256_file() {
 verify_manifest() {
   local dir="$1" output
   if command -v sha256sum >/dev/null 2>&1; then
-    output="$(cd "$dir" && sha256sum -c SHA256SUMS 2>&1)" || {
+    output="$(cd "$dir" && LC_ALL=C sha256sum -c SHA256SUMS 2>&1)" || {
       printf '%s\n' "$output" >&2
       die "SHA256SUMS 校验失败：$dir"
     }
   else
-    output="$(cd "$dir" && shasum -a 256 -c SHA256SUMS 2>&1)" || {
+    output="$(cd "$dir" && LC_ALL=C shasum -a 256 -c SHA256SUMS 2>&1)" || {
       printf '%s\n' "$output" >&2
       die "SHA256SUMS 校验失败：$dir"
     }
@@ -121,7 +121,7 @@ required_files=(
 )
 
 check_delivery() {
-  local rel missing=0 count
+  local rel missing=0 count main_count voice_count
   [ -d "$OUT" ] || die "交付目录不存在：$OUT"
   for rel in "${required_files[@]}"; do
     [ -f "$OUT/$rel" ] || {
@@ -140,9 +140,9 @@ check_delivery() {
     grep -Fq "  ./$rel" "$OUT/SHA256SUMS" || die "SHA256SUMS 未覆盖 $rel"
   done
   count="$(verify_manifest "$OUT")"
-  verify_manifest "$OUT/main" >/dev/null
-  verify_manifest "$OUT/voice" >/dev/null
-  printf 'OK: %s 校验通过（%s 个文件按顶层 SHA256SUMS 校验）\n' "$OUT" "$count"
+  main_count="$(verify_manifest "$OUT/main")"
+  voice_count="$(verify_manifest "$OUT/voice")"
+  printf 'OK: %s 校验通过（%s 个文件按顶层 SHA256SUMS 校验；main/ %s 个，voice/ %s 个按各自 SHA256SUMS 校验）\n' "$OUT" "$count" "$main_count" "$voice_count"
 }
 
 if [ "$CHECK" = 1 ]; then

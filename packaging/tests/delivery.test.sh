@@ -16,6 +16,78 @@ ok()  { PASS=$((PASS + 1)); echo "ok   $*"; }
 bad() { FAIL=$((FAIL + 1)); echo "FAIL $*"; }
 check() { if eval "$2"; then ok "$1"; else bad "$1 :: $2"; fi; }
 
+BASH_BIN="$(command -v bash)"
+REAL_SHA256SUM="$(command -v sha256sum || true)"
+REAL_SHASUM="$(command -v shasum || true)"
+STUB="$T/stub"
+mkdir -p "$STUB"
+cat > "$STUB/hash-stub" <<'EOF'
+#!/bin/bash
+# Minimal sha256sum/shasum stand-in. Emits localized success text whenever the
+# calling locale is not C, so count assertions do not depend on host catalogs.
+set -u
+manifest=""
+for arg in "$@"; do manifest="$arg"; done
+[ -n "$manifest" ] || exit 2
+
+case "${0##*/}" in
+  sha256sum)
+    if [ -n "${REAL_SHA256SUM:-}" ]; then hash_cmd=("$REAL_SHA256SUM")
+    elif [ -n "${REAL_SHASUM:-}" ]; then hash_cmd=("$REAL_SHASUM" -a 256)
+    else exit 127; fi
+    ;;
+  shasum)
+    if [ -n "${REAL_SHASUM:-}" ]; then hash_cmd=("$REAL_SHASUM" -a 256)
+    elif [ -n "${REAL_SHA256SUM:-}" ]; then hash_cmd=("$REAL_SHA256SUM")
+    else exit 127; fi
+    ;;
+  *) exit 127 ;;
+esac
+
+loc="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
+case "$loc" in
+  C|POSIX) ok="OK"; bad="FAILED" ;;
+  *) ok="成功"; bad="失败" ;;
+esac
+
+status=0
+while IFS= read -r line || [ -n "$line" ]; do
+  [ -n "$line" ] || continue
+  expected="${line%% *}"
+  file="${line#*  }"
+  digest=""
+  if [ -f "$file" ]; then
+    out="$("${hash_cmd[@]}" "$file" 2>/dev/null)" && digest="${out%% *}"
+  fi
+  if [ "$digest" = "$expected" ]; then
+    printf '%s: %s\n' "$file" "$ok"
+  else
+    printf '%s: %s\n' "$file" "$bad"
+    status=1
+  fi
+done < "$manifest"
+exit "$status"
+EOF
+chmod +x "$STUB/hash-stub"
+
+for tool in sha256sum shasum; do
+  dir="$T/path-$tool"
+  mkdir -p "$dir"
+  for cmd in dirname grep head cut; do ln -s "$(command -v "$cmd")" "$dir/$cmd"; done
+  ln -s "$STUB/hash-stub" "$dir/$tool"
+done
+
+run_stub_check() {
+  env -u LC_ALL -u LC_MESSAGES -u LANG "$2" \
+    PATH="$T/path-$1" \
+    REAL_SHA256SUM="$REAL_SHA256SUM" REAL_SHASUM="$REAL_SHASUM" \
+    "$BASH_BIN" "$BUILDER" --check --out "$3" >"$4" 2>&1
+}
+
+assert_counts() {
+  grep -Fq "${ROOT_COUNT} 个文件按顶层 SHA256SUMS 校验；main/ ${MAIN_COUNT} 个，voice/ ${VOICE_COUNT} 个按各自 SHA256SUMS 校验" "$1"
+}
+
 ART="$T/artifacts"
 OUT="$T/out"
 mkdir -p "$ART/main" "$ART/voice"
@@ -54,7 +126,16 @@ check "top manifest lists all package files and docs" \
 check "nested package manifests cover packages" \
   'grep -Fq "  nanobot-offline-linux-x64-v${VERSION}.tar.gz" "$OUT/main/SHA256SUMS" && grep -Fq "  nanobot-offline-macos-arm64-v${VERSION}.tar.gz" "$OUT/main/SHA256SUMS" && grep -Fq "  nanobot-tts-linux-x64-metax-v${VERSION}.tar.gz" "$OUT/voice/SHA256SUMS"'
 check "delivery check mode verifies manifests" \
-  'bash "$BUILDER" --check --out "$OUT" > "$T/check.out" 2>&1'
+  'LC_ALL=C bash "$BUILDER" --check --out "$OUT" > "$T/check.out" 2>&1'
+ROOT_COUNT="$(grep -c . "$OUT/SHA256SUMS")"
+MAIN_COUNT="$(grep -c . "$OUT/main/SHA256SUMS")"
+VOICE_COUNT="$(grep -c . "$OUT/voice/SHA256SUMS")"
+check "check mode reports counts for every manifest in C locale" \
+  'assert_counts "$T/check.out"'
+check "check mode reports counts for every manifest in non-C locales" \
+  'rc=0; for tool in sha256sum shasum; do for loc in LC_ALL=zh_CN.UTF-8 LANG=zh_CN.UTF-8 LC_ALL=de_DE.UTF-8; do run_stub_check "$tool" "$loc" "$OUT" "$T/check-$tool-locale.out" || rc=1; assert_counts "$T/check-$tool-locale.out" || rc=1; done; done; [ "$rc" = 0 ]'
+check "check mode stays fail-closed under a localized stub after tampering" \
+  'cp -R "$OUT" "$T/tampered" && printf x >> "$T/tampered/install-stack.sh" && ! run_stub_check sha256sum LC_ALL=zh_CN.UTF-8 "$T/tampered" "$T/tamper-locale.out" && grep -Fq "./install-stack.sh" "$T/tamper-locale.out" && grep -Fq "SHA256SUMS 校验失败" "$T/tamper-locale.out"'
 check "in-place refresh keeps packages and updates scripts" \
   'touch "$T/marker"; bash "$BUILDER" --out "$OUT" > "$T/refresh.out" 2>&1 && cmp -s "$ART/main/nanobot-extras-v${VERSION}.tar.gz" "$OUT/main/nanobot-extras-v${VERSION}.tar.gz" && bash "$BUILDER" --check --out "$OUT" >/dev/null 2>&1'
 check "delivery note mentions protocol, already_ready and three extension values" \
@@ -63,8 +144,8 @@ check "delivery note documents macOS arm64 main package" \
   'grep -Fq "macOS arm64" "$OUT/交付说明.md" && grep -Fq "nanobot-offline-macos-arm64-v${VERSION}.tar.gz" "$OUT/交付说明.md"'
 check "build rejects missing artifacts source" \
   '! bash "$BUILDER" --out "$T/missing" --artifacts "$T/no-such-artifacts" > "$T/missing.out" 2>&1'
-check "check mode fails after tampering" \
-  'printf x >> "$OUT/install-stack.sh"; ! bash "$BUILDER" --check --out "$OUT" > "$T/tamper.out" 2>&1'
+check "check mode fails after tampering and prints the failure line" \
+  'printf x >> "$OUT/install-stack.sh"; ! LC_ALL=C bash "$BUILDER" --check --out "$OUT" > "$T/tamper.out" 2>&1 && grep -Fq "./install-stack.sh" "$T/tamper.out" && grep -Fq "SHA256SUMS 校验失败" "$T/tamper.out"'
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"
