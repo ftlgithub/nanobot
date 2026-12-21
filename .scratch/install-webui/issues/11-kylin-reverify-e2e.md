@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/11-kylin-reverify-e2e
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/12
@@ -36,12 +36,24 @@
 - 2026-12-20 当前网络 192.168.2.138 到 192.168.12.26 的 ping/nc/ssh 全部超时；等周一 Kylin 恢复后再解除 hold 派工，避免空转。
 - 派工前先确认网络可达；若仍不可达，回报 blocked 交 owner，不改验收标准。
 
+## Review Digest
+- 改动面：`packaging/docs/INSTALL-WEBUI-KYLIN-VERIFY.zh-CN.md`（新增 158 行：安装/卸载逐屏、PM2/dump 对照、复制/报告/日志/退出、问题与证据索引）、`packaging/tests/install-stack.test.sh`（+15：`driver-install-flat-delivery` 从 webui/ cwd 验 flat 交付 main/ 查找）
+- 风险点：09 预构建交付包过期致真机安装失败（已定位 item 98 修复 + 刷新包复验）；共享 PM2 主机上的隔离；purge 步骤详情文案 P3
+- 建议先测：Kylin 8091 刷新交付包后完整安装→卸载一轮，核对 21 个 PM2 应用与 dump.pm2 哈希不变、12 屏对照原型、复制/报告/日志/退出；从 webui/ cwd 启动 flat 交付
+- 已知未覆盖：`build-delivery --check` 中文 locale 计数显示 0（P3、拆 item）；`driver_step_detail()` purge 详情固定列 4 目录与实际选择不符（P3、拆 item）；真机脚手架已清理不可重放，靠证据留档
+- 验证：隔离 worktree @ `534fbf7cb` 四套全绿（install-stack 221/0、delivery 16/0、test_http py3.12 45/45、test_state 43/43）；反证删 `install-stack.sh:1119` 的 `$SCRIPT_DIR/main|voice` → 恰 2 红（219/2）承重；review `6434228115` COMMENTED、0 inline
+- QA 建议：full（非测试文档 158 行 > T0；真机流程 + 共享 PM2 主机隔离，需按证据复核）
+
 ## 交接
 
-- 2026-12-20 由 09（item #82 owner 裁定）拆出：09 已完成的本地交付/测试证据保留在 09 与 PR #11；真机验收债务由本票周一 Kylin 恢复后单独处理。当前 `hold`，解除后改 `ready-for-agent` 派工。
-- 2026-12-21 09:20 owner 指令（chief 转达）：Kylin 已恢复可达。`ssh kylin11`（root@192.168.12.26，key 登录）实测成功（Kylin V11，`localhost.localdomain`）；8090/8091 空闲。主机当前 PM2 有多套应用（含 nanobot-gateway / nanobot-tts 等），操作前先保存 `pm2 dump`/应用清单基线，确认安装+卸载流程不破坏其他 PM2 应用与既有数据；若与验收前提冲突或不可安全执行，回报 blocked 交 owner，不改验收标准。
-- 2026-12-21 收口（dev → in-review）：worker `ctx_7562fc96457f` 完成，PR #12 head `534fbf7cb`（base `sync/v0.4.2`）。Kylin 8091 真机复验：09 预构建交付包因 `install-stack.sh` 早于 `$SCRIPT_DIR/main` 修复首次安装失败，已按当前基线用 `build-delivery.sh` 刷新交付包后复验通过——安装探针 53/53、卸载 38/38，21 个既有 PM2 应用与 `dump.pm2` sha 前后不变，既有服务健康保持，12 屏对照原型、复制/报告下载/日志/退出无残留均通过，测试脚手架已清理。新增 flat-delivery 回归测试与验证记录 `packaging/docs/INSTALL-WEBUI-KYLIN-VERIFY.zh-CN.md`；证据目录 `/Users/ftl/.orca/bots/qa-butler/evidence/kylin-iw11-20261221/`。测试：`install-stack.test.sh` 221/0、`delivery.test.sh` 16/0、`test_http.py` 45/45、`test_state.mjs` 43/43。
-- 遗留待 owner 决定（已建 item）：是否从当前基线重出并替换 09 交付包产物；两个 P3（卸载执行屏 purge 步骤详情固定列 4 目录、`build-delivery --check` 中文 locale 计数显示 0）的去向。
+- 阶段：review → qa
+- 结论：review APPROVE（建议），无 Blocker、无建议修；PR #12 head `534fbf7cb`（base `sync/v0.4.2`），review `6434228115` COMMENTED、0 inline 线程，review-gate 0 unresolved pass
+- 改动面：2 文件 +173/−0，全在票面模块 `packaging/docs/`、`packaging/tests/`；无票面文件、无 scope creep、无新依赖
+- 验证：证据目录 `~/.orca/bots/qa-butler/evidence/kylin-iw11-20261221/`（211 文件）：探针安装 53/53、卸载 38/38（0 失败/0 跳过）；dump.pm2 SHA256 `43c41bcf…` 实测一致、PM2 21→21 逐字段 equal；报告解码后逐字节相等（`d5aa6635…`/`da7d9512…`）、日志 71/71 与 16/16 逐行一致；静态审计 15 token 与原型一致、无新增颜色/外链；本地四套测试全绿 + 反证承重
+- 线程：PR #12 reviews 1 COMMENTED / comments 0 / unresolved threads 0 / CI checks 0（head 复测留 merge-butler）
+- 风险：无 P0/P1/P2；P3 三项（交付包重出、purge 详情文案、`--check` 中文计数）已拆 item/记录；卸载原型 scratch 副本与仓库副本仅差 item 99 的 `/root/dct-ai`→`~/dct-ai` 文案，无新 token/控件
+- 链接：https://github.com/ftlgithub/nanobot/pull/12 / 验证文档 `packaging/docs/INSTALL-WEBUI-KYLIN-VERIFY.zh-CN.md`
+- QA: full
 
 ## Worker Report
 
