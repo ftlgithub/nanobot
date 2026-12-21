@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/13-driver-purge-step-detail
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/14 head `92b26a7be`（base `sync/v0.4.2`）
@@ -45,7 +45,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - 结论：QA PASS_WITH_RISK（full，5/5）；PR #14 head `92b26a7be`，purge 步骤详情按 `UNINSTALL_PURGE` + `--purge-data` 推导；独立探针 11 场景逐项断言「详情声称删除目录 == 实际消失目录」；独立复测见下方 `## QA Evidence`
 - 独立复测：隔离 worktree @ `92b26a7be` install-stack 240/0、delivery 16/0、test_http 45 OK、test_state 43/0；反证 CP-A 旧固定四目录文案→226/14、CP-B 去 nested 保留守卫→238/2 + 探针 9/11、CP-C 外部数据不标删除→238/2 + 探针 8/11，均承重
 - 线程/门禁：PR #14 OPEN / MERGEABLE / CLEAN，head `92b26a7be` 与 ls-remote 一致；reviews 1 COMMENTED、inline/threads 0、comments 0、checks 0；与 `origin/sync/v0.4.2 30dc8c188` merge-tree 无冲突
@@ -83,3 +83,7 @@ design-delta: n/a
 
 **证据：** `~/.orca/bots/qa-butler/evidence/qa-iw13-92b26a7be/`（`SUMMARY.md`、`install-stack-head.log` 240/0、`delivery-head.log` 16/0、`http-head.log` 45 OK、`state-head.log` 43/0、`probe-head.log` 11/11 `qa13_probe.py`、`cpA.log` 226/14、`cpB.log` 238/2 + `probe-cpB.log` 9/11、`cpC.log` 238/2 + `probe-cpC.log` 8/11、`ui-state-probe.log`、`pr14.json`/`pr14-threads.json`/`pr14.diff`）；隔离 worktree `/Users/ftl/.qa-nanobot-iw13-92b26a7be` @ `92b26a7be`（反证 cpA/B/C 同名 worktree）
 **遗留风险：** 票面 #4 字面「数据目录不在本栈内标『保留』」与真实 `purge_files()` 删除外部数据不一致，实现据实标「删除（路径）」（避免误导操作员，独立探针已验详情==实际消失目录），建议后续改票/spec 措辞；未真机 Kylin 实机卸载；未起 Chrome 截图（UI 文件零改动，server `_apply_plan` 透传 detail + `state.js` `stepModels` 模型探针验证执行屏展示）。
+
+## Outcome
+
+MR !14 merged by merge-butler at f9ce596f (target sync/v0.4.2); tests: install-stack 242/0, delivery 19/0, python3.11 http 45 OK, node state 43/0; MR note issuecomment-7900729157
