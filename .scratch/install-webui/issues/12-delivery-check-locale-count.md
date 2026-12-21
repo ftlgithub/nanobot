@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/12-delivery-check-locale-count
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/13
@@ -45,7 +45,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - 结论：QA PASS_WITH_RISK（full，5/5）；PR #13 head `05f5dfb46`，Kylin 真实 zh_CN locale 下顶层 35 / main 3 / voice 3 计数与清单条目相等，C locale 基线一致，篡改/缺失 fail-closed
 - 独立复测：见下方 `## QA Evidence`；证据目录 `~/.orca/bots/qa-butler/evidence/qa-iw12-05f5dfb46/`
 - 线程/门禁：PR #13 OPEN / MERGEABLE / CLEAN，reviews 1 COMMENTED、inline 0、comments 0、checks 0；与 `origin/sync/v0.4.2 c616154e3` merge-tree 无冲突
@@ -84,3 +84,7 @@ design-delta: n/a（票面 Design: n/a）
 - 小问题（Review 已记）：修复后 hash 命令被强制 `LC_ALL=C`，测试桩的「本地化成功文本」分支不再可达；测试实际钉住「外层 locale 不影响计数」。
 - Kylin 无 de_DE 实装 locale，de_DE 仅通过 stub 用例验证（与 zh_CN 同一机制；zh_CN 已真机实 locale 验证）；无 CI checks（0）。
 - 证据目录：`~/.orca/bots/qa-butler/evidence/qa-iw12-05f5dfb46/`（`SUMMARY.md`、`delivery-test-1/2.log`、`install-stack-test.log`、`kylin-real-locale-check.log`、`kylin-tamper-missing.log`、`kylin-nested-tamper.log`、`qa12-cp1-remove-lc.log`、`qa12-cp2-top-only.log`、`qa12-pr13.diff`、`pr13.json`）；隔离 worktree `/Users/ftl/.qa-nanobot-iw12-05f5dfb46` @ `05f5dfb46`
+
+## Outcome
+
+MR !13 merged at e1cb3394 by merge-butler; tests (clean worktrees at head 05f5dfb46 and merge e1cb3394): delivery.test.sh PASS=19 FAIL=0, bash -n OK, install-stack.test.sh PASS=219 FAIL=0 at head / PASS=221 FAIL=0 at merge. No registered test command; acceptance re-run from ticket Worker Report.
