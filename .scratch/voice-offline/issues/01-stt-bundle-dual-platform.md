@@ -12,8 +12,8 @@
 
 **测试 seam:** 运行中的 `POST http://127.0.0.1:9090/audio/transcriptions` 上传中文测试音频返回非空中文文本（macOS 实机 + Linux `docker --platform linux/amd64`）；`packaging/build-stt.sh` 产出的 tarball 与 `SHA256SUMS` 校验通过。
 
-> 🔵
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 - [ ] macOS：whisper.cpp 二进制（与现运行 1.9.1 同款或兼容版）+ `ggml-medium.bin` + 以 `--port 9090 --inference-path /audio/transcriptions` 启动
 - [ ] Linux：对应平台预编译二进制 + 同一模型文件（跨平台通用）
