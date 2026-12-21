@@ -95,7 +95,6 @@ for rel in \
   "main/nanobot-offline-linux-x64-v${VERSION}.tar.gz" \
   "main/nanobot-offline-macos-arm64-v${VERSION}.tar.gz" \
   "main/nanobot-extras-v${VERSION}.tar.gz" \
-  "main/测试交付说明.md" \
   "voice/nanobot-tts-linux-x64-metax-v${VERSION}.tar.gz" \
   "voice/nanobot-asr-linux-x64-metax-v${VERSION}.tar.gz" \
   "voice/dct-nanobot.zip" \
@@ -119,8 +118,16 @@ check "docs tree carries updated WebUI docs" \
   'cmp -s "$REPO/packaging/docs/INSTALL-WEBUI-WIZARD.zh-CN.md" "$OUT/docs/INSTALL-WEBUI-WIZARD.zh-CN.md" && cmp -s "$REPO/packaging/docs/INSTALL-WIZARD.zh-CN.md" "$OUT/docs/INSTALL-WIZARD.zh-CN.md"'
 check "delivery note lives at root and is source-synced" \
   'cmp -s "$REPO/packaging/docs/交付说明.md" "$OUT/交付说明.md" && [ ! -e "$OUT/docs/交付说明.md" ]'
+check "delivery acceptance guide lives at root and is source-synced" \
+  'cmp -s "$REPO/packaging/docs/测试验收指南.zh-CN.md" "$OUT/测试验收指南.zh-CN.md" && [ ! -e "$OUT/docs/测试验收指南.zh-CN.md" ]'
+check "main test note is refreshed from source and not left in docs" \
+  'cmp -s "$REPO/packaging/docs/测试交付说明.md" "$OUT/main/测试交付说明.md" && [ ! -e "$OUT/docs/测试交付说明.md" ] && grep -Fq "测试验收指南.zh-CN.md" "$OUT/main/测试交付说明.md" && ! grep -q "macOS arm64 产物不在本次交付范围" "$OUT/main/测试交付说明.md"'
+check "acceptance guide covers required sections" \
+  'for kw in "交付物在哪" "测试前环境" "怎么开始" "验收步骤与通过标准" "已知边界" "常见问题"; do grep -Fq "$kw" "$OUT/测试验收指南.zh-CN.md" || exit 1; done'
+check "delivery note points testers to acceptance guide first" \
+  'grep -Fq "测试人员先读" "$OUT/交付说明.md" && grep -Fq "[测试验收指南.zh-CN.md](测试验收指南.zh-CN.md)" "$OUT/交付说明.md"'
 check "top manifest covers new delivery files and excludes nested manifests" \
-  'for f in ./start-installer-webui.sh ./install-stack-driver.sh ./webui/app/index.html ./webui/app/state.js ./webui/server/__main__.py ./install-stack.sh ./uninstall-stack.sh ./交付说明.md; do grep -Fq "  $f" "$OUT/SHA256SUMS" || exit 1; done; ! grep -q "SHA256SUMS" "$OUT/SHA256SUMS"'
+  'for f in ./start-installer-webui.sh ./install-stack-driver.sh ./webui/app/index.html ./webui/app/state.js ./webui/server/__main__.py ./install-stack.sh ./uninstall-stack.sh ./交付说明.md ./测试验收指南.zh-CN.md ./main/测试交付说明.md; do grep -Fq "  $f" "$OUT/SHA256SUMS" || exit 1; done; ! grep -q "SHA256SUMS" "$OUT/SHA256SUMS"'
 check "top manifest lists all package files and docs" \
   'for f in ./main/nanobot-offline-linux-x64-v${VERSION}.tar.gz ./main/nanobot-offline-macos-arm64-v${VERSION}.tar.gz ./main/nanobot-extras-v${VERSION}.tar.gz ./voice/nanobot-tts-linux-x64-metax-v${VERSION}.tar.gz ./voice/dct-nanobot.zip ./voice/install-voice.sh ./docs/INSTALL-WEBUI-WIZARD.zh-CN.md; do grep -Fq "  $f" "$OUT/SHA256SUMS" || exit 1; done'
 check "nested package manifests cover packages" \

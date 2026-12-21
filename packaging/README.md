@@ -2,6 +2,8 @@
 
 给无网机器用的自包含 tarball 在这里组装。构建机需联网，产物安装零网络。
 
+> **测试人员先读**：[`docs/测试验收指南.zh-CN.md`](docs/测试验收指南.zh-CN.md)（随 `build-delivery.sh` 复制到交付根 `nanobot-delivery-v*/测试验收指南.zh-CN.md`；含交付物位置、WebUI 5 分钟快速开始、验收清单、已知边界与 FAQ）。
+
 ## 目录结构
 
 | 路径 | 说明 | 进 git？ |

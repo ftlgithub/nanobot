@@ -91,7 +91,6 @@ main_files=(
   "main/nanobot-offline-linux-x64-v${VERSION}.tar.gz"
   "main/nanobot-offline-macos-arm64-v${VERSION}.tar.gz"
   "main/nanobot-extras-v${VERSION}.tar.gz"
-  "main/测试交付说明.md"
   "voice/nanobot-tts-linux-x64-metax-v${VERSION}.tar.gz"
   "voice/nanobot-asr-linux-x64-metax-v${VERSION}.tar.gz"
   "voice/dct-nanobot.zip"
@@ -115,9 +114,11 @@ required_files=(
   "webui/server/http.py"
   "webui/server/state.py"
   "webui/server/task.py"
+  "main/测试交付说明.md"
   "docs/INSTALL-WEBUI-WIZARD.zh-CN.md"
   "docs/INSTALL-WIZARD.zh-CN.md"
   "交付说明.md"
+  "测试验收指南.zh-CN.md"
 )
 
 check_delivery() {
@@ -156,7 +157,9 @@ for src in \
   packaging/install-stack-driver.sh \
   packaging/install-voice.sh \
   packaging/webui/start-installer-webui.sh \
-  packaging/docs/交付说明.md; do
+  packaging/docs/交付说明.md \
+  packaging/docs/测试验收指南.zh-CN.md \
+  packaging/docs/测试交付说明.md; do
   [ -f "$ROOT/$src" ] || die "缺少源文件：$src"
 done
 [ -f "$ROOT/packaging/webui/server/__main__.py" ] || die "缺少 WebUI 服务端"
@@ -216,11 +219,11 @@ done
 for f in "$ROOT"/packaging/docs/*.md; do
   [ -f "$f" ] || continue
   base="$(basename "$f")"
-  if [ "$base" = "交付说明.md" ]; then
-    cp "$f" "$OUT/交付说明.md"
-  else
-    cp "$f" "$OUT/docs/$base"
-  fi
+  case "$base" in
+    交付说明.md|测试验收指南.zh-CN.md) cp "$f" "$OUT/$base" ;;
+    测试交付说明.md) cp "$f" "$OUT/main/测试交付说明.md" ;;
+    *) cp "$f" "$OUT/docs/$base" ;;
+  esac
 done
 chmod 755 "$OUT/install-stack.sh" "$OUT/uninstall-stack.sh" "$OUT/start-installer-webui.sh"
 chmod 755 "$OUT/voice/install-voice.sh" "$OUT/webui/start-installer-webui.sh"
