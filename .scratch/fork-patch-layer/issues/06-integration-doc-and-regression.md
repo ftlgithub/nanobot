@@ -6,7 +6,8 @@
 
 **测试 seam:** `docs/fork-integration.md` 清单与 `git grep "FORK-HOOK" -- nanobot` 集合一一对应（无遗漏无多余）；全量 `pytest` 失败集等于基线 9 个、`ruff check nanobot/` 通过。
 
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 - [ ] `docs/fork-integration.md` 建表：hook id / 文件 / 锚点字符串 / 目的 / rebase 检查项，覆盖全部 `# FORK-HOOK` 锚点（`fork-nav-stream`、`fork-nav-persist`、`fork-err-mask`、`fork-cors-*`、`fork-user-map-*`、`fork-nav-send`）
 - [ ] `git grep "FORK-HOOK"` 结果与文档清单一一对应，无遗漏无多余
