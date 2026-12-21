@@ -4,7 +4,8 @@
 
 **Blocked by:** 03 — 安装器（`installer.py` + `install-extras.sh`）
 
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 - [ ] `packaging/build-extras.sh`：组包（资产 + `installer.py` + `install-extras.sh` + 安装说明）→ tar → sha256，输出到 `packaging/build/extras/`
 - [ ] 包内附 `安装说明.md`（中文，含：适用主包版本、安装命令、PATH 与重启提示、换 `--workspace` 需重跑的说明、已知限制）
