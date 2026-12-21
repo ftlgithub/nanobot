@@ -4,7 +4,8 @@
 
 **Blocked by:** 01 — STT bundle 双平台；03 — TTS Linux bundle
 
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 - [ ] 语音消息 → 文字：发一段中文语音，收到正确转写（经 nanobot 转写配置链路，非直调 whisper）
 - [ ] 文字 → TTS 播放：经扩展 TTS 调用链路播出可听音频
