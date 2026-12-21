@@ -6,7 +6,8 @@
 
 **测试 seam:** `nanobot.fork.cors.cors_header` 公共 API 返回 `("Access-Control-Allow-Origin", "*")` 且 `CORS_ALLOW_ALL == "*"`；端到端 `curl -H "Origin: http://example.com" http://127.0.0.1:8765/webui/bootstrap` 返回 `Access-Control-Allow-Origin: *`。
 
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 - [ ] `nanobot/fork/cors.py` 定义 `CORS_ALLOW_ALL = "*"` 与 `cors_header(origin: str) -> tuple[str, str]` helper
 - [ ] `http_utils.py` 的 `cors_origin` 逻辑保持原样（签名不动），如引用 `fork.cors` 常量则确认无行为差异
