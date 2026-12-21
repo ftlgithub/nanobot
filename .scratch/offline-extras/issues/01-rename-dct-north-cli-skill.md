@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/01-rename-dct-north-cli-skill
 
-> 🟡
-**Status:** in-progress
+> ⏸️
+**Status:** hold
 **Assignee:** @me
 
 - [ ] 目录改名：`<workspace>/skills/dct-north-cli/` → `<workspace>/skills/cli-app-dct-north-cli/`
