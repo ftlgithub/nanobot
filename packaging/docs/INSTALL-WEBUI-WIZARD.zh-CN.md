@@ -12,7 +12,7 @@
 | 覆盖范围 | 与 TUI 完全一致：环境检测、组件选择、路径/端口/语音选项、摘要确认、执行、报告；含卸载模式 |
 | 后端 | 复用 `install-stack.sh` 的 NDJSON 驱动协议（`--driver --action detect/validate/install/uninstall`；协议实现为同级 `install-stack-driver.sh`），不复制安装逻辑 |
 | 前端 | 原生 HTML/CSS/JS，资源全部内置，完全离线 |
-| 原型 | 安装采用 `packaging/webui/prototype/index.html`（六屏分步表单：步骤条 + 表单 + 右侧摘要）；卸载对照 `packaging/webui/prototype/uninstall.html`；`timeline.html` 仅保留作参考 |
+| 原型 | 安装为六屏分步表单（步骤条 + 表单 + 右侧摘要）；卸载对应六屏清单/选项/确认/执行/结果；时间线稿仅作设计参考 |
 | 鉴权 | 启动时生成一次性 token，换取会话后失效；服务退出即作废 |
 
 ## 1. 设计原则

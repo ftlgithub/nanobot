@@ -49,7 +49,7 @@ df -h / /opt /data 2>/dev/null; free -g
 | macOS arm64/x86_64 | 主程序 + extras 可装 | 用 `install-stack.sh`（自动选 macOS 包）；TTS/ASR 不可装 |
 | glibc < 2.28（Linux） | TTS/ASR 不可装（torch manylinux_2_28） | 只装主包，告知用户 |
 | 有 `mx-smi` 且有 2 张 MetaX 显卡 | Metax 平台 | 用 Metax 版 TTS/ASR |
-| 有 NVIDIA 卡（`nvidia-smi`） | CUDA 平台 | 转 `packaging/tts/INSTALL.linux.md`，不要用 Metax 包 |
+| 有 NVIDIA 卡（`nvidia-smi`） | CUDA 平台 | 转 NVIDIA CUDA 版 TTS 方案，不要用 Metax 包 |
 | GPU1 `vis_vram usage` > 60% | 余量不足 | 询问用户或调低 `ASR_GPU_MEM`/`ASR_GPU` |
 | 端口已被占用 | 冲突 | 换端口（环境变量）或询问用户 |
 | `pm2` 不存在 | 缺工具 | 先装 node/pm2，或改用前台方式验证 |
@@ -394,12 +394,9 @@ rm -rf /opt/nanobot-tts-linux-x64-metax-v0.4.2 /opt/nanobot-asr-linux-x64-metax-
 
 | 内容 | 路径 |
 |---|---|
-| 主包说明 | `packaging/INSTALL.zh-CN.md` |
-| TTS-Metax | `packaging/tts/INSTALL.metax.md` |
-| ASR | `packaging/stt/metax/INSTALL.asr.md` |
-| TTS 发版记录 | `packaging/tts/RELEASES.md` |
-| ASR 发版记录 | `packaging/stt/RELEASES.md` |
-| 构建说明 | `packaging/README.md` |
-| 语音交付说明 | `packaging/build/voice-delivery-v0.4.2/语音交付说明.md` |
-| 浏览器扩展安装包 | `<交付目录>/dct-nanobot.zip` |
+| 主包/完整交付说明 | `交付说明.md`（交付根） |
+| TTS/ASR 语音包说明 | `voice/语音交付说明.md`（交付根） |
+| 安装/配置手册 | `docs/INSTALL-STACK.zh-CN.md`、`docs/CONFIG-STACK.zh-CN.md` |
+| TUI/WebUI 向导说明 | `docs/INSTALL-WIZARD.zh-CN.md`、`docs/INSTALL-WEBUI-WIZARD.zh-CN.md` |
+| 浏览器扩展安装包 | `voice/dct-nanobot.zip`（交付根） |
 | 扩展解压目录（示例） | `~/dct-extension` |

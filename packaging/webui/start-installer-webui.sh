@@ -2,9 +2,9 @@
 # start-installer-webui.sh - thin launcher for the installer WebUI.
 #
 # Checks Python 3, generates the one-time launch token and starts the
-# stdlib-only server. Runs from either the source tree (packaging/webui/)
-# or the flat delivery root (./webui/server). See ADR-0002 for the trust
-# boundary: plain HTTP, one-time token, trusted network only.
+# stdlib-only server. Runs from the delivery root (./webui/server) or the
+# source tree root. Token boundary: plain HTTP, one-time token, trusted
+# network only.
 set -euo pipefail
 
 _here="${BASH_SOURCE[0]}"

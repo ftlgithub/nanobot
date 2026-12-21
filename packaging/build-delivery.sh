@@ -94,7 +94,6 @@ main_files=(
   "voice/nanobot-tts-linux-x64-metax-v${VERSION}.tar.gz"
   "voice/nanobot-asr-linux-x64-metax-v${VERSION}.tar.gz"
   "voice/dct-nanobot.zip"
-  "voice/语音交付说明.md"
 )
 
 required_files=(
@@ -115,6 +114,7 @@ required_files=(
   "webui/server/state.py"
   "webui/server/task.py"
   "main/测试交付说明.md"
+  "voice/语音交付说明.md"
   "docs/INSTALL-WEBUI-WIZARD.zh-CN.md"
   "docs/INSTALL-WIZARD.zh-CN.md"
   "交付说明.md"
@@ -159,7 +159,8 @@ for src in \
   packaging/webui/start-installer-webui.sh \
   packaging/docs/交付说明.md \
   packaging/docs/测试验收指南.zh-CN.md \
-  packaging/docs/测试交付说明.md; do
+  packaging/docs/测试交付说明.md \
+  packaging/docs/语音交付说明.md; do
   [ -f "$ROOT/$src" ] || die "缺少源文件：$src"
 done
 [ -f "$ROOT/packaging/webui/server/__main__.py" ] || die "缺少 WebUI 服务端"
@@ -226,6 +227,7 @@ for f in "$ROOT"/packaging/docs/*.md; do
   case "$base" in
     交付说明.md|测试验收指南.zh-CN.md) cp "$f" "$OUT/$base" ;;
     测试交付说明.md) cp "$f" "$OUT/main/测试交付说明.md" ;;
+    语音交付说明.md) cp "$f" "$OUT/voice/语音交付说明.md" ;;
     *) cp "$f" "$OUT/docs/$base" ;;
   esac
 done

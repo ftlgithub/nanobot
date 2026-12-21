@@ -280,6 +280,5 @@ firewall-cmd --reload
 
 - `INSTALL-STACK.zh-CN.md`：安装手册（人工版）
 - `INSTALL-STACK.ai.md`：安装手册（AI 代理版）
-- `packaging/INSTALL.zh-CN.md`：耘智管家主包说明
-- `packaging/tts/INSTALL.metax.md`：TTS-Metax
-- `packaging/stt/metax/INSTALL.asr.md`：ASR
+- `交付说明.md`（交付根）：完整交付说明
+- `voice/语音交付说明.md`（交付根）：TTS/ASR 语音包说明

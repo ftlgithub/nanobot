@@ -97,8 +97,7 @@ for rel in \
   "main/nanobot-extras-v${VERSION}.tar.gz" \
   "voice/nanobot-tts-linux-x64-metax-v${VERSION}.tar.gz" \
   "voice/nanobot-asr-linux-x64-metax-v${VERSION}.tar.gz" \
-  "voice/dct-nanobot.zip" \
-  "voice/语音交付说明.md"; do
+  "voice/dct-nanobot.zip"; do
   printf 'dummy package: %s\n' "$rel" > "$ART/$rel"
 done
 
@@ -122,6 +121,8 @@ check "delivery acceptance guide lives at root and is source-synced" \
   'cmp -s "$REPO/packaging/docs/测试验收指南.zh-CN.md" "$OUT/测试验收指南.zh-CN.md" && [ ! -e "$OUT/docs/测试验收指南.zh-CN.md" ]'
 check "main test note is refreshed from source and not left in docs" \
   'cmp -s "$REPO/packaging/docs/测试交付说明.md" "$OUT/main/测试交付说明.md" && [ ! -e "$OUT/docs/测试交付说明.md" ] && grep -Fq "测试验收指南.zh-CN.md" "$OUT/main/测试交付说明.md" && ! grep -q "macOS arm64 产物不在本次交付范围" "$OUT/main/测试交付说明.md"'
+check "voice delivery note is refreshed from source and not left in docs" \
+  'cmp -s "$REPO/packaging/docs/语音交付说明.md" "$OUT/voice/语音交付说明.md" && [ ! -e "$OUT/docs/语音交付说明.md" ] && ! grep -q "192.168.12.58\|packaging/" "$OUT/voice/语音交付说明.md"'
 check "acceptance guide covers required sections" \
   'for kw in "交付物在哪" "测试前环境" "怎么开始" "验收步骤与通过标准" "已知边界" "常见问题" "7.8 GB" "main+extras"; do grep -Fq "$kw" "$OUT/测试验收指南.zh-CN.md" || exit 1; done'
 check "internal-only docs stay out of delivery docs" \
@@ -129,7 +130,7 @@ check "internal-only docs stay out of delivery docs" \
 check "public docs remain in delivery docs" \
   'for f in CONFIG-STACK.zh-CN.md INSTALL-STACK.zh-CN.md INSTALL-STACK.ai.md INSTALL-WEBUI-WIZARD.zh-CN.md INSTALL-WIZARD.zh-CN.md OVERVIEW-STACK.zh-CN.md; do [ -f "$OUT/docs/$f" ] || exit 1; done'
 check "delivery docs and guide contain no internal traces" \
-  '! grep -rnE "/Users/|/Users/[^/]+|\.orca/bots|qa-butler|dev-butler|\.scratch/|item [0-9]+|票 ?[0-9]+|feat/|sync/v0\.4\.2|192\.168\.|/root/dct-ai|对照票|KYLIN-VERIFY|证据册" "$OUT/测试验收指南.zh-CN.md" "$OUT/交付说明.md" "$OUT/main/测试交付说明.md" "$OUT/docs"'
+  '! grep -rnE "/Users/|/Users/[^/]+|\.orca/bots|qa-butler|dev-butler|\.scratch/|item [0-9]+|票 ?[0-9]+|feat/|sync/v0\.4\.2|192\.168\.|/root/dct-ai|对照票|KYLIN-VERIFY|证据册|packaging/" "$OUT/测试验收指南.zh-CN.md" "$OUT/交付说明.md" "$OUT/main/测试交付说明.md" "$OUT/voice/语音交付说明.md" "$OUT/docs"'
 check "delivery note points testers to acceptance guide first" \
   'grep -Fq "测试人员先读" "$OUT/交付说明.md" && grep -Fq "[测试验收指南.zh-CN.md](测试验收指南.zh-CN.md)" "$OUT/交付说明.md"'
 check "top manifest covers new delivery files and excludes nested manifests" \

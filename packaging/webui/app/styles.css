@@ -1,10 +1,8 @@
 /* Installer WebUI styles.
  *
- * Copied verbatim from the adopted prototype (packaging/webui/prototype/
- * index.html, its <style> block): same variables, same component shapes,
- * same 900px / 640px breakpoints. The only relocation is the prototype's
- * inline style on the summary list, which CSP default-src 'self' forbids
- * inline and which therefore lives here with identical declarations.
+ * Based on the adopted prototype style block: same variables, same component
+ * shapes, same 900px / 640px breakpoints. The prototype's inline style on the
+ * summary list lives here because CSP default-src 'self' forbids inline styles.
  */
 
 :root{
