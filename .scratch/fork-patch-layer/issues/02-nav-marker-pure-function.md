@@ -6,7 +6,8 @@
 
 **测试 seam:** `nanobot.fork.navigation.parse_nav_marker` 公共 API（含标记 / 无标记 / 畸形 JSON 三种输入返回 `(dict|None, str)`），入口 `python -m pytest tests/fork/test_navigation.py`；回归 `tests/agent/test_loop_runner_integration.py`。
 
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 - [ ] `nanobot/fork/navigation.py` 定义 `parse_nav_marker(text: str) -> tuple[dict | None, str]`：找到 `<!--NAV:{json}-->` 则返回 `(json_dict, 剥离后的文本)`；无标记返回 `(None, 原文)`；畸形 JSON 返回 `(None, 原文)`
 - [ ] `loop.py` 流式路径（原 ~1251-1268 行）替换为调用 `parse_nav_marker(stream_content)`，后续 `if _nav_d:` 发布逻辑保留
