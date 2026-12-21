@@ -12,8 +12,11 @@
 
 **测试 seam:** `python -c "import nanobot.fork"` 成功且公共导出（`parse_nav_marker`、`mask_llm_error` 等）可解析；`git config rerere.enabled` 返回 `true`；`ruff check nanobot/fork/` 无错误。
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/01-fork-package-skeleton
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 - [ ] 创建 `nanobot/fork/__init__.py`，导出占位公共 API（`parse_nav_marker`、`mask_llm_error` 先声明为待实现占位）
 - [ ] 创建空模块 `nanobot/fork/navigation.py`、`llm_error.py`、`cors.py`、`user_session.py`（可先空文件或 docstring）
