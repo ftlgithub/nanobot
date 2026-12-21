@@ -6,7 +6,8 @@
 
 **测试 seam:** `nanobot.fork.llm_error.mask_llm_error` 公共 API（任意输入含 `None` 返回固定文案），入口 `python -m pytest tests/fork/test_llm_error.py`；回归 `tests/agent/test_loop_runner_integration.py`。
 
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 - [ ] `nanobot/fork/llm_error.py` 定义 `mask_llm_error(final_content: str | None) -> str | None`：始终返回固定文案 `"模型服务暂时不可用，请稍后重试。"`（当前掩蔽策略）
 - [ ] `loop.py` 的 `result.final_content = "模型服务暂时不可用，请稍后重试。"`（原 ~1274 行）替换为 `result.final_content = mask_llm_error(result.final_content)`
