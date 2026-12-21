@@ -288,6 +288,47 @@ run_driver_cmds() {
 
 report_of() { ls -t "$CASE"/report/install-report-*.md 2>/dev/null | head -1; }
 
+purge_detail() { # purge_detail <driver stdout>: plan 里 purge 步骤的 detail
+  python3 - "$1" <<'PY'
+import json, sys
+for line in open(sys.argv[1], encoding="utf-8"):
+    if not line.strip():
+        continue
+    event = json.loads(line)
+    if event.get("type") == "plan":
+        for step in event.get("steps", []):
+            if step.get("id") == "purge":
+                sys.stdout.write(step.get("detail", ""))
+PY
+}
+
+# 详情声称会删的目录必须恰好等于实际消失的目录（顺序一致）。
+purge_matches_deleted() { # purge_matches_deleted <detail> <pre-existing dir>...
+  python3 - "$@" <<'PY'
+import os, sys
+detail, *paths = sys.argv[1:]
+prog, sep, data = detail.partition("；")
+if not (sep and prog.startswith("程序目录：") and data.startswith("数据目录：")):
+    sys.exit("bad purge detail: %r" % detail)
+claimed = []
+value = prog[len("程序目录："):]
+if value == "保留":
+    pass
+elif value:
+    claimed += value.split("、")
+else:
+    sys.exit("empty program dirs: %r" % detail)
+label = data[len("数据目录："):]
+if label.startswith("删除（") and label.endswith("）"):
+    claimed.append(label[len("删除（"):-1])
+elif label != "保留":
+    sys.exit("bad data label: %r" % detail)
+vanished = [path for path in paths if not os.path.isdir(path)]
+if claimed != vanished:
+    sys.exit("detail claims %r but deleted %r (%r)" % (claimed, vanished, detail))
+PY
+}
+
 mkdir -p "$T/src"
 make_main_tarball
 export SYSTEMD=no
@@ -1116,6 +1157,76 @@ check "driver purge guard exits 1" '[ "$(run_driver --driver --action uninstall 
 check "driver purge guard protocol ok" 'python3 "$INSTALL_PROTO" "$OUT"'
 check "driver purge guard refuses" 'grep -Fq "\"id\":\"purge\",\"state\":\"failed\"" "$OUT" && grep -q "拒绝删除 /etc" "$OUT" && grep -Fq "\"failed\":[\"purge\"]" "$OUT"'
 check "driver purge guard leaves /etc" '[ -d /etc ] && grep -q "pm2 delete nanobot-tts" "$FAKE_PM2_LOG"'
+
+reset_case purge-detail-gateway
+export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/dct-ai/data/config.json"
+check "purge detail gateway-only exits 0" '[ "$(run_driver --driver --action uninstall --purge --purge-data --report-dir "$CASE/report")" = 0 ]'
+detail="$(purge_detail "$OUT")"
+check "purge detail gateway-only lists only gateway dir and deleted data" '[ "$detail" = "程序目录：$HOME/dct-ai；数据目录：删除（$HOME/dct-ai/data）" ]'
+check "purge detail gateway-only matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$HOME/dct-ai/data"'
+
+reset_case purge-detail-multi
+export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts" "$CASE/stt" "$CASE/asr"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/dct-ai/data/config.json"
+check "purge detail multi exits 0" '[ "$(run_driver --driver --action uninstall --components stt,tts,gateway,asr --purge --purge-data --report-dir "$CASE/report")" = 0 ]'
+detail="$(purge_detail "$OUT")"
+check "purge detail multi keeps stable component order" '[ "$detail" = "程序目录：$HOME/dct-ai、$CASE/tts、$CASE/stt、$CASE/asr；数据目录：删除（$HOME/dct-ai/data）" ]'
+check "purge detail multi matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$CASE/tts" "$CASE/stt" "$CASE/asr" "$HOME/dct-ai/data"'
+
+reset_case purge-detail-keep
+export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr-missing"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts" "$CASE/stt"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/dct-ai/data/config.json"
+check "purge detail keep exits 0" '[ "$(run_driver --driver --action uninstall --components gateway,tts,stt,asr --keep tts --purge --purge-data --report-dir "$CASE/report")" = 0 ]'
+detail="$(purge_detail "$OUT")"
+check "purge detail keep omits kept tts and uninstalled asr" '[ "$detail" = "程序目录：$HOME/dct-ai、$CASE/stt；数据目录：删除（$HOME/dct-ai/data）" ] && [ -d "$CASE/tts" ]'
+check "purge detail keep matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$CASE/stt" "$HOME/dct-ai/data"'
+
+reset_case purge-detail-no-data
+export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
+mkdir -p "$HOME/dct-ai/python/bin" "$CASE/tts" "$HOME/.nanobot"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/.nanobot/config.json"
+check "purge detail without purge-data exits 0" '[ "$(run_driver --driver --action uninstall --components gateway,tts --purge --report-dir "$CASE/report")" = 0 ]'
+detail="$(purge_detail "$OUT")"
+check "purge detail without purge-data keeps external data dir" '[ "$detail" = "程序目录：$HOME/dct-ai、$CASE/tts；数据目录：保留" ] && [ -d "$HOME/.nanobot" ]'
+check "purge detail without purge-data matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$CASE/tts" "$HOME/.nanobot"'
+
+reset_case purge-detail-nested-no-data
+export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/dct-ai/data/config.json"
+check "purge detail nested no purge-data exits 0" '[ "$(run_driver --driver --action uninstall --purge --report-dir "$CASE/report")" = 0 ]'
+detail="$(purge_detail "$OUT")"
+check "purge detail nested no purge-data keeps prefix and data" '[ "$detail" = "程序目录：保留；数据目录：保留" ] && [ -f "$HOME/dct-ai/data/config.json" ]'
+check "purge detail nested no purge-data matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$HOME/dct-ai/data"'
+
+reset_case purge-detail-keep-gateway-data
+export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/dct-ai/data/config.json"
+check "purge detail keep gateway exits 0" '[ "$(run_driver --driver --action uninstall --components gateway,tts --keep gateway --purge --purge-data --report-dir "$CASE/report")" = 0 ]'
+detail="$(purge_detail "$OUT")"
+check "purge detail keep gateway keeps nested data" '[ "$detail" = "程序目录：$CASE/tts；数据目录：保留" ] && [ -f "$HOME/dct-ai/data/config.json" ]'
+check "purge detail keep gateway matches deleted dirs" 'purge_matches_deleted "$detail" "$CASE/tts" "$HOME/dct-ai/data"'
+
+reset_case purge-detail-outside-data
+export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/.nanobot"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/.nanobot/config.json"
+check "purge detail outside data exits 0" '[ "$(run_driver --driver --action uninstall --purge --purge-data --report-dir "$CASE/report")" = 0 ]'
+detail="$(purge_detail "$OUT")"
+check "purge detail outside data claims deleted data dir" '[ "$detail" = "程序目录：$HOME/dct-ai；数据目录：删除（$HOME/.nanobot）" ]'
+check "purge detail outside data matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$HOME/.nanobot"'
 
 reset_case driver-uninstall-invalid
 check "driver uninstall invalid keep exits 1" '[ "$(run_driver --driver --action uninstall --keep bogus --report-dir "$CASE/report")" = 1 ]'

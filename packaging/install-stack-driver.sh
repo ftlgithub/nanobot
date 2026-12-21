@@ -211,6 +211,29 @@ driver_step_title() {
   esac
 }
 
+# purge 步骤详情按 UNINSTALL_PURGE（所选且已安装）列目录，条件与 purge_files()
+# 一致：安装目录内有数据目录且未选择删除数据时保留安装目录；数据目录只在
+# 确实会被删除时给出路径。组件顺序固定为 gateway、tts、stt、asr。
+driver_purge_detail() {
+  local dirs="" gateway=0 nested=0 data_deleted=0
+  case " $UNINSTALL_PURGE " in *" gateway "*) gateway=1 ;; esac
+  case "$DATA_DIR/" in "$PREFIX"/*) nested=1 ;; esac
+  if [ "$gateway" = 1 ] && { [ "$nested" = 0 ] || [ "$PURGE_DATA" = 1 ]; }; then
+    dirs="$PREFIX"
+  fi
+  case " $UNINSTALL_PURGE " in *" tts "*) dirs+="${dirs:+、}$TTS_DIR" ;; esac
+  case " $UNINSTALL_PURGE " in *" stt "*) dirs+="${dirs:+、}$STT_DIR" ;; esac
+  case " $UNINSTALL_PURGE " in *" asr "*) dirs+="${dirs:+、}$ASR_DIR" ;; esac
+  if [ "$PURGE_DATA" = 1 ]; then
+    if [ "$nested" = 1 ]; then
+      if [ "$gateway" = 1 ]; then data_deleted=1; fi
+    fi
+    case "$DATA_DIR" in "$PREFIX"/*) ;; *) data_deleted=1 ;; esac
+  fi
+  printf '程序目录：%s；数据目录：%s' "${dirs:-保留}" \
+    "$([ "$data_deleted" = 1 ] && printf '删除（%s）' "$DATA_DIR" || printf '保留')"
+}
+
 driver_step_detail() {
   case "$1" in
     main) printf '安装到 %s' "$PREFIX" ;;
@@ -225,7 +248,7 @@ driver_step_detail() {
     uninstall_tts) printf '%s（%s）' "$TTS_NAME" "$TTS_DIR" ;;
     uninstall_stt) printf '%s（%s）' "$STT_NAME" "$STT_DIR" ;;
     uninstall_asr) printf '容器 qwen3-asr（保留镜像）' ;;
-    purge) printf '程序目录：%s、%s、%s、%s（数据目录：%s）' "$PREFIX" "$TTS_DIR" "$STT_DIR" "$ASR_DIR" "$([ "$PURGE_DATA" = 1 ] && echo 删除 || echo 保留)" ;;
+    purge) driver_purge_detail ;;
     *) printf '' ;;
   esac
 }
