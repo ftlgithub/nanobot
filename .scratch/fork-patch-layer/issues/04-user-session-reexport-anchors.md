@@ -6,7 +6,8 @@
 
 **测试 seam:** `nanobot.fork.user_session.get_instance` re-export 与 `nanobot.fork.get_user_map` 公共导出指向同一单例；网关行为：`new_chat` 后 `user_session_map.json` 出现关联、删会话后解除；回归 `tests/channels/test_websocket_application_boundary.py`。
 
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 - [ ] `nanobot/fork/user_session.py` re-export `get_instance`（`from nanobot.webui.user_session_map import get_instance`），保持存储格式与单例语义不变
 - [ ] `nanobot/fork/__init__.py` 导出 `get_user_map`（统一出口）
