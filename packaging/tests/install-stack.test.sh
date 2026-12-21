@@ -470,6 +470,8 @@ check "detect disk line"       'grep -Fqx "磁盘：/ 可用 650 GB" "$OUT"'
 check "detect ports line"      'grep -Fqx "端口：18790/8765/8081/9100 空闲" "$OUT"'
 check "detect tools line"      'grep -qE "^工具：pm2=有 docker=有 whiptail=(有|无)$" "$OUT"'
 check "detect component lines" 'grep -Fqx "组件 main：✔ 可安装" "$OUT" && grep -Fqx "组件 tts：✔ 可安装" "$OUT" && grep -Fqx "组件 asr：✔ 可安装" "$OUT"'
+check "detect tts unpack warning" 'grep -Fqx "⚠ TTS 语音包：需先将交付包 voice/nanobot-tts-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/（默认目录 /opt/nanobot-tts-linux-x64-metax-v0.4.2）" "$OUT"'
+check "detect asr unpack warning" 'grep -Fqx "⚠ ASR 语音包：需先将交付包 voice/nanobot-asr-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/（默认目录 /opt/nanobot-asr-linux-x64-metax-v0.4.2）" "$OUT"'
 
 # 16. detection warnings: low memory, low GPU memory, busy port with owner
 reset_case detect-warn
@@ -544,10 +546,11 @@ reset_case fields
 touch "$CASE/blocker"
 check "bad prefix exits 1"     '[ "$(run_wiz --yes --components main --prefix "$CASE/blocker/x" --data-dir "$CASE/data")" = 1 ] && grep -q "安装目录 不可写或不存在：$CASE/blocker/x" "$OUT"'
 mkdir -p "$CASE/tts"
-check "tts dir rule"           '[ "$(run_wiz --yes --components tts --tts-dir "$CASE/tts" --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ] && grep -q "目录缺少 ecosystem.tts.config.js：$CASE/tts" "$OUT"'
+check "tts dir rule"           '[ "$(run_wiz --yes --components tts --tts-dir "$CASE/tts" --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ] && grep -Fq "目录缺少 ecosystem.tts.config.js：$CASE/tts（请先将交付包 voice/nanobot-tts-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/）" "$OUT"'
 touch "$CASE/tts/ecosystem.tts.config.js"
 check "tts port rule"          '[ "$(run_wiz --yes --components tts --tts-dir "$CASE/tts" --tts-port 0 --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ] && grep -q "无效 TTS 端口：0" "$OUT"'
 mkdir -p "$CASE/asr" "$CASE/model"
+check "asr dir rule"           '[ "$(run_wiz --yes --components asr --asr-dir "$CASE/asr" --asr-model-dir "$CASE/model" --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ] && grep -Fq "目录缺少 start-asr.sh：$CASE/asr（请先将交付包 voice/nanobot-asr-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/）" "$OUT"'
 printf '#!/bin/bash\nexit 0\n' > "$CASE/asr/start-asr.sh"; chmod +x "$CASE/asr/start-asr.sh"
 echo '{}' > "$CASE/model/config.json"; : > "$CASE/model/a.safetensors"
 check "asr gpu rule"           '[ "$(run_wiz --yes --components asr --asr-dir "$CASE/asr" --asr-model-dir "$CASE/model" --asr-gpu 5 --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ] && grep -q "GPU 编号超出范围（共 2 张）" "$OUT"'
@@ -701,6 +704,7 @@ check "driver detect end last"      'tail -1 "$OUT" | grep -qF "\"type\":\"end\"
 check "driver detect defaults event" 'grep -Fq "\"type\":\"defaults\"" "$OUT"'
 check "driver detect defaults paths" 'grep -Fq "\"prefix\":\"$CASE/home/dct-ai\"" "$OUT" && grep -Fq "\"data_dir\":\"$CASE/home/dct-ai/data\"" "$OUT"'
 check "driver detect defaults ports" 'grep -Fq "\"gw_port\":\"18790\"" "$OUT" && grep -Fq "\"ws_port\":\"8765\"" "$OUT" && grep -Fq "\"tts_port\":\"8081\"" "$OUT" && grep -Fq "\"asr_port\":\"9100\"" "$OUT" && grep -Fq "\"asr_gpu\":\"1\"" "$OUT" && grep -Fq "\"resident_mode\":\"manual\"" "$OUT"'
+check "driver detect voice unpack warnings" 'grep -Fq "\"id\":\"tts\",\"label\":\"TTS 语音包\"" "$OUT" && grep -Fq "voice/nanobot-tts-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/" "$OUT" && grep -Fq "\"id\":\"asr\",\"label\":\"ASR 语音包\"" "$OUT" && grep -Fq "voice/nanobot-asr-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/" "$OUT"'
 
 reset_case driver-detect-defaults-existing
 mkdir -p "$CASE/home/.nanobot"; echo '{}' > "$CASE/home/.nanobot/config.json"

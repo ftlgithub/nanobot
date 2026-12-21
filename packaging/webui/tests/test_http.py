@@ -527,7 +527,12 @@ class HttpTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             payload = response.json()
             self.assertEqual(payload["rc"], 0)
-            self.assertEqual([item["id"] for item in payload["items"]], ["os", "gpu"])
+            self.assertEqual([item["id"] for item in payload["items"]], ["os", "gpu", "tts", "asr"])
+            self.assertEqual(payload["items"][2]["state"], "warn")
+            self.assertIn("voice/nanobot-tts-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/", payload["items"][2]["value"])
+            self.assertIn("仅测 main+extras 时可不勾选", payload["items"][2]["reason"])
+            self.assertEqual(payload["items"][3]["state"], "warn")
+            self.assertIn("voice/nanobot-asr-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/", payload["items"][3]["value"])
             self.assertEqual(
                 payload["components"][1],
                 {"id": "asr", "ok": False, "reason": "ASR 需要 docker"},

@@ -125,6 +125,10 @@ check "voice delivery note is refreshed from source and not left in docs" \
   'cmp -s "$REPO/packaging/docs/语音交付说明.md" "$OUT/voice/语音交付说明.md" && [ ! -e "$OUT/docs/语音交付说明.md" ] && ! grep -q "192.168.12.58\|packaging/" "$OUT/voice/语音交付说明.md"'
 check "acceptance guide covers required sections" \
   'for kw in "交付物在哪" "测试前环境" "怎么开始" "验收步骤与通过标准" "已知边界" "常见问题" "7.8 GB" "main+extras"; do grep -Fq "$kw" "$OUT/测试验收指南.zh-CN.md" || exit 1; done'
+check "acceptance guide documents voice unpack prerequisite before TTS/ASR" \
+  'grep -Fq "测 TTS/ASR 前需先在目标机解压 voice 包到" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "tar -xzf nanobot-tts-linux-x64-metax-v0.4.2.tar.gz -C /opt/" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "tar -xzf nanobot-asr-linux-x64-metax-v0.4.2.tar.gz -C /opt/" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "仅测 main+extras 时不要勾选 TTS/ASR" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "TTS 语音包" "$OUT/测试验收指南.zh-CN.md"'
+check "webui wizard docs document voice unpack and validation/detect hints" \
+  'grep -Fq "测 TTS/ASR 前需先在目标机解压 voice 包到" "$OUT/docs/INSTALL-WEBUI-WIZARD.zh-CN.md" && grep -Fq "tar -xzf nanobot-tts-linux-x64-metax-v0.4.2.tar.gz -C /opt/" "$OUT/docs/INSTALL-WEBUI-WIZARD.zh-CN.md" && grep -Fq "tar -xzf nanobot-asr-linux-x64-metax-v0.4.2.tar.gz -C /opt/" "$OUT/docs/INSTALL-WEBUI-WIZARD.zh-CN.md" && grep -Fq "请先将交付包 voice/nanobot-tts-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/" "$OUT/docs/INSTALL-WEBUI-WIZARD.zh-CN.md" && grep -Fq "请先将交付包 voice/nanobot-asr-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/" "$OUT/docs/INSTALL-WEBUI-WIZARD.zh-CN.md" && grep -Fq "TTS 语音包" "$OUT/docs/INSTALL-WEBUI-WIZARD.zh-CN.md"'
 check "internal-only docs stay out of delivery docs" \
   'for f in INSTALL-WEBUI-KYLIN-VERIFY.zh-CN.md REHEARSAL-FULL-REINSTALL.zh-CN.md VENDOR-METAX-HOST-HANG.md VENDOR-METAX-TTS-DEPLOY.md VLLM-OMNI-VERIFY.zh-CN.md; do [ ! -e "$OUT/docs/$f" ] || exit 1; done'
 check "public docs remain in delivery docs" \

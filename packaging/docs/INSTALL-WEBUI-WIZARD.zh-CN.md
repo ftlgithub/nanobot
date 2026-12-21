@@ -71,6 +71,7 @@ cd nanobot-delivery-v0.4.2
 
 - 表格逐项显示：操作系统、架构、C 库（Linux glibc / macOS Apple libc）、显卡（真实型号）、GPU 余量、内存、磁盘、端口、pm2/docker/whiptail。
 - 每项状态：`✔ 通过` / `⚠ 警告` / `✘ 不可用`，附一行原因。
+- Linux x64 且满足 TTS/ASR 硬件/glibc/驱动/docker 条件时，额外显示两条 `⚠ 警告` 检测项：`TTS 语音包`、`ASR 语音包`，说明「需先将交付包 `voice/` 下对应 tar.gz 解压到 `/opt/`；仅测 main+extras 时可不勾选」。这只是前置提示，不把 `tts`/`asr` 组件标为不可安装。
 - 底部按钮：`[重新检测] [继续]`；有组件不可用时 `继续` 仍可进入选择页，但对应组件会置灰。
 - 检测完成时 driver 同时下发 `defaults`（与 `install-stack.sh init_defaults()` 同一份计算结果），服务端存入 `/api/state` 顶层 `defaults` 并在 `/api/detect` 响应返回，参数页据此预填（当前登录用户 `$HOME` 下目录与端口默认值）。
 
@@ -78,6 +79,7 @@ cd nanobot-delivery-v0.4.2
 
 - 复选项：主程序、extras、TTS、ASR。
 - 不可用组件置灰并显示原因（如 glibc < 2.28、未检测到显卡/驱动（mx-smi）、无 docker、macOS 不支持 TTS/ASR）。
+- 可用的 TTS/ASR 组件说明含「需先解压 voice/ 包到 /opt」前置提示。
 - 各组件均可选：主程序、TTS、ASR 可分别部署在不同主机（如 AI 主机只装 TTS/ASR，应用服务器只装主程序）；macOS 主机上 main/extras 可选，TTS/ASR 由 driver 检测结果置灰。
 - 每个组件右侧显示简短说明与预计磁盘占用。
 - 底部：`[上一步] [下一步]`。
@@ -113,6 +115,15 @@ cd nanobot-delivery-v0.4.2
 | 局域网网关访问 | 保持现状 | 单选：保持现状 / 开放 / 关闭并还原 |
 
 - TTS/ASR 的目录、端口、GPU、绑定地址和常驻方式同样由 `defaults` 预填，可按组件修改；目录字段带「选择…」目录选择。
+- **测 TTS/ASR 前需先在目标机解压 voice 包到 `/opt/`**（参数页默认目录即解压后的目录）：
+
+  ```bash
+  cd nanobot-delivery-v0.4.2/voice
+  tar -xzf nanobot-tts-linux-x64-metax-v0.4.2.tar.gz -C /opt/
+  tar -xzf nanobot-asr-linux-x64-metax-v0.4.2.tar.gz -C /opt/
+  ```
+
+  未解压时参数页校验失败并提示解压命令：TTS `目录缺少 ecosystem.tts.config.js：<dir>（请先将交付包 voice/nanobot-tts-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/）`；ASR `目录缺少 start-asr.sh：<dir>（请先将交付包 voice/nanobot-asr-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/）`。ASR 模型目录 `/data/models/Qwen3-ASR-0.6B` 与厂商 vLLM 镜像仍需另行预置；**仅测 main+extras 时不要勾选 TTS/ASR**。
 - 缺少厂商镜像或模型时显示提示卡片与准备方式，`下一步` 保持禁用，直到修正或返回取消 ASR。
 
 ### 4.5 摘要确认
@@ -209,6 +220,7 @@ install-stack.sh --driver --action <detect|validate|install|uninstall> [既有�
 - `--driver` 隐含非交互；协议实现位于同级 `install-stack-driver.sh`，仅在 `--driver` 下由 `install-stack.sh` source。只复制 `install-stack.sh` 运行 `--driver` 会明确报缺驱动文件；非 `--driver` 的 TUI 行为与输出不变。
 - stdout 每行一个 JSON：首行 `{"v":1,"type":"hello",...}`，末行 `{"v":1,"type":"end","rc":N}`。
 - 事件类型（v1 冻结）：`items`（`id,label,value,state:ok|warn|blocked,reason,component?`）、`components`（可用性与原因）、`field`（`field,ok,reason`）、`defaults`（仅 `detect`：`defaults` 对象，含 `prefix,data_dir,gw_port,ws_port,tts_dir,tts_port,tts_host,asr_dir,asr_model_dir,asr_gpu,asr_port,resident_mode`，与 `init_defaults()` 同源）、`plan`（步骤与影响范围）、`step`（`id,state,duration_ms`）、`log`（`line`）、`result`（`exit_code,report_path,log_path,addresses,extension_values,transcript_json`，卸载另含 `kept,failed`）。
+- 检测页 TTS/ASR 解压前置提示沿用 v1 `items` 事件（`id=tts|asr`、`label=TTS 语音包|ASR 语音包`、`state=warn`、`reason` 承载说明），不新增事件类型或字段；协议 fixture 同步覆盖。
 - 步骤状态：`pending / running / done / already_ready / failed / skipped / aborted`。`already_ready` 与 `skipped` 语义不同：前者为检测已就绪、未执行（页面显示「已就绪跳过」），后者为失败后用户选择跳过（页面显示「失败后跳过」）。
 - stdin 仅在 `install` / `uninstall` 运行中按行接收命令：`{"cmd":"retry|skip|abort"}`。`retry` 只对当前失败步有效；`skip` 把当前失败步记为 `skipped` 并继续后续步骤；`abort` 终止当前步（先 TERM 后 KILL）并以失败结束。
 - `result.extension_values` 恰好包含三项扩展配置值：`gateway`（网关地址）、`tts`（TTS 地址）、`client_id`（客户端标识）；平台地址不进入 WebUI 结果页，由扩展自身选项页填写（Markdown 报告保留现有平台地址行）。

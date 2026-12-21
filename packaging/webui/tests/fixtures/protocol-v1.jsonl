@@ -9,6 +9,8 @@
 {"v":1,"type":"items","id":"ports","label":"端口被占用","value":"18790 （可用端口参数更换）","state":"warn","reason":""}
 {"v":1,"type":"items","id":"port-owner","label":"18790","value":"LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:((\"other\",pid=1,fd=3))","state":"warn","reason":""}
 {"v":1,"type":"items","id":"tools","label":"工具","value":"pm2=有 docker=有 whiptail=无","state":"ok","reason":""}
+{"v":1,"type":"items","id":"tts","label":"TTS 语音包","value":"需先将交付包 voice/nanobot-tts-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/（默认目录 /opt/nanobot-tts-linux-x64-metax-v0.4.2）","state":"warn","reason":"仅测 main+extras 时可不勾选；解压后参数页目录校验才会通过"}
+{"v":1,"type":"items","id":"asr","label":"ASR 语音包","value":"需先将交付包 voice/nanobot-asr-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/（默认目录 /opt/nanobot-asr-linux-x64-metax-v0.4.2）","state":"warn","reason":"仅测 main+extras 时可不勾选；解压后参数页目录校验才会通过；模型与厂商镜像需另行预置"}
 {"v":1,"type":"items","id":"metax-image","label":"厂商镜像","value":"cr.metax-tech.com/public-ai-release/maca/vllm-metax:0.25.0","state":"blocked","reason":"未找到镜像","component":"asr"}
 {"v":1,"type":"components","id":"main","ok":true,"reason":""}
 {"v":1,"type":"components","id":"extras","ok":true,"reason":""}
@@ -27,13 +29,13 @@
 {"v":1,"type":"field","field":"ws_port","ok":true,"reason":""}
 {"v":1,"type":"field","field":"ws_port","ok":false,"reason":"不能与另一个网关端口相同"}
 {"v":1,"type":"field","field":"tts_dir","ok":true,"reason":""}
-{"v":1,"type":"field","field":"tts_dir","ok":false,"reason":"目录缺少 ecosystem.tts.config.js：driver-tts"}
+{"v":1,"type":"field","field":"tts_dir","ok":false,"reason":"目录缺少 ecosystem.tts.config.js：driver-tts（请先将交付包 voice/nanobot-tts-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/）"}
 {"v":1,"type":"field","field":"tts_port","ok":true,"reason":""}
 {"v":1,"type":"field","field":"tts_port","ok":false,"reason":"无效 TTS 端口：0"}
 {"v":1,"type":"field","field":"tts_host","ok":true,"reason":""}
 {"v":1,"type":"field","field":"tts_host","ok":false,"reason":"无效的 TTS 绑定地址：8.8.8.8"}
 {"v":1,"type":"field","field":"asr_dir","ok":true,"reason":""}
-{"v":1,"type":"field","field":"asr_dir","ok":false,"reason":"目录缺少 start-asr.sh：driver-asr"}
+{"v":1,"type":"field","field":"asr_dir","ok":false,"reason":"目录缺少 start-asr.sh：driver-asr（请先将交付包 voice/nanobot-asr-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/）"}
 {"v":1,"type":"field","field":"asr_model_dir","ok":true,"reason":""}
 {"v":1,"type":"field","field":"asr_model_dir","ok":false,"reason":"模型目录需含 config.json 与 *.safetensors：driver-model"}
 {"v":1,"type":"field","field":"asr_gpu","ok":true,"reason":""}

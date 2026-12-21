@@ -183,6 +183,29 @@ test("detect rows carry the prototype pill for each state and keep the reason", 
   assert.equal(detectModel(makeState()).empty, true);
 });
 
+test("voice unpack hints show as warnings and stay on installable component descriptions", () => {
+  const state = makeState({
+    items: [
+      { id: "tts", label: "TTS 语音包", value: "需先将交付包 voice/nanobot-tts-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/", state: "warn", reason: "仅测 main+extras 时可不勾选" },
+      { id: "asr", label: "ASR 语音包", value: "需先将交付包 voice/nanobot-asr-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/", state: "warn", reason: "仅测 main+extras 时可不勾选" },
+    ],
+  });
+  const model = detectModel(state);
+  assert.equal(model.items.length, 2);
+  assert.equal(model.items[0].state, "warn");
+  assert.deepEqual(model.items[0].pill, { tone: "warn", text: "⚠ 警告" });
+  assert.match(model.items[0].value, /解压到 \/opt\//);
+  assert.match(model.items[0].reason, /仅测 main\+extras 时可不勾选/);
+  const available = makeState({
+    components: COMPONENTS.map((entry) => ({ ...entry, ok: true, reason: "" })),
+  });
+  const choices = choiceModel(available, ["main", "tts", "asr"]);
+  assert.match(choices.find((choice) => choice.id === "tts").desc, /需先解压 voice\/ 包到 \/opt\//);
+  assert.match(choices.find((choice) => choice.id === "asr").desc, /需先解压 voice\/ 包到 \/opt\//);
+  assert.equal(choices.find((choice) => choice.id === "tts").tag.tone, "ok");
+  assert.equal(choices.find((choice) => choice.id === "asr").tag.tone, "ok");
+});
+
 test("host line joins the browsing host and the detected OS, never a hardcoded one", () => {
   const state = makeState({ items: [{ id: "os", label: "操作系统", value: "Kylin V11", state: "ok", reason: "" }] });
   assert.equal(hostLine("192.168.12.26", state), "192.168.12.26 · Kylin V11");
@@ -197,7 +220,7 @@ test("unavailable components are disabled with a reason and an error tag", () =>
   assert.deepEqual(asr, {
     id: "asr",
     title: "ASR 语音识别",
-    desc: "Qwen3-ASR-0.6B · vLLM · GPU1",
+    desc: "Qwen3-ASR-0.6B · vLLM · GPU1 · 需先解压 voice/ 包到 /opt/",
     checked: false,
     disabled: true,
     reason: "ASR 需要 docker",

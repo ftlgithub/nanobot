@@ -731,6 +731,13 @@ detect_items() {
     item_add ports "端口" "${GW_PORT}/${WS_PORT}/${TTS_PORT}/9100 空闲" ok
   fi
   item_add tools "工具" "pm2=$([ "$HAS_PM2" = 1 ] && echo 有 || echo 无) docker=$([ "$HAS_DOCKER" = 1 ] && echo 有 || echo 无) whiptail=$([ "$HAS_WHIPTAIL" = 1 ] && echo 有 || echo 无)" ok
+  # 交付包 voice/ 内的语音包不会自动解压；满足平台条件时给 warn 级前置提示，不把组件误标 blocked。
+  if component_supported tts; then
+    item_add tts "TTS 语音包" "需先将交付包 voice/nanobot-tts-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/（默认目录 /opt/nanobot-tts-linux-x64-metax-v0.4.2）" warn "仅测 main+extras 时可不勾选；解压后参数页目录校验才会通过"
+  fi
+  if component_supported asr; then
+    item_add asr "ASR 语音包" "需先将交付包 voice/nanobot-asr-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/（默认目录 /opt/nanobot-asr-linux-x64-metax-v0.4.2）" warn "仅测 main+extras 时可不勾选；解压后参数页目录校验才会通过；模型与厂商镜像需另行预置"
+  fi
 }
 
 # Text renderer for the item model. detect_items runs first because callers
@@ -830,8 +837,8 @@ check_field() {
         return 1
       fi
       case "$field" in
-        tts_dir) [ -f "$value/ecosystem.tts.config.js" ] || { FIELD_REASON="目录缺少 ecosystem.tts.config.js：${value}"; return 1; } ;;
-        asr_dir) [ -x "$value/start-asr.sh" ] || { FIELD_REASON="目录缺少 start-asr.sh：${value}"; return 1; } ;;
+        tts_dir) [ -f "$value/ecosystem.tts.config.js" ] || { FIELD_REASON="目录缺少 ecosystem.tts.config.js：${value}（请先将交付包 voice/nanobot-tts-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/）"; return 1; } ;;
+        asr_dir) [ -x "$value/start-asr.sh" ] || { FIELD_REASON="目录缺少 start-asr.sh：${value}（请先将交付包 voice/nanobot-asr-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/）"; return 1; } ;;
         asr_model_dir) { [ -f "$value/config.json" ] && ls "$value"/*.safetensors >/dev/null 2>&1; } \
           || { FIELD_REASON="模型目录需含 config.json 与 *.safetensors：${value}"; return 1; } ;;
       esac

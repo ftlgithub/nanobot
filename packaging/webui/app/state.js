@@ -48,8 +48,8 @@ export const COMPONENT_ORDER = ["main", "extras", "tts", "asr"];
 export const COMPONENTS = {
   main: { title: "耘智管家主程序", desc: "网关、WebUI、扩展对接 · 已安装将复用/升级" },
   extras: { title: "extras", desc: "内部 skill / CLI App / MCP · 约 6 MB" },
-  tts: { title: "TTS 语音合成", desc: "Qwen3-TTS 1.7B · GPU1 · 约 13 GB 磁盘" },
-  asr: { title: "ASR 语音识别", desc: "Qwen3-ASR-0.6B · vLLM · GPU1" },
+  tts: { title: "TTS 语音合成", desc: "Qwen3-TTS 1.7B · GPU1 · 约 13 GB 磁盘 · 需先解压 voice/ 包到 /opt/" },
+  asr: { title: "ASR 语音识别", desc: "Qwen3-ASR-0.6B · vLLM · GPU1 · 需先解压 voice/ 包到 /opt/" },
 };
 
 const COMPONENT_SHORT = { main: "主程序", extras: "extras", tts: "TTS", asr: "ASR" };
