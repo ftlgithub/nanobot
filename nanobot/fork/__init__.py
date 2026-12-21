@@ -7,4 +7,7 @@ with ``# FORK-HOOK`` comments (see ``docs/fork-integration.md``).
 
 from __future__ import annotations
 
-__all__: list[str] = []
+from nanobot.fork.llm_error import mask_llm_error
+from nanobot.fork.navigation import parse_nav_marker
+
+__all__ = ["mask_llm_error", "parse_nav_marker"]
