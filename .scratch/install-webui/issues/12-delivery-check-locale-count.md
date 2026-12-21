@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/12-delivery-check-locale-count
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/13
@@ -35,15 +35,24 @@
 
 - 若只是把计数改成「匹配多种本地化成功文本」，将来其它 locale（如 `de_DE`）仍会退化为 0；优先选择让校验输出本身与 locale 无关（如 `LC_ALL=C` 下执行），计数逻辑才稳定。
 
+## Review Digest
+- 改动面：`packaging/build-delivery.sh`（verify_manifest 两处校验强制 `LC_ALL=C`；check_delivery 报告顶层/main/voice 三处计数）、`packaging/tests/delivery.test.sh`（+84/−3，桩 hash 工具跨 locale 计数与 fail-closed 用例），2 文件 +90/−9
+- 风险点：非 C locale 下成功文本为「成功」而非 `: OK` 导致计数退化为 0；其它 locale 未来再退化；篡改校验须 fail-closed
+- 建议先测：桩 `zh_CN.UTF-8`/`de_DE.UTF-8` × `sha256sum`/`shasum` 跑 `--check`，核对顶层 35 / main 3 / voice 3 等于各自 SHA256SUMS 条目数；篡改任一文件须非 0 并打印失败行；`LC_ALL=C` 基线不回归
+- 已知未覆盖：无 P0/P1/P2；桩的「本地化成功文本」分支在修复后不可达（hash 命令被强制 C），测试实际钉住「外层 locale 不影响计数」，反证 ① 已证明该机制承重
+- 验证：隔离 worktree @ `05f5dfb46` delivery 19/0、install-stack 219/0；反证 ×2 承重（去两处 `LC_ALL=C` → non-C 计数恰 1 红 18/19；报告退回仅顶层计数 → C/non-C 恰 2 红 17/19，均恢复复绿）；实测 OK 行 `35 个 / main/ 3 / voice/ 3`；review `6434342434` COMMENTED、0 inline
+- QA 建议：full（验收 5 条 > T0 的 1–2 条；校验计数与 fail-closed 属信任面，需按矩阵复核）
+
 ## 交接
 
-- 阶段：dev → review
-- 结论：worker 完成（status: succeeded），PR #13 head `05f5dfb46`（base `sync/v0.4.2`），待 Review
-- 改动面：`packaging/build-delivery.sh`、`packaging/tests/delivery.test.sh`（均在票面模块内）
-- 验证：`bash packaging/tests/delivery.test.sh` PASS=19 FAIL=0（连续 3 次）；`bash packaging/tests/install-stack.test.sh` PASS=219 FAIL=0；手工嵌套清单篡改 `main/` 与 `voice/` 均 rc=1 并打印失败行
-- 线程：PR #13 review threads 0
-- 风险：仅 packaging 模块修复；项目级 pytest 环境未安装，按既有打包测试约定跑了 delivery 与 install-stack 两套全量；无新增依赖
+- 阶段：review → qa
+- 结论：review APPROVE（建议），无 Blocker；PR #13 head `05f5dfb46`（base `sync/v0.4.2`），review `6434342434` COMMENTED、0 inline，review-gate 0 unresolved pass
+- 改动面：2 文件 +90/−9，全在票面模块 `packaging/build-delivery.sh`、`packaging/tests/delivery.test.sh`；PR diff 无票面文件、无 scope creep、无新依赖；2 commits（test-first + fix）
+- 验证：隔离 worktree `bash packaging/tests/delivery.test.sh` PASS=19 FAIL=0、`bash packaging/tests/install-stack.test.sh` PASS=219 FAIL=0（与 worker 回报一致）；反证 ×2 均承重且恢复复绿；桩 locale 输出与篡改 fail-closed 逐条核对
+- 线程：PR #13 reviews 1 COMMENTED / comments 0 / unresolved threads 0 / CI checks 0（head 复测留 merge-butler）
+- 风险：无 P0/P1/P2；唯一小问题为桩本地化分支不可达（不阻塞，见 Review Digest）；无新增依赖，项目级 pytest 环境未装按打包测试约定跑两套全量
 - 链接：https://github.com/ftlgithub/nanobot/pull/13
+- QA: full
 
 ## Worker Report
 
