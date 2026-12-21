@@ -10,8 +10,8 @@
 
 **模块:** `packaging/build/`、`packaging/docs/`、`packaging/webui/`、`packaging/tests/`
 
-> ⏸️
-**Status:** hold
+> 🔵
+**Status:** ready-for-agent
 
 **MR:**
 
@@ -36,3 +36,4 @@
 ## 交接
 
 - 2026-12-20 由 09（item #82 owner 裁定）拆出：09 已完成的本地交付/测试证据保留在 09 与 PR #11；真机验收债务由本票周一 Kylin 恢复后单独处理。当前 `hold`，解除后改 `ready-for-agent` 派工。
+- 2026-12-21 09:20 owner 指令（chief 转达）：Kylin 已恢复可达。`ssh kylin11`（root@192.168.12.26，key 登录）实测成功（Kylin V11，`localhost.localdomain`）；8090/8091 空闲。主机当前 PM2 有多套应用（含 nanobot-gateway / nanobot-tts 等），操作前先保存 `pm2 dump`/应用清单基线，确认安装+卸载流程不破坏其他 PM2 应用与既有数据；若与验收前提冲突或不可安全执行，回报 blocked 交 owner，不改验收标准。
