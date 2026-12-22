@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/04-docs-and-gateway-e2e
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/24 (head 936ca3339, base sync/v0.4.2；7 文件 +472/−8)
@@ -76,7 +76,7 @@
 **遗留风险（非阻塞 P3）：** ① 迁移源文档写作 `~/.nanobot/workspace/...`，实现用当前实例 home（`get_home_path()`），自定义 `--home` 实例实际读 `<home>/workspace/...`；② `_e2e_free_port()` 理论 TOCTOU（测试侧）；③ 文档断言 shell 调 `git grep`，需 git checkout 内运行；④ 生产侧 6 行 `FORK-HOOK:` 标记注释超出票面模块清单（仅注释、无行为）；⑤ 仓库无 CI（checks 0），mergeable 以 merge-tree + 真实合并替代。
 
 ## 交接
-- 阶段：qa → merge
+- 阶段：merge → done
 - MR：https://github.com/ftlgithub/nanobot/pull/24（head `936ca3339`，base `sync/v0.4.2`）；OPEN / MERGEABLE / CLEAN，review threads 0，checks 0（无 CI）
 - QA：**PASS_WITH_RISK（full）8/8**；独立探针 31/31（真实网关两用户/ fork /删除/瞬态/GC/迁移/单路径/hook 计数）、聚焦 27 passed、`tests/webui`+`tests/fork` 1150 passed/1 skipped、合并树 27 passed
 - 反证：删 1 行 `FORK-HOOK:` → 计数断言恰 1 红；短路列表过滤 → 本票测试 12 红 + 探针 4 红；均恢复复绿
@@ -94,3 +94,7 @@ risks: five one-line FORK-HOOK marker comments were added in nanobot/webui/{inbo
 questions: none
 tdd: doc test failed first with "declares [13, 12] hooks ... counts 13" then passed at 18; every new real-gateway e2e failed with its wiring temporarily disabled (new_chat associate, list filter, delete dissociate, fork inherit, startup GC) and passed after restore; fork-inherit and startup-GC cases are the ticket-03 dependency
 design-delta: Design is n/a; ticket checklist passes 8/8
+
+## Outcome
+
+MR !24 merged by merge-butler at 2c6c487; tests: bash packaging/tests/install-stack.test.sh PASS
