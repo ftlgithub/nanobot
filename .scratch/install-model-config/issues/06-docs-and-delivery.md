@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/06-docs-and-delivery
 
-> 🟡
-**Status:** in-progress
+> 🟣
+**Status:** in-review
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/25（head `a622b7ef7`，base `sync/v0.4.2`，OPEN/MERGEABLE/CLEAN，review threads 0）
