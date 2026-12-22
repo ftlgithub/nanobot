@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/05-webui-params-model-card
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/22 head `e1e4187e0`（base `sync/v0.4.2`）
@@ -43,13 +43,21 @@
 
 ## 交接
 
-- 阶段：dev → 待 review（review / QA 接手；本票未 merge）
-- 结论：worker 交付 PR #22，票面 7 项验收自检 7/7；`node --test packaging/webui/tests/test_state.mjs` 62/62，`bash packaging/tests/install-stack.test.sh` PASS=304 FAIL=0；worktree 干净、无越界改动
-- 证据：head `e1e4187e0`（已推 origin，base `sync/v0.4.2`）；九行回报原样见下 `## Worker Report`
-- 风险点：900px/640px 断点只按既有 grid/path-row 复用保证布局，未做真机截图（视觉归 QA）；API Key 在浏览器密码框内保留到提交为止，服务端只存布尔快照；本仓无 CI，测试为本机结果
-- 建议先测：`node --test packaging/webui/tests/test_state.mjs` + `bash packaging/tests/install-stack.test.sh`；真实模型服务与网关端到端归 07
+- 阶段：review → qa（review 建议 APPROVE；本票未 merge）
+- 结论：PR #22 head `e1e4187e0` 首评 **APPROVE（建议）**，7/7 验收逐条核对通过，无 Blocker；REST review `6453856213` COMMENTED、0 未解决线程、无 CI
+- 证据：隔离 worktree 复测 `node --test packaging/webui/tests/test_state.mjs` 62/62、`bash packaging/tests/install-stack.test.sh` PASS=304 FAIL=0；反证 ×4 均承重（去 key 跳过→1 红、去 await key 保存→竞态崩溃、去 modelTouched 守卫→2 红、密码框改 text→1 红，恢复复绿）
+- 风险点：900px/640px 断点未做真机截图（视觉归 QA）；API Key 仅浏览器密码框内暂留，前端状态只存 hasApiKey 布尔；本仓无 CI，测试为本机结果
+- 建议先测：参数页模型卡自动检测/拉取/手填/失败回退、key 不回显与摘要/确认/结果无明文、切换 `data_dir` 重检与手改保留、未配置可继续安装、900px/640px 断点视觉；真实模型服务与网关端到端归 07
 - 链接：https://github.com/ftlgithub/nanobot/pull/22 / spec `.scratch/install-model-config/spec.md`
-- Review threads：PR 刚开、评审未开始，worker 回报中无未 resolve 的代码类 thread；本轮收口未派生返工
+- QA: full
+
+## Review Digest
+- 改动面：app.js +248/−19、state.js +216/−7、styles.css +1/−1、test_state.mjs +607/−4（4 文件 +1072/−31，全在声明模块）
+- 风险点：API Key 边界与保存竞态、detect/fetch 状态切换、data_dir 重检与手改冲突
+- 建议先测：进入参数页自动 detect 回填 + 拉取；key 保存与 fetch 竞态；失败/空列表手填；未配置继续安装
+- 已知未覆盖：900px/640px 真机视觉；切换至无配置目录时旧目录自动填充 URL/模型残留（Nit）
+- 不阻塞项：`data_dir` 每次 blur 无条件重检；`applyModelDetection` 不在 not_found 时清空旧回填；确认页模型行文案与 design-delta §1.2 略有出入
+- QA 建议：full（非测试 3 文件 465 行 > T0，且为参数页/摘要/结果页可见 UI 变更）
 
 ## Worker Report
 
