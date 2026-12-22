@@ -16,7 +16,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/25（head `a622b7ef7`，base `sync/v0.4.2`，OPEN/MERGEABLE/CLEAN，review threads 0）
 
 - [ ] 六份文档均更新到位：模型配置步骤与字段、错误回退（手填/暂不配置/未配置标注）、TUI 对应、`--model-api-base`/`--model-id`/`NANOBOT_MODEL_API_KEY`、驱动协议 v1 扩展（`defaults` 新字段、`model` 步、`result.model`）、交付目录含 `webui/model_config.py`；文档不出现真实 API Key。
 - [ ] `packaging/build-delivery.sh` 将 `packaging/webui/model_config.py` 复制到交付目录 `webui/model_config.py`，并将 `packaging/install-stack-model-ui.sh` 复制到交付根 `install-stack-model-ui.sh`；两者都进源文件检查、必需文件清单与 `SHA256SUMS` 重算。
@@ -41,4 +41,21 @@
 
 ## 交接
 
-（由接手 Bot 填写）
+- 2026-12-23 收口（dev-butler）：worker `ctx_ed91f7d7487f`（open-design/deepseek-v4.1-flash）完成，PR #25 head `a622b7ef7`。
+- 范围：六份交付文档补齐模型配置（步骤/字段/回退/未配置标注/TUI/`--model-api-base`/`--model-id`/`NANOBOT_MODEL_API_KEY`/驱动 v1 只增字段、`model` 步、`result.model`）；`packaging/build-delivery.sh` 把 `packaging/webui/model_config.py` → 交付 `webui/model_config.py`、`packaging/install-stack-model-ui.sh` → 交付根，并纳入源检查/必需清单/权限/`SHA256SUMS`；`packaging/tests/delivery.test.sh` 断言这两份文件、清单覆盖、文档同步与无内部痕迹。
+- 测试（worker 自报）：`packaging/tests/install-stack.test.sh` PASS=344 FAIL=0；`packaging/tests/delivery.test.sh` PASS=33 FAIL=0；`packaging/build-delivery.sh --check` 通过（顶层 34 文件、main/ 3、voice/ 3）。
+- 交付包已本地重出（未入库）：`nanobot-delivery-v0.4.2.tar.gz` 8,882,529,062 bytes，sha256 `f38060bda3045e8b95832a8e7d7040a1e6c051879dc50fd3f79a5b9554a74bc7`，自校验 OK；交付目录冒烟 `--driver --action detect` rc=0、validate 两字段 ok、`webui/model_config.py` 可调用、sourced 后 TUI 模型屏函数存在。
+- 待评审/验收：文档措辞与交付清单由 review 确认；真机交付包端到端安装与 TUI 点按由 07 覆盖（07 依赖本票）。
+- 备注：`packaging/build/` 与 `*.tar.gz` 被 gitignore，未提交；04 的文档断言依赖关键词（模型配置/custom-<host>/未配置模型），后续改文案需同步测试。
+
+## Worker Report
+
+- status: done（文档、交付构建、测试与交付包重出完成；PR #25 待评审）
+- branch: feat/06-docs-and-delivery @ a622b7ef7（已 push，MR https://github.com/ftlgithub/nanobot/pull/25，base sync/v0.4.2）
+- mr: https://github.com/ftlgithub/nanobot/pull/25
+- tests: bash packaging/tests/install-stack.test.sh -> PASS=344 FAIL=0；bash packaging/tests/delivery.test.sh -> PASS=33 FAIL=0；packaging/build-delivery.sh --check 通过（34 个顶层文件、main/ 3、voice/ 3）
+- acceptance: 六份文档均补齐模型配置步骤/字段/失败回退（手填/暂不配置/未配置标注）/TUI 对应/--model-api-base/--model-id/NANOBOT_MODEL_API_KEY/驱动 v1 只增字段与 model 步/result.model，且无真实 key；build-delivery.sh 将 webui/model_config.py 与 install-stack-model-ui.sh 纳入源检查、必需清单、复制、权限与 SHA256SUMS；delivery.test.sh 断言两文件、清单覆盖、文档同步与无内部痕迹；交付目录已重建并 --check 通过，nanobot-delivery-v0.4.2.tar.gz 重出 8,882,529,062 bytes，sha256 f38060bda3045e8b95832a8e7d7040a1e6c051879dc50fd3f79a5b9554a74bc7，自校验 OK 且 tar 内含两新文件；交付目录 driver detect rc=0、defaults 含 model 字段、validate 两字段 ok、model_config.py 可直接调用、sourced 后 screen_model/ui_passwordbox 均存在
+- risks: 1) delivery.test.sh 文档断言依赖具体关键词（模型配置/custom-<host>/未配置模型），后续改文案需同步；2) 交付包体积约 8.9 GB，重建耗时约 5 分钟，本机 packaging/build 产物未提交；3) TUI 模型屏真机点按仍属既有 P3 风险，本票只做冒烟与文件装载验证；4) 文档中示例 URL 用 10.0.0.10 占位，现场需替换
+- questions: 无（请评审确认文档措辞与交付清单；如需补真机交付包端到端安装由 07 覆盖）
+- tdd: 入口 packaging/tests/delivery.test.sh（交付包 seam）+ packaging/tests/install-stack.test.sh（安装脚本 seam）；先加 3 条断言 -> FAIL=3（交付目录缺 webui/model_config.py 与 install-stack-model-ui.sh、顶层清单未覆盖、文档无模型配置）；改 build-delivery.sh 复制/清单/权限后 FAIL=1（仅文档），补齐六份文档后 PASS=33 FAIL=0；install-stack 全量 PASS=344 FAIL=0
+- design-delta: n/a（票面 Design 为 n/a）
