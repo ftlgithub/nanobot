@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/01-user-session-map-module
 
-> 🟡
-**Status:** in-progress
+> ⏸️
+**Status:** hold
 **Assignee:** @me
 
 **MR:**
