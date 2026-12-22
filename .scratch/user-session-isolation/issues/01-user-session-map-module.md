@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/01-user-session-map-module
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/17（head `7fbe63be3`，base `sync/v0.4.2`）
@@ -44,7 +44,7 @@
 
 ## 交接
 
-- 阶段：qa → merge（QA 独立验收通过，建议合并）
+- 阶段：merge → done
 - 结论：QA PASS_WITH_RISK（full，8/8）；PR #17 head `7fbe63be3`（base `sync/v0.4.2`）；映射模块行为/持久化/迁移/并发/GC 全过，详见下方 `## QA Evidence`
 - 独立复测：隔离 worktree `/Users/ftl/.qa-nanobot-usi01-7fbe63be3` @ `7fbe63be3` focused 20/20、tests/fork 54/54（Py3.13.17 / pytest 9.2.0）、ruff 全过；独立黑盒探针 202/202（8 条验收 + 损坏/不可写/并发/迁移/GC 边界）；反证 ×5 均承重（去 os.replace→pytest 7 failed/探针 19 红、旧路径改不存在→5 failed/探针 3 红、去 legacy 可见→1 failed/探针 4 红、GC 去不重写守卫→1 failed/探针 3 红、0600→0644→5 failed/探针 13 红），恢复后 20/20 + 202/202
 - 线程/门禁：PR #17 OPEN / MERGEABLE / CLEAN，head `7fbe63be3` 与 ls-remote/REST 一致；reviews 1 COMMENTED、threads 0、comments 0、checks 0；与 `origin/sync/v0.4.2` merge-tree 无冲突
@@ -91,3 +91,7 @@ design-delta: n/a（票面 Design: n/a）
 
 **证据：** `~/.orca/bots/qa-butler/evidence/qa-nb-usi01-7fbe63be3/`（`qa_probe.py` + `probe-head.log` 202/0、`focused-head.log` 20/0、`fork-head.log` 54/0、`ruff.log`、`module-hygiene.log`、`cpA–E-*.log` + `cp-restore-*.log`、`pr17.json`/`pr17-threads.json`/`pr17.diff`、`focused-base.log`）
 **遗留风险：** 孤立代理字符 `user_id`（如 `user-\ud800`）`associate` 抛未捕获 `UnicodeEncodeError`（Review 已知 Nit；实测内存映射已更新、文件停留旧内容、tmp 已清理；票面写入失败仅约束磁盘 OSError，非阻塞，建议后续捕获 `UnicodeError` 或 `ensure_ascii=True`）；无 CI checks；新增独立模块、head 尚无调用点（`git grep user_session` 仅模块与测试），未跑全仓非 fork 测试（已跑 tests/fork 全量 + 独立探针）。
+
+## Outcome
+
+MR !17 merged by merge-butler at decb2651b into sync/v0.4.2; tests: pytest tests/fork/test_user_session.py -q 20/20, pytest tests/fork -q 54/54, ruff All checks passed (head and merge commit)
