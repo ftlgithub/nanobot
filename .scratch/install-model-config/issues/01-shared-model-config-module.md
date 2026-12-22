@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/01-shared-model-config-module
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/16 head `9d6f94483`（base `sync/v0.4.2`）
@@ -44,14 +44,24 @@
 - provider/preset 命名规则（`custom-<host>` 清洗、避让内置 provider 名、后缀、`default` 避让）需稳定可复现，供 02/04 与测试共同依赖；内置名冲突会让网关加载配置时 raise，必须测试覆盖。
 - `modelPresets[preset]` 与 `agents.defaults.modelPreset` 必须同文件同次原子写，避免 gateway 读到悬空引用。
 
+## Review Digest
+
+- 改动面：packaging/webui/model_config.py +863、packaging/webui/tests/test_model_config.py +1044（2 文件，落在声明模块内，无票面文件）
+- 结论：APPROVE（建议），无 Blocker；GitHub PR #16 review `6451575242` COMMENTED @ `9d6f94483`，0 inline / 0 未解决线程，无 CI
+- 风险点：合并写入改用户 config.json（备份/幂等/非法 JSON fail-closed/单次 os.replace 原子引用）；重定向硬化与跨主机丢 Authorization；密钥仅环境变量
+- 建议先测：接入后真实拉取模型列表 + 写配置（重定向到 file://、超 3 跳、超大响应、跨主机不带 key）
+- 已知未覆盖：`test_fetch_redirect_to_file_scheme_rejected` 的 `file:///` 同时被 hostname 守卫挡下，scheme 守卫未独立钉住（Nit）；同 hostname 跨端口 / https→http 降级仍带 Authorization（Nit，合票面字面）
+- 复测：独立 worktree focused 39 OK / webui 全量 84 OK；反证 ×4 承重（去跨主机 auth 丢弃 / 去 provider 冲突避让 / 去字节上限 / 去 preset 避让 各恰红对应用例），恢复复绿
+- QA 建议：full（非测试 863 行 > T0 ≤30 行，安全敏感且涉及用户 config.json）
+
 ## 交接
 
-- 阶段：dev → review
-- 结论：worker 回报 `status: done`，report-check rc=0
-- head：`9d6f94483`（PR #16，base `sync/v0.4.2`）；内部 gitlab 同提交另有 MR !1，评审入口以 GitHub PR #16 为准
-- 改动：新增 `packaging/webui/model_config.py` 与 `packaging/webui/tests/test_model_config.py`（仅标准库）
-- 测试：test_model_config 39 OK；packaging/webui 全量 84 OK
+- 阶段：review → qa
+- 结论：APPROVE（建议），无 Blocker；review `6451575242` COMMENTED @ head `9d6f94483`（PR #16，base `sync/v0.4.2`）
+- 改动：新增 `packaging/webui/model_config.py` 与 `packaging/webui/tests/test_model_config.py`（仅标准库）；验收 9/9，反证 ×4 承重
+- 测试：独立 worktree `test_model_config.py` 39 OK、webui `test_*.py` 全量 84 OK；0 未解决线程，无 CI（merge-butler head 复测）
 - 链接：https://github.com/ftlgithub/nanobot/pull/16
+- QA: full
 
 ## Worker Report
 
