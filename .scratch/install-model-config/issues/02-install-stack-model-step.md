@@ -1,6 +1,6 @@
 # 02: 安装编排与驱动接入模型配置（`model` 步骤、参数/环境变量、报告与协议 v1 扩展）
 
-**What to build:** 让 `install-stack.sh` 与 `install-stack-driver.sh` 在安装流程中写入模型配置：新增 CLI 参数 `--model-api-base URL`、`--model-id MODEL`（API Key 只读环境变量 `NANOBOT_MODEL_API_KEY`，不进 argv/日志）；`init_defaults` 后用共享模块检测已有配置填充默认 `MODEL_API_BASE`/`MODEL_ID`（显式参数优先）；`check_field` 新增 `model_api_base` 与 `model_id` 规则（TUI 与驱动 validate 共用）；`build_steps` 在 `main config` 之后、`gateway` 之前插入 `model` 步（仅选中 main 且可配置时进入；URL 与模型名皆空且无可写已有配置时不进入并记录「未配置模型」；缺少 python3 时不进入并在报告标注）；`detect_model_config`/`run_model_config` 通过 `$SCRIPT_DIR/webui/model_config.py` 调用共享模块写入（失败按普通步骤失败处理，可重试/跳过/中止）；`write_report` 增加「模型配置」段（provider / preset / model / apiBase / 目标配置文件或「未配置模型」，不含 key）；`run_config` 提示文案更新。驱动保持协议 v1：`defaults` 增加 `model_api_base`、`model_id`、`model_source`；`validate` 接受两个模型字段；`plan`/`step` 可出现 id=`model`；`result` 增加 `model:{configured,provider,preset,model,api_base,config_path}`；不新增事件类型、不升版本，旧解码器忽略新增字段不报错。
+**What to build:** 让 `install-stack.sh` 与 `install-stack-driver.sh` 在安装流程中写入模型配置：新增 CLI 参数 `--model-api-base URL`、`--model-id MODEL`（API Key 只读环境变量 `NANOBOT_MODEL_API_KEY`，不进 argv/日志）；**行数护栏**：`packaging/install-stack.sh` 保持 ≤ 2000 行（当前约 1937 行），`model` 步的检测/拉取/合并写入全部委托 `packaging/webui/model_config.py`，不得在脚本内联 fetch/merge 逻辑，测试加行数与静态结构断言；`init_defaults` 后用共享模块检测已有配置填充默认 `MODEL_API_BASE`/`MODEL_ID`（显式参数优先）；`check_field` 新增 `model_api_base` 与 `model_id` 规则（TUI 与驱动 validate 共用）；`build_steps` 在 `main config` 之后、`gateway` 之前插入 `model` 步（仅选中 main 且可配置时进入；URL 与模型名皆空且无可写已有配置时不进入并记录「未配置模型」；缺少 python3 时不进入并在报告标注）；`detect_model_config`/`run_model_config` 通过 `$SCRIPT_DIR/webui/model_config.py` 调用共享模块写入（失败按普通步骤失败处理，可重试/跳过/中止）；`write_report` 增加「模型配置」段（provider / preset / model / apiBase / 目标配置文件或「未配置模型」，不含 key）；`run_config` 提示文案更新。驱动保持协议 v1：`defaults` 增加 `model_api_base`、`model_id`、`model_source`；`validate` 接受两个模型字段；`plan`/`step` 可出现 id=`model`；`result` 增加 `model:{configured,provider,preset,model,api_base,config_path}`；不新增事件类型、不升版本，旧解码器忽略新增字段不报错。
 
 **Blocked by:** 01
 
@@ -23,7 +23,8 @@
 - [ ] `write_report` 新增「模型配置」段（provider/preset/model/apiBase/配置文件或未配置提示），报告与日志不出现 API Key 明文。
 - [ ] 驱动 `validate` 对 `model_api_base` 非法 URL 返回 `ok=false` 与中文原因，空值合法；`plan`/`step` 含 `model` 步；`result.model` 字段齐全且 `configured=false` 时不含假值。
 - [ ] 协议 v1 兼容：不新增事件类型、不升版本；`packaging/webui/tests/fixtures/protocol-v1.jsonl` 覆盖新增字段；旧字段与既有驱动测试不回归。
-- [ ] `packaging/tests/install-stack.test.sh` 覆盖：显式参数写入、环境变量 key 不入 argv/日志、已有配置复用、合并保留既有字段、备份与幂等、非法 URL 校验、未配置不阻塞、报告段、无 python3 降级、TUI/`--yes` 既有非模型输出不回归；全套测试绿，无新依赖。
+- [ ] 结构/行数断言：`packaging/install-stack.sh` 总行数 ≤ 2000 行（超限时把逻辑移入共享模块或独立文件）；`model` 步只通过 `webui/model_config.py` 子命令完成检测/拉取/合并写入，脚本内无内联 HTTP 拉取或 config 合并逻辑（测试/静态扫描断言，失败信息写清如何改）。
+- [ ] `packaging/tests/install-stack.test.sh` 覆盖：显式参数写入、环境变量 key 不入 argv/日志/stderr、已有配置复用、合并保留既有字段、备份与幂等、非法 URL 校验、未配置不阻塞、报告段、无 python3 降级、TUI/`--yes` 既有非模型输出不回归；全套测试绿，无新依赖。
 
 **Part of:** `.scratch/install-model-config/spec.md`
 
@@ -36,7 +37,7 @@
 
 ## 风险
 
-- `install-stack.sh` 已近 2000 行：本票新增代码应尽量薄，检测/拉取/合并全部委托共享模块，避免把 Python 逻辑重写进 bash。
+- `install-stack.sh` 已近 2000 行（约 1937 行）：本票新增代码必须极薄，检测/拉取/合并全部委托共享模块，并加 ≤ 2000 行与无内联 fetch/merge 的测试断言，避免破退化线。
 - 密钥传递：确保 `NANOBOT_MODEL_API_KEY` 不进入 argv、日志、报告与 `driver_emit` 任何事件；测试显式断言。
 - 协议扩展需保持 v1 解码器向后兼容（旧服务端只提取已知字段），金样本同步更新。
 
