@@ -54,8 +54,8 @@ mixed
 
 ## Design
 
-- existing：`design_delta: .scratch/install-model-config/prototype/design-delta.md @ <sha>`（PROTOTYPE 阶段回填）
-- `approved by ftl on 2026-12-22 @ <sha>`（owner 已在 item 114 确认 5 项 GRILL 决策；design-delta 静态审查通过后回填）
+- existing：`design_delta: .scratch/install-model-config/prototype/design-delta.md @ aebd80511`
+- `approved by ftl on 2026-12-22 @ aebd80511`（owner 已在 item 114 确认 5 项 GRILL 决策；design-delta 静态审查通过：0 新 token、仅 1 条输入样式规则扩展与 TUI `ui_passwordbox` 适配器）
 
 ## Test Plan
 
@@ -174,6 +174,13 @@ mixed
 
 **手工验收**：在 Kylin 主机用交付包走 WebUI 与 TUI 各一次完整安装（含 extras），用内网真实或本地模拟 OpenAI 兼容模型服务验证网关直接使用所选模型对话；再验证已有 `config.json` 复用、无网络回退与重装幂等，并对照 design-delta 检查视觉。
 
-## 交接记录
+## 交接记录（2026-12-22）
 
-（TICKETS 阶段回填：feature-slug、spec 路径、票清单、就绪票、依赖图、建议 frontier。）
+- feature-slug: `install-model-config`
+- spec: `.scratch/install-model-config/spec.md`
+- 设计契约: `.scratch/install-model-config/prototype/design-delta.md @ aebd80511`（existing，静态审查通过；0 新 token、1 条输入样式扩展、TUI `ui_passwordbox`）
+- 票：`.scratch/install-model-config/issues/`（7 张，全部 `ready-for-agent`）
+- 就绪（无阻塞）：01
+- 依赖：02 ← 01；03 ← 02；04 ← 01 + 02；05 ← 04；06 ← 03 + 05；07 ← 06
+- 建议 frontier：01 → 02 → 03 / 04 并行 → 05 → 06 → 07
+- 架构命中：required（新建共享模块、跨 6+ 模块、引入外部模型 API HTTP 调用、既有文件预计净增 > 150 行）；ADR 建议补，是否叫 `architect-butler` 由 owner 决定。
