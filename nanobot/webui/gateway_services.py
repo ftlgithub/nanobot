@@ -19,6 +19,7 @@ from nanobot.webui.ingress_policy import DEFAULT_WEBUI_INGRESS_POLICY, WebUIIngr
 from nanobot.webui.media_gateway import WebUIMediaGateway
 from nanobot.webui.session_projection import WebUISessionProjection
 from nanobot.webui.settings_services import WebUISettingsServices
+from nanobot.webui.sidebar_state import ensure_webui_session_archives
 from nanobot.webui.temporary_chats import WebUITemporaryChats
 from nanobot.webui.transcript import WebUITranscriptRecorder
 from nanobot.webui.workspaces import WebUIWorkspaceController
@@ -183,3 +184,23 @@ def build_gateway_services(
         cron_pending_job_ids=cron_pending_job_ids,
         local_trigger_pending_ids=local_trigger_pending_ids,
     )
+
+
+async def prune_user_session_map(
+    session_manager: SessionManager,
+    *,
+    data_dir: str | Path | None = None,
+    logger: Any = default_logger,
+) -> None:
+    """Drop ownership mappings for sessions that no longer exist.
+
+    Startup runs this after recovery and archive import, so sessions restored or
+    imported during startup count as valid. Any failure leaves the map untouched
+    and never blocks startup.
+    """
+    try:
+        await ensure_webui_session_archives(session_manager.state)
+        valid_keys = {row["key"] for row in await session_manager.state.list_sessions()}
+        get_user_session_map(data_dir).gc(valid_keys)
+    except Exception as exc:
+        logger.warning("Skipping stale user session map cleanup: {}", exc)

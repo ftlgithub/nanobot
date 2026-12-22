@@ -102,6 +102,11 @@ async def handle_webui_fork_chat(
         await channel.send_webui_protocol_error(connection, "fork_chat_failed", **request_fields)
         return
 
+    user_sessions = channel.gateway.user_sessions
+    source_owner = user_sessions.get_owner(webui_session_key(source_chat_id))
+    if source_owner:
+        user_sessions.associate(source_owner, fork_key)
+
     await channel.attach_webui_fork(
         connection,
         fork_id=fork_id,
