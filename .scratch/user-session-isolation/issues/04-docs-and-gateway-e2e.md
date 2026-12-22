@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/04-docs-and-gateway-e2e
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/24 (head 936ca3339, base sync/v0.4.2；7 文件 +472/−8)
@@ -42,7 +42,17 @@
 - 文档计数断言要基于仓库 `FORK-HOOK:` 实际出现次数，避免把说明文字中的字样算进去；修复时同步主列表与 Rebase checklist 两处数字。
 - e2e 必须隔离临时数据目录，防止测试把映射写进开发者真实的 `~/.nanobot/webui/user_session_map.json`。
 
+## Review Digest
+- 改动面：`docs/fork-integration.md`、`GLOSSARY.md`、`tests/webui/test_user_session_isolation.py` + 6 行 `FORK-HOOK:` 标记注释；PR #24 head `936ca3339`（7 文件 +472/−8）
+- 建议结论：APPROVE（建议），review `6454951423` COMMENTED @ `936ca3339`；8/8 验收逐条通过、无 Blocker、0 未解决线程、MERGEABLE/CLEAN、无 CI
+- 风险点：迁移源文档写作 `~/.nanobot/workspace/...` 而实现用 `get_home_path()`；`_e2e_free_port()` 存在理论 TOCTOU；6 行生产侧标记注释超出声明模块（接受）
+- 建议先测：真实网关两用户隔离与 legacy 可见、fork 继承、删除清映射、瞬态会话、归档后启动 GC、hook 计数断言
+- 已知未覆盖：生产侧 6 行标记注释无独立断言（由 hook 计数断言间接覆盖）；doc 断言依赖 git checkout
+- 复测：独立 worktree `pytest tests/webui/test_user_session_isolation.py -q` → 27 passed / 12.37s；反证 ×2 承重（去 hook 标记→计数恰 1 红；去过滤→隔离+单路径恰 2 红，恢复复绿）
+- QA 建议：full（非测试 6 文件，文档契约与真实网关 e2e）
+
 ## 交接
+- 阶段：review → qa
 - MR：https://github.com/ftlgithub/nanobot/pull/24（head `936ca3339`，base `sync/v0.4.2` @ `04199021f`）；OPEN / MERGEABLE / CLEAN，review threads 0
 - 改动面：`docs/fork-integration.md`（映射模块、5 个新挂点、隔离契约、hook 清单与计数）、`GLOSSARY.md`（会话归属术语）、`tests/webui/test_user_session_isolation.py`（真实网关跨用户 e2e + hook 计数断言，+434）；7 文件 +472/−8
 - 越界说明（review 关注）：为让 `git grep "FORK-HOOK:"` 计数真实，在 `nanobot/webui/{inbound_commands,ws_http,forking}.py` 与 `nanobot/cli/gateway_runtime.py` 各加 1 行 `FORK-HOOK:` 标记注释（共 +6 行，无逻辑改动），超出票面 `**模块:**` 的 doc/test 清单，属 hook 清单可见性所需
@@ -50,6 +60,7 @@
 - 测试：聚焦 45 passed/1 skipped；`tests/webui`+`tests/fork` 1150 passed/1 skipped；全量 11413 passed / 8 failed / 8 errors，失败集在 base `04199021f` 同样复现（缺 telegram/slack/matrix 依赖、TUI wheel `.gitkeep` 产物、时序/顺序敏感用例），非本票引入
 - 已知未覆盖：doc 断言靠 shell 调 `git grep`，需在 git checkout 内运行；生产侧 6 行标记注释无独立断言（由 hook 计数断言间接覆盖）
 - 依赖：本票依赖 02、03 均已 done（03 的 PR #21 已合并）
+- QA: full
 
 ## Worker Report
 
