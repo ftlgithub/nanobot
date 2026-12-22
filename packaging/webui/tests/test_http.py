@@ -8,6 +8,7 @@ Run from the repository root:
 """
 
 import http.client
+import http.server
 import json
 import os
 import queue
@@ -26,6 +27,22 @@ LAUNCHER = os.path.join(WEBUI_DIR, "start-installer-webui.sh")
 STUB_DRIVER = os.path.join(WEBUI_DIR, "tests", "stub-driver.sh")
 TOKEN = "test-token-0123456789abcdef"
 SECRET = "TOP-SECRET-OUTSIDE-ROOT"
+MODEL_KEY = "sk-test-MODEL-SECRET-key-04-9f3a"
+MODEL_KEY_OTHER = "sk-test-MODEL-SECRET-other-04-7b2c"
+MODEL_RESULT_KEYS = ("configured", "provider", "preset", "model", "api_base", "config_path")
+MODEL_STATE_KEYS = (
+    "api_base",
+    "provider",
+    "preset",
+    "model",
+    "has_api_key",
+    "source",
+    "models",
+    "selected",
+    "status",
+    "message",
+    "existing_model",
+)
 
 INDEX_HTML = "<!doctype html><title>index</title><p>INDEX-MARKER</p>\n"
 PAGE_HTML = "<!doctype html><p>SUB-MARKER</p>\n"
@@ -141,13 +158,17 @@ class InstallerServer:
         except subprocess.TimeoutExpired:
             self.proc.kill()
             self.proc.wait()
+        try:
+            self.stderr_text = self.proc.stderr.read()
+        except (OSError, ValueError):
+            self.stderr_text = ""
         self.proc.stdout.close()
         self.proc.stderr.close()
         shutil.rmtree(self.tmp, ignore_errors=True)
         return False
 
-    def request(self, method, path, *, headers=None, body=None, cookie=None):
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+    def request(self, method, path, *, headers=None, body=None, cookie=None, timeout=10):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
         try:
             sent = dict(headers or {})
             if cookie:
@@ -1387,6 +1408,944 @@ class HttpTests(unittest.TestCase):
             except subprocess.TimeoutExpired:
                 self.fail("keep-alive server did not exit on explicit exit")
             self.assertEqual(returncode, 0)
+
+
+class ModelStub:
+    """Local OpenAI-compatible /models stub with a configurable response."""
+
+    def __init__(self):
+        self.requests = []
+        self.spec = {"status": 200, "body": {"data": [{"id": "qwen3-8b"}]}, "headers": {}, "delay": 0.0}
+        self.specs = {}
+        self._lock = threading.Lock()
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, format, *args):
+                pass
+
+            def do_GET(self):
+                path = urllib.parse.urlsplit(self.path).path
+                with outer._lock:
+                    outer.requests.append(
+                        {
+                            "path": self.path,
+                            "headers": {key.lower(): value for key, value in self.headers.items()},
+                        }
+                    )
+                    spec = outer.specs.get(path)
+                    if callable(spec):
+                        spec = spec(self.path)
+                    if spec is None:
+                        spec = outer.spec
+                if spec.get("delay"):
+                    time.sleep(spec["delay"])
+                status = spec.get("status", 200)
+                body = spec.get("body", "")
+                if isinstance(body, (dict, list)):
+                    body = json.dumps(body)
+                if isinstance(body, str):
+                    body = body.encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", spec.get("content_type", "application/json"))
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Connection", "close")
+                for name, value in (spec.get("headers") or {}).items():
+                    self.send_header(name, value)
+                self.end_headers()
+                try:
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+        class Server(http.server.ThreadingHTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        self._httpd = Server(("127.0.0.1", 0), Handler)
+        self.port = self._httpd.server_port
+        self.base = "http://127.0.0.1:%d/v1" % self.port
+        self._thread = threading.Thread(
+            target=self._httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
+        )
+        self._thread.start()
+
+    def configure(self, status=200, body=None, headers=None, delay=0.0, content_type="application/json"):
+        self.spec = {
+            "status": status,
+            "body": "" if body is None else body,
+            "headers": dict(headers or {}),
+            "delay": delay,
+            "content_type": content_type,
+        }
+
+    def route(self, path, spec):
+        self.specs[path] = spec
+
+    def reset(self):
+        with self._lock:
+            self.requests = []
+            self.specs = {}
+        self.configure()
+
+    def last_headers(self):
+        with self._lock:
+            return dict(self.requests[-1]["headers"]) if self.requests else {}
+
+    def close(self):
+        self._httpd.shutdown()
+        self._httpd.server_close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        self.close()
+        return False
+
+
+def write_executable(directory, name, text):
+    path = os.path.join(directory, name)
+    write(path, text)
+    os.chmod(path, 0o755)
+    return path
+
+
+class ModelConfigHttpTests(unittest.TestCase):
+    def _post(self, server, cookie, path, payload, **kwargs):
+        return server.request("POST", path, body=json.dumps(payload), cookie=cookie, **kwargs)
+
+    def _state(self, server, cookie):
+        response = server.request("GET", "/api/state", cookie=cookie)
+        self.assertEqual(response.status, 200, response.text())
+        return response.json()
+
+    def _wait_task(self, server, cookie, predicate, timeout=10):
+        def check():
+            state = self._state(server, cookie)
+            task = state.get("task")
+            return state if task is not None and predicate(task, state) else None
+
+        return wait_until(check, timeout=timeout, message="task condition not reached")
+
+    def _write_config(self, path, *, api_base, model, api_key=None, provider="custom-model", preset=None):
+        provider_conf = {"displayName": provider, "apiBase": api_base}
+        if api_key is not None:
+            provider_conf["apiKey"] = api_key
+        preset_name = preset or model
+        data = {
+            "providers": {provider: provider_conf},
+            "modelPresets": {preset_name: {"model": model, "provider": provider}},
+            "agents": {"defaults": {"modelPreset": preset_name, "model": model, "provider": provider}},
+        }
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        write(path, json.dumps(data))
+        return data
+
+    def _log_text(self, server):
+        with open(server.log_path, encoding="utf-8") as handle:
+            return handle.read()
+
+    # ------------------------------------------------------- form / validate / install
+
+    def test_form_and_validate_accept_model_fields_without_leaking_key(self):
+        with InstallerServer() as server:
+            cookie = server.exchange()
+            saved = self._post(
+                server,
+                cookie,
+                "/api/form",
+                {"model_api_base": "http://10.0.0.10:8000/v1", "model_id": "qwen3-8b", "model_api_key": MODEL_KEY},
+            )
+            self.assertEqual(saved.status, 200, saved.text())
+            self.assertEqual(
+                saved.json()["form"], {"model_api_base": "http://10.0.0.10:8000/v1", "model_id": "qwen3-8b"}
+            )
+            self.assertNotIn(MODEL_KEY, saved.text())
+            validated = self._post(
+                server,
+                cookie,
+                "/api/validate",
+                {"model_api_base": "http://10.0.0.10:8000/v1", "model_id": "qwen3-8b"},
+            )
+            self.assertEqual(validated.status, 200, validated.text())
+            argv = server.stub_argv()
+            self.assertEqual(argv[:3], ["--driver", "--action", "validate"])
+            self.assertEqual(argv[argv.index("--model-api-base") + 1], "http://10.0.0.10:8000/v1")
+            self.assertEqual(argv[argv.index("--model-id") + 1], "qwen3-8b")
+            self.assertNotIn(MODEL_KEY, "\n".join(argv))
+            state_response = server.request("GET", "/api/state", cookie=cookie)
+            self.assertEqual(state_response.status, 200)
+            self.assertNotIn(MODEL_KEY, state_response.text())
+            state = state_response.json()
+            self.assertNotIn("model_api_key", state["form"])
+            self.assertEqual(state["form"]["model_api_base"], "http://10.0.0.10:8000/v1")
+            self.assertEqual(state["form"]["model_id"], "qwen3-8b")
+            self.assertIs(state["model"]["has_api_key"], True)
+            self.assertEqual(state["model"]["api_base"], "http://10.0.0.10:8000/v1")
+            self.assertEqual(state["model"]["model"], "qwen3-8b")
+            self.assertTrue(set(MODEL_STATE_KEYS) <= set(state["model"]))
+            time.sleep(0.1)
+            log = self._log_text(server)
+            self.assertIn("/api/form", log)
+            self.assertIn("/api/validate", log)
+            self.assertNotIn(MODEL_KEY, log)
+        self.assertNotIn(MODEL_KEY, server.stderr_text)
+
+    def test_validate_model_fields_pass_through_driver_results(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            driver = write_executable(
+                tmp,
+                "validate-driver.sh",
+                """#!/bin/bash
+set -u
+dir="${STUB_DIR:?}"
+printf '%s\\n' "$@" > "$dir/argv.last"
+env > "$dir/env.last"
+printf '%s\\n' '{"v":1,"type":"hello","action":"validate"}'
+printf '%s\\n' '{"v":1,"type":"field","field":"model_api_base","ok":false,"reason":"模型 API 地址仅支持 http:// 或 https://"}'
+printf '%s\\n' '{"v":1,"type":"field","field":"model_id","ok":true,"reason":""}'
+printf '%s\\n' '{"v":1,"type":"end","rc":1}'
+exit 0
+""",
+            )
+            with InstallerServer(env={"INSTALL_STACK_BIN": driver}) as server:
+                cookie = server.exchange()
+                response = self._post(
+                    server, cookie, "/api/validate", {"model_api_base": "ftp://bad", "model_id": "qwen3-8b"}
+                )
+                self.assertEqual(response.status, 200, response.text())
+                payload = response.json()
+                self.assertEqual(payload["rc"], 1)
+                self.assertEqual(
+                    payload["fields"][0],
+                    {"field": "model_api_base", "ok": False, "reason": "模型 API 地址仅支持 http:// 或 https://"},
+                )
+                self.assertEqual(payload["fields"][1], {"field": "model_id", "ok": True, "reason": ""})
+                argv = server.stub_argv()
+                self.assertEqual(argv[argv.index("--model-api-base") + 1], "ftp://bad")
+                self.assertEqual(argv[argv.index("--model-id") + 1], "qwen3-8b")
+                state = self._state(server, cookie)
+                self.assertEqual(
+                    state["validation"]["model_api_base"],
+                    {"ok": False, "reason": "模型 API 地址仅支持 http:// 或 https://"},
+                )
+                self.assertEqual(state["validation"]["model_id"], {"ok": True, "reason": ""})
+                bad_secret = "k" * 5000
+                rejected = self._post(server, cookie, "/api/form", {"model_api_key": bad_secret})
+                self.assertEqual(rejected.status, 400)
+                self.assertTrue(rejected.json()["message"])
+                self.assertNotIn(bad_secret[:100], rejected.text())
+                invalid_type = self._post(server, cookie, "/api/form", {"model_api_key": ["bad"]})
+                self.assertEqual(invalid_type.status, 400)
+                self.assertTrue(invalid_type.json()["message"])
+
+    def test_install_argv_env_and_secret_isolation(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            seed = self._post(
+                server,
+                cookie,
+                "/api/validate",
+                {"model_api_base": "http://10.0.0.10:8000/v1", "model_id": "qwen3-8b", "model_api_key": MODEL_KEY},
+            )
+            self.assertEqual(seed.status, 200, seed.text())
+            server.set_install_mode("normal")
+            started = self._post(server, cookie, "/api/task", {"action": "start"})
+            self.assertEqual(started.status, 200, started.text())
+            final = self._wait_task(server, cookie, lambda task, state: task["status"] == "succeeded")
+            task = final["task"]
+            self.assertEqual(
+                task["result"]["model"],
+                {"configured": False, "provider": "", "preset": "", "model": "", "api_base": "", "config_path": ""},
+            )
+            argv = server.stub_argv()
+            self.assertEqual(argv[:3], ["--driver", "--action", "install"])
+            self.assertEqual(argv[argv.index("--model-api-base") + 1], "http://10.0.0.10:8000/v1")
+            self.assertEqual(argv[argv.index("--model-id") + 1], "qwen3-8b")
+            self.assertNotIn(MODEL_KEY, "\n".join(argv))
+            self.assertNotIn("--model-api-key", argv)
+            env_dump = server.stub("env.last") or ""
+            self.assertIn("NANOBOT_MODEL_API_KEY=" + MODEL_KEY, env_dump)
+            state_response = server.request("GET", "/api/state", cookie=cookie)
+            self.assertEqual(state_response.status, 200)
+            self.assertNotIn(MODEL_KEY, state_response.text())
+            state = state_response.json()
+            self.assertNotIn("model_api_key", state["form"])
+            self.assertIs(state["model"]["has_api_key"], True)
+            log_text = server.request("GET", "/api/log", cookie=cookie).text()
+            self.assertNotIn(MODEL_KEY, log_text)
+            report = server.request("GET", "/api/report", cookie=cookie)
+            self.assertEqual(report.status, 200)
+            self.assertNotIn(MODEL_KEY, report.text())
+            time.sleep(0.1)
+            self.assertNotIn(MODEL_KEY, self._log_text(server))
+        self.assertNotIn(MODEL_KEY, server.stderr_text)
+
+    def test_task_start_accepts_model_key_without_form_snapshot(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            started = self._post(
+                server,
+                cookie,
+                "/api/task",
+                {
+                    "action": "start",
+                    "model_api_base": "http://10.0.0.11:8000/v1",
+                    "model_id": "qwen3-32b",
+                    "model_api_key": MODEL_KEY,
+                },
+            )
+            self.assertEqual(started.status, 200, started.text())
+            self.assertNotIn(MODEL_KEY, started.text())
+            final = self._wait_task(server, cookie, lambda task, state: task["status"] == "succeeded")
+            argv = server.stub_argv()
+            self.assertEqual(argv[argv.index("--model-api-base") + 1], "http://10.0.0.11:8000/v1")
+            self.assertEqual(argv[argv.index("--model-id") + 1], "qwen3-32b")
+            self.assertNotIn(MODEL_KEY, "\n".join(argv))
+            self.assertIn("NANOBOT_MODEL_API_KEY=" + MODEL_KEY, server.stub("env.last") or "")
+            state_text = json.dumps(final, ensure_ascii=False)
+            self.assertNotIn(MODEL_KEY, state_text)
+            self.assertNotIn("model_api_key", final["form"])
+            self.assertIs(final["model"]["has_api_key"], True)
+
+    def test_result_model_decoded_from_driver(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = """#!/bin/bash
+set -u
+dir="${STUB_DIR:?}"
+printf '%s\\n' "$@" > "$dir/argv.last"
+env > "$dir/env.last"
+printf '%s\\n' '{"v":1,"type":"hello","action":"install"}'
+printf '%s\\n' '{"v":1,"type":"plan","steps":[{"id":"main","title":"安装主程序","detail":""}]}'
+printf '%s\\n' '{"v":1,"type":"step","id":"main","state":"running","duration_ms":0}'
+printf '%s\\n' '{"v":1,"type":"step","id":"main","state":"done","duration_ms":10}'
+printf '{"v":1,"type":"result","exit_code":0,"report_path":"%s/report.md","log_path":"%s/driver.log","addresses":{},"extension_values":{},"model":{"configured":true,"provider":"custom-10-0-0-10","preset":"qwen3-8b","model":"qwen3-8b","api_base":"http://10.0.0.10:8000/v1","config_path":"%s/config.json","apiKey":"__MODEL_KEY__"},"transcript_json":"","kept":[],"failed":[]}\\n' "$dir" "$dir" "$dir"
+printf '%s\\n' '{"v":1,"type":"end","rc":0}'
+exit 0
+""".replace("__MODEL_KEY__", MODEL_KEY)
+            driver = write_executable(tmp, "install-driver.sh", script)
+            with InstallerServer(keep_alive=True, env={"INSTALL_STACK_BIN": driver}) as server:
+                cookie = server.exchange()
+                self.assertEqual(self._post(server, cookie, "/api/task", {"action": "start"}).status, 200)
+                final = self._wait_task(server, cookie, lambda task, state: task["status"] == "succeeded")
+                self.assertEqual(
+                    final["task"]["result"]["model"],
+                    {
+                        "configured": True,
+                        "provider": "custom-10-0-0-10",
+                        "preset": "qwen3-8b",
+                        "model": "qwen3-8b",
+                        "api_base": "http://10.0.0.10:8000/v1",
+                        "config_path": os.path.join(server.stub_dir, "config.json"),
+                    },
+                )
+                self.assertNotIn(MODEL_KEY, json.dumps(final, ensure_ascii=False))
+
+    # ------------------------------------------------------- model-config detect
+
+    def test_detect_uses_data_dir_config_and_existing_key(self):
+        with tempfile.TemporaryDirectory() as root, ModelStub() as stub:
+            home = os.path.join(root, "home")
+            os.makedirs(home)
+            data_dir = os.path.join(root, "data")
+            config_path = os.path.join(data_dir, "config.json")
+            self._write_config(
+                config_path, api_base=stub.base + "/", model="qwen3-32b", api_key=MODEL_KEY
+            )
+            stub.configure(body={"data": [{"id": "qwen3-8b"}, {"id": "qwen3-32b"}]})
+            with InstallerServer(env={"HOME": home}) as server:
+                cookie = server.exchange()
+                response = self._post(server, cookie, "/api/model-config/detect", {"data_dir": data_dir})
+                self.assertEqual(response.status, 200, response.text())
+                self.assertNotIn(MODEL_KEY, response.text())
+                payload = response.json()
+                self.assertEqual(
+                    set(payload),
+                    {
+                        "found",
+                        "source",
+                        "api_base",
+                        "provider",
+                        "preset",
+                        "model",
+                        "has_api_key",
+                        "models",
+                        "selected",
+                        "status",
+                        "message",
+                    },
+                )
+                self.assertIs(payload["found"], True)
+                self.assertEqual(payload["source"], config_path)
+                self.assertEqual(payload["api_base"], stub.base)
+                self.assertEqual(payload["provider"], "custom-model")
+                self.assertEqual(payload["preset"], "qwen3-32b")
+                self.assertEqual(payload["model"], "qwen3-32b")
+                self.assertIs(payload["has_api_key"], True)
+                self.assertEqual(payload["models"], ["qwen3-8b", "qwen3-32b"])
+                self.assertEqual(payload["selected"], "qwen3-32b")
+                self.assertEqual(payload["status"], "ok")
+                self.assertTrue(payload["message"])
+                self.assertEqual(stub.requests[-1]["path"], "/v1/models")
+                self.assertEqual(stub.last_headers().get("authorization"), "Bearer " + MODEL_KEY)
+                state_response = server.request("GET", "/api/state", cookie=cookie)
+                self.assertEqual(state_response.status, 200)
+                self.assertNotIn(MODEL_KEY, state_response.text())
+                state = state_response.json()
+                self.assertNotIn("model_api_key", state["form"])
+                self.assertTrue(set(MODEL_STATE_KEYS) <= set(state["model"]))
+                self.assertIs(state["model"]["has_api_key"], True)
+                self.assertEqual(state["model"]["api_base"], stub.base)
+                self.assertEqual(state["model"]["provider"], "custom-model")
+                self.assertEqual(state["model"]["preset"], "qwen3-32b")
+                self.assertEqual(state["model"]["model"], "qwen3-32b")
+                self.assertEqual(state["model"]["existing_model"], "qwen3-32b")
+                self.assertEqual(state["model"]["source"], config_path)
+                self.assertEqual(state["model"]["models"], ["qwen3-8b", "qwen3-32b"])
+                self.assertEqual(state["model"]["selected"], "qwen3-32b")
+                self.assertEqual(state["model"]["status"], "ok")
+                self.assertTrue(state["model"]["message"])
+                time.sleep(0.1)
+                log = self._log_text(server)
+                self.assertIn("/api/model-config/detect", log)
+                self.assertNotIn(MODEL_KEY, log)
+                self.assertNotIn(data_dir, log)
+            self.assertNotIn(MODEL_KEY, server.stderr_text)
+
+    def test_detect_selects_first_model_when_existing_missing_from_list(self):
+        with tempfile.TemporaryDirectory() as root, ModelStub() as stub:
+            home = os.path.join(root, "home")
+            os.makedirs(home)
+            data_dir = os.path.join(root, "data")
+            config_path = os.path.join(data_dir, "config.json")
+            self._write_config(config_path, api_base=stub.base, model="legacy-model", api_key=MODEL_KEY)
+            stub.configure(body={"models": ["alpha", "beta"]})
+            with InstallerServer(env={"HOME": home}) as server:
+                cookie = server.exchange()
+                response = self._post(server, cookie, "/api/model-config/detect", {"data_dir": data_dir})
+                self.assertEqual(response.status, 200, response.text())
+                payload = response.json()
+                self.assertEqual(payload["model"], "legacy-model")
+                self.assertEqual(payload["models"], ["alpha", "beta"])
+                self.assertEqual(payload["selected"], "alpha")
+                self.assertEqual(payload["status"], "ok")
+
+    def test_detect_prefers_data_dir_then_falls_back_to_home(self):
+        with tempfile.TemporaryDirectory() as root, ModelStub() as stub:
+            home = os.path.join(root, "home")
+            data_dir = os.path.join(root, "data")
+            other_dir = os.path.join(root, "other")
+            os.makedirs(home)
+            os.makedirs(other_dir)
+            data_path = os.path.join(data_dir, "config.json")
+            home_path = os.path.join(home, ".nanobot", "config.json")
+            self._write_config(data_path, api_base=stub.base, model="data-model", api_key=MODEL_KEY)
+            self._write_config(
+                home_path, api_base=stub.base + "/home", model="home-model", api_key=MODEL_KEY_OTHER
+            )
+            stub.configure(body={"data": [{"id": "data-model"}, {"id": "home-model"}]})
+            with InstallerServer(env={"HOME": home}) as server:
+                cookie = server.exchange()
+                first = self._post(server, cookie, "/api/model-config/detect", {"data_dir": data_dir})
+                self.assertEqual(first.status, 200, first.text())
+                self.assertEqual(first.json()["source"], data_path)
+                self.assertEqual(first.json()["model"], "data-model")
+                self.assertEqual(stub.last_headers().get("authorization"), "Bearer " + MODEL_KEY)
+                second = self._post(server, cookie, "/api/model-config/detect", {"data_dir": other_dir})
+                self.assertEqual(second.status, 200, second.text())
+                self.assertEqual(second.json()["source"], home_path)
+                self.assertEqual(second.json()["model"], "home-model")
+                self.assertEqual(second.json()["api_base"], stub.base + "/home")
+                self.assertEqual(stub.last_headers().get("authorization"), "Bearer " + MODEL_KEY_OTHER)
+                third = self._post(server, cookie, "/api/model-config/detect", {})
+                self.assertEqual(third.status, 200, third.text())
+                self.assertEqual(third.json()["source"], home_path)
+
+    def test_detect_no_config_reports_not_found(self):
+        with tempfile.TemporaryDirectory() as root, ModelStub() as stub:
+            home = os.path.join(root, "home")
+            data_dir = os.path.join(root, "data")
+            os.makedirs(home)
+            os.makedirs(data_dir)
+            with InstallerServer(env={"HOME": home}) as server:
+                cookie = server.exchange()
+                response = self._post(server, cookie, "/api/model-config/detect", {"data_dir": data_dir})
+                self.assertEqual(response.status, 200, response.text())
+                payload = response.json()
+                self.assertIs(payload["found"], False)
+                self.assertEqual(payload["source"], "")
+                self.assertEqual(payload["api_base"], "")
+                self.assertEqual(payload["provider"], "")
+                self.assertEqual(payload["preset"], "")
+                self.assertEqual(payload["model"], "")
+                self.assertIs(payload["has_api_key"], False)
+                self.assertEqual(payload["models"], [])
+                self.assertEqual(payload["selected"], "")
+                self.assertTrue(payload["status"])
+                self.assertTrue(payload["message"])
+                self.assertEqual(stub.requests, [])
+                state = self._state(server, cookie)
+                self.assertEqual(state["model"]["status"], payload["status"])
+                self.assertEqual(state["model"]["message"], payload["message"])
+                self.assertIs(state["model"]["has_api_key"], False)
+                self.assertEqual(state["model"]["models"], [])
+
+    def test_detect_rejects_bad_paths(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = os.path.join(root, "home")
+            os.makedirs(home)
+            with InstallerServer(env={"HOME": home}) as server:
+                cookie = server.exchange()
+                for payload in (
+                    {"data_dir": "relative/dir"},
+                    {"data_dir": "/tmp/../etc"},
+                    {"data_dir": "/tmp/bad\x00dir"},
+                    {"data_dir": ["/tmp"]},
+                ):
+                    response = self._post(server, cookie, "/api/model-config/detect", payload)
+                    self.assertEqual(response.status, 400, payload)
+                    body = response.json()
+                    self.assertTrue(body["message"])
+                    self.assertNotIn("\x00", response.text())
+                bad_json = server.request(
+                    "POST", "/api/model-config/detect", body="[]", cookie=cookie
+                )
+                self.assertEqual(bad_json.status, 400)
+                self.assertTrue(bad_json.json()["message"])
+                time.sleep(0.1)
+                log = self._log_text(server)
+                self.assertIn("/api/model-config/detect 400", log)
+                self.assertNotIn("relative/dir", log)
+
+    def test_detect_corrupt_config_reports_chinese_error_without_fetch(self):
+        with tempfile.TemporaryDirectory() as root, ModelStub() as stub:
+            home = os.path.join(root, "home")
+            data_dir = os.path.join(root, "data")
+            os.makedirs(home)
+            os.makedirs(data_dir)
+            config_path = os.path.join(data_dir, "config.json")
+            write(config_path, "{not-json")
+            with InstallerServer(env={"HOME": home}) as server:
+                cookie = server.exchange()
+                response = self._post(server, cookie, "/api/model-config/detect", {"data_dir": data_dir})
+                self.assertEqual(response.status, 200, response.text())
+                payload = response.json()
+                self.assertIs(payload["found"], False)
+                self.assertEqual(payload["status"], "error")
+                self.assertIn("JSON", payload["message"])
+                self.assertEqual(payload["models"], [])
+                self.assertEqual(stub.requests, [])
+                with open(config_path, encoding="utf-8") as handle:
+                    self.assertEqual(handle.read(), "{not-json")
+                state = self._state(server, cookie)
+                self.assertEqual(state["model"]["status"], "error")
+                self.assertIn("JSON", state["model"]["message"])
+                time.sleep(0.1)
+                self.assertNotIn(MODEL_KEY, self._log_text(server))
+
+    def test_detect_fetch_failure_maps_chinese_status_without_leaking(self):
+        with tempfile.TemporaryDirectory() as root, ModelStub() as stub:
+            home = os.path.join(root, "home")
+            data_dir = os.path.join(root, "data")
+            os.makedirs(home)
+            os.makedirs(data_dir)
+            config_path = os.path.join(data_dir, "config.json")
+            self._write_config(config_path, api_base=stub.base, model="qwen3-8b", api_key=MODEL_KEY)
+            stub.configure(status=401, body="BODY-MARKER " + MODEL_KEY)
+            with InstallerServer(env={"HOME": home}) as server:
+                cookie = server.exchange()
+                response = self._post(server, cookie, "/api/model-config/detect", {"data_dir": data_dir})
+                self.assertEqual(response.status, 200, response.text())
+                self.assertNotIn(MODEL_KEY, response.text())
+                self.assertNotIn("BODY-MARKER", response.text())
+                payload = response.json()
+                self.assertIs(payload["found"], True)
+                self.assertEqual(payload["api_base"], stub.base)
+                self.assertEqual(payload["model"], "qwen3-8b")
+                self.assertEqual(payload["models"], [])
+                self.assertEqual(payload["selected"], "")
+                self.assertEqual(payload["status"], "error")
+                self.assertIn("鉴权失败", payload["message"])
+                self.assertIn("401", payload["message"])
+                state_response = server.request("GET", "/api/state", cookie=cookie)
+                self.assertNotIn(MODEL_KEY, state_response.text())
+                self.assertNotIn("BODY-MARKER", state_response.text())
+                state = state_response.json()
+                self.assertEqual(state["model"]["status"], "error")
+                self.assertIn("鉴权失败", state["model"]["message"])
+                time.sleep(0.1)
+                log = self._log_text(server)
+                self.assertNotIn(MODEL_KEY, log)
+                self.assertNotIn("BODY-MARKER", log)
+            self.assertNotIn(MODEL_KEY, server.stderr_text)
+
+    def test_model_config_endpoints_guard_session_origin_host_and_content_type(self):
+        with InstallerServer() as server:
+            cookie = server.exchange()
+            for path in ("/api/model-config/detect", "/api/model-config/fetch"):
+                self.assertEqual(server.request("GET", path).status, 401)
+                self.assertEqual(server.request("GET", path, cookie=cookie).status, 405)
+                self.assertEqual(self._post(server, None, path, {}).status, 401)
+                self.assertEqual(
+                    server.request(
+                        "POST", path, body="{}", cookie=cookie, headers={"Origin": "http://evil.example"}
+                    ).status,
+                    403,
+                )
+                self.assertEqual(
+                    server.request(
+                        "POST", path, body="{}", cookie=cookie, headers={"Sec-Fetch-Site": "cross-site"}
+                    ).status,
+                    403,
+                )
+                self.assertEqual(
+                    server.request(
+                        "POST", path, body="{}", cookie=cookie, headers={"Host": "evil.example"}
+                    ).status,
+                    403,
+                )
+                self.assertEqual(
+                    server.request(
+                        "POST", path, body="{}", cookie=cookie, headers={"Content-Type": "text/plain"}
+                    ).status,
+                    415,
+                )
+                bad = server.request("POST", path, body="{bad", cookie=cookie)
+                self.assertEqual(bad.status, 400)
+                self.assertTrue(bad.json()["message"])
+            ok = self._post(server, cookie, "/api/model-config/detect", {})
+            self.assertEqual(ok.status, 200)
+            for name in ("cache-control", "referrer-policy", "x-content-type-options", "content-security-policy"):
+                self.assertIn(name, ok.headers)
+            self.assertEqual(ok.headers["content-security-policy"], "default-src 'self'")
+
+    # ------------------------------------------------------- model-config fetch
+
+    def test_fetch_with_api_key_success_and_refresh_recovery(self):
+        with ModelStub() as stub:
+            stub.configure(body={"data": [{"id": "model-a"}, {"id": "model-b"}]})
+            with InstallerServer() as server:
+                cookie = server.exchange()
+                validated = self._post(
+                    server,
+                    cookie,
+                    "/api/validate",
+                    {"model_api_base": stub.base + "/", "model_id": "model-b"},
+                )
+                self.assertEqual(validated.status, 200, validated.text())
+                response = self._post(
+                    server,
+                    cookie,
+                    "/api/model-config/fetch",
+                    {"api_base": stub.base + "/", "api_key": MODEL_KEY},
+                )
+                self.assertEqual(response.status, 200, response.text())
+                self.assertNotIn(MODEL_KEY, response.text())
+                payload = response.json()
+                self.assertEqual(set(payload), {"models", "selected", "status", "message"})
+                self.assertEqual(payload["models"], ["model-a", "model-b"])
+                self.assertEqual(payload["selected"], "model-a")
+                self.assertEqual(payload["status"], "ok")
+                self.assertIn("2", payload["message"])
+                self.assertEqual(stub.requests[-1]["path"], "/v1/models")
+                self.assertEqual(stub.last_headers().get("authorization"), "Bearer " + MODEL_KEY)
+                first_response = server.request("GET", "/api/state", cookie=cookie)
+                self.assertEqual(first_response.status, 200)
+                self.assertNotIn(MODEL_KEY, first_response.text())
+                second_response = server.request("GET", "/api/state", cookie=cookie)
+                self.assertEqual(first_response.json(), second_response.json())
+                state = first_response.json()
+                self.assertNotIn("model_api_key", state["form"])
+                self.assertEqual(state["form"]["model_api_base"], stub.base + "/")
+                self.assertEqual(state["form"]["model_id"], "model-b")
+                model = state["model"]
+                self.assertEqual(model["api_base"], stub.base)
+                self.assertEqual(model["models"], ["model-a", "model-b"])
+                self.assertEqual(model["selected"], "model-a")
+                self.assertEqual(model["status"], "ok")
+                self.assertEqual(model["message"], payload["message"])
+                self.assertIs(model["has_api_key"], True)
+                self.assertEqual(model["existing_model"], "")
+                time.sleep(0.1)
+                log = self._log_text(server)
+                self.assertIn("/api/model-config/fetch", log)
+                self.assertNotIn(MODEL_KEY, log)
+                self.assertNotIn(stub.base, log)
+            self.assertNotIn(MODEL_KEY, server.stderr_text)
+
+    def test_fetch_reuses_session_key_and_detected_existing_key(self):
+        with ModelStub() as stub:
+            stub.configure(body={"data": [{"id": "m1"}, {"id": "m2"}]})
+            with InstallerServer() as server:
+                cookie = server.exchange()
+                stored = self._post(server, cookie, "/api/form", {"model_api_key": MODEL_KEY})
+                self.assertEqual(stored.status, 200, stored.text())
+                self.assertNotIn(MODEL_KEY, stored.text())
+                response = self._post(
+                    server, cookie, "/api/model-config/fetch", {"api_base": stub.base}
+                )
+                self.assertEqual(response.status, 200, response.text())
+                self.assertEqual(response.json()["models"], ["m1", "m2"])
+                self.assertEqual(stub.last_headers().get("authorization"), "Bearer " + MODEL_KEY)
+                validated = self._post(
+                    server,
+                    cookie,
+                    "/api/validate",
+                    {"model_api_key": MODEL_KEY_OTHER, "model_api_base": stub.base},
+                )
+                self.assertEqual(validated.status, 200, validated.text())
+                second = self._post(
+                    server, cookie, "/api/model-config/fetch", {"api_base": stub.base}
+                )
+                self.assertEqual(second.status, 200, second.text())
+                self.assertEqual(stub.last_headers().get("authorization"), "Bearer " + MODEL_KEY_OTHER)
+        with tempfile.TemporaryDirectory() as root, ModelStub() as stub:
+            home = os.path.join(root, "home")
+            data_dir = os.path.join(root, "data")
+            os.makedirs(home)
+            config_path = os.path.join(data_dir, "config.json")
+            self._write_config(config_path, api_base=stub.base, model="qwen3-32b", api_key=MODEL_KEY)
+            stub.configure(body={"data": [{"id": "m1"}, {"id": "qwen3-32b"}]})
+            with InstallerServer(env={"HOME": home}) as server:
+                cookie = server.exchange()
+                detected = self._post(
+                    server, cookie, "/api/model-config/detect", {"data_dir": data_dir}
+                )
+                self.assertEqual(detected.status, 200, detected.text())
+                self.assertEqual(stub.last_headers().get("authorization"), "Bearer " + MODEL_KEY)
+                stub.reset()
+                stub.configure(body={"data": [{"id": "m1"}, {"id": "qwen3-32b"}]})
+                fetched = self._post(
+                    server, cookie, "/api/model-config/fetch", {"api_base": stub.base + "/models/"}
+                )
+                self.assertEqual(fetched.status, 200, fetched.text())
+                self.assertEqual(fetched.json()["selected"], "qwen3-32b")
+                self.assertEqual(stub.last_headers().get("authorization"), "Bearer " + MODEL_KEY)
+                state = self._state(server, cookie)
+                self.assertNotIn(MODEL_KEY, json.dumps(state, ensure_ascii=False))
+                self.assertEqual(state["model"]["existing_model"], "qwen3-32b")
+                self.assertEqual(state["model"]["selected"], "qwen3-32b")
+                other = stub.base + "/other"
+                stub.reset()
+                stub.configure(body={"data": [{"id": "only-model"}]})
+                fetched_other = self._post(
+                    server, cookie, "/api/model-config/fetch", {"api_base": other}
+                )
+                self.assertEqual(fetched_other.status, 200, fetched_other.text())
+                self.assertEqual(fetched_other.json()["selected"], "only-model")
+                self.assertNotIn("authorization", stub.last_headers())
+                time.sleep(0.1)
+                log = self._log_text(server)
+                self.assertNotIn(MODEL_KEY, log)
+                self.assertNotIn("qwen3-32b", log)
+            self.assertNotIn(MODEL_KEY, server.stderr_text)
+
+    def test_fetch_failure_matrix_maps_chinese_status_without_leaking(self):
+        with ModelStub() as stub, InstallerServer() as server:
+            cookie = server.exchange()
+
+            def assert_failed(payload, expected_fragments, *, api_base=None):
+                self.assertEqual(payload["models"], [])
+                self.assertEqual(payload["selected"], "")
+                self.assertEqual(payload["status"], "error")
+                self.assertTrue(payload["message"])
+                for fragment in expected_fragments:
+                    self.assertIn(fragment, payload["message"])
+
+            cases = []
+            stub.reset()
+            cases.append(
+                (
+                    "invalid url",
+                    {"api_base": "ftp://bad/v1", "api_key": MODEL_KEY},
+                    ("http://", "https://"),
+                )
+            )
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.bind(("127.0.0.1", 0))
+            closed_port = sock.getsockname()[1]
+            sock.close()
+            cases.append(
+                (
+                    "connection refused",
+                    {"api_base": "http://127.0.0.1:%d/v1" % closed_port, "api_key": MODEL_KEY},
+                    ("无法连接",),
+                )
+            )
+
+            def redirect_to_file(path):
+                return {
+                    "status": 302,
+                    "body": "",
+                    "headers": {"Location": "file:///etc/passwd"},
+                }
+
+            for name, payload, fragments in cases:
+                with self.subTest(case=name):
+                    response = self._post(server, cookie, "/api/model-config/fetch", payload)
+                    self.assertEqual(response.status, 200, response.text())
+                    self.assertNotIn(MODEL_KEY, response.text())
+                    assert_failed(response.json(), fragments)
+                    state_response = server.request("GET", "/api/state", cookie=cookie)
+                    self.assertNotIn(MODEL_KEY, state_response.text())
+                    state = state_response.json()
+                    self.assertEqual(state["model"]["status"], "error")
+                    self.assertEqual(state["model"]["message"], response.json()["message"])
+                    self.assertEqual(state["model"]["models"], [])
+                    self.assertNotIn("model_api_key", state["form"])
+
+            stub.reset()
+            stub.route("/v1/models", redirect_to_file)
+            response = self._post(
+                server, cookie, "/api/model-config/fetch", {"api_base": stub.base, "api_key": MODEL_KEY}
+            )
+            self.assertEqual(response.status, 200, response.text())
+            self.assertNotIn(MODEL_KEY, response.text())
+            assert_failed(response.json(), ("重定向", "http"))
+
+            stub.reset()
+
+            def redirect_chain(path):
+                if path == "/v1/models":
+                    nxt = "/r1"
+                else:
+                    nxt = "/r%d" % (int(path.rsplit("/r", 1)[1]) + 1)
+                return {"status": 302, "body": "", "headers": {"Location": nxt}}
+
+            for path in ("/v1/models", "/r1", "/r2", "/r3"):
+                stub.route(path, redirect_chain)
+            response = self._post(
+                server, cookie, "/api/model-config/fetch", {"api_base": stub.base, "api_key": MODEL_KEY}
+            )
+            self.assertEqual(response.status, 200, response.text())
+            assert_failed(response.json(), ("重定向次数过多",))
+            self.assertEqual(len(stub.requests), 4)
+
+            stub.reset()
+            stub.configure(body="x" * (1024 * 1024 + 64))
+            response = self._post(
+                server, cookie, "/api/model-config/fetch", {"api_base": stub.base, "api_key": MODEL_KEY}
+            )
+            self.assertEqual(response.status, 200, response.text())
+            assert_failed(response.json(), ("超过大小上限",))
+
+            for status, fragments, body in (
+                (401, ("鉴权失败", "401"), "BODY-MARKER " + MODEL_KEY),
+                (403, ("鉴权失败", "403"), "BODY-MARKER " + MODEL_KEY),
+                (500, ("模型服务返回错误", "500"), "BODY-MARKER " + MODEL_KEY),
+                (404, ("模型服务返回错误", "404"), "BODY-MARKER"),
+            ):
+                with self.subTest(status=status):
+                    stub.reset()
+                    stub.configure(status=status, body=body)
+                    response = self._post(
+                        server,
+                        cookie,
+                        "/api/model-config/fetch",
+                        {"api_base": stub.base, "api_key": MODEL_KEY},
+                    )
+                    self.assertEqual(response.status, 200, response.text())
+                    self.assertNotIn(MODEL_KEY, response.text())
+                    self.assertNotIn("BODY-MARKER", response.text())
+                    assert_failed(response.json(), fragments)
+                    state_response = server.request("GET", "/api/state", cookie=cookie)
+                    self.assertNotIn(MODEL_KEY, state_response.text())
+                    self.assertNotIn("BODY-MARKER", state_response.text())
+
+            for name, stub_kwargs, fragments in (
+                ("non json", {"body": "not-json"}, ("不是有效 JSON",)),
+                ("empty list", {"body": {"data": []}}, ("模型列表为空",)),
+            ):
+                with self.subTest(case=name):
+                    stub.reset()
+                    stub.configure(**stub_kwargs)
+                    response = self._post(
+                        server,
+                        cookie,
+                        "/api/model-config/fetch",
+                        {"api_base": stub.base, "api_key": MODEL_KEY},
+                    )
+                    self.assertEqual(response.status, 200, response.text())
+                    self.assertNotIn(MODEL_KEY, response.text())
+                    assert_failed(response.json(), fragments)
+
+            time.sleep(0.1)
+            log = self._log_text(server)
+            self.assertIn("/api/model-config/fetch", log)
+            self.assertNotIn(MODEL_KEY, log)
+            self.assertNotIn("BODY-MARKER", log)
+            self.assertNotIn("ftp://bad", log)
+            self.assertNotIn(stub.base, log)
+        self.assertNotIn(MODEL_KEY, server.stderr_text)
+
+    def test_fetch_timeout_maps_chinese_status_without_key(self):
+        with ModelStub() as stub:
+            stub.configure(delay=11.0, body={"data": [{"id": "late"}]})
+            with InstallerServer() as server:
+                cookie = server.exchange()
+                response = self._post(
+                    server,
+                    cookie,
+                    "/api/model-config/fetch",
+                    {"api_base": stub.base, "api_key": MODEL_KEY},
+                    timeout=30,
+                )
+                self.assertEqual(response.status, 200, response.text())
+                self.assertNotIn(MODEL_KEY, response.text())
+                payload = response.json()
+                self.assertEqual(payload["models"], [])
+                self.assertEqual(payload["selected"], "")
+                self.assertEqual(payload["status"], "error")
+                self.assertIn("超时", payload["message"])
+                time.sleep(0.1)
+                self.assertNotIn(MODEL_KEY, self._log_text(server))
+            self.assertNotIn(MODEL_KEY, server.stderr_text)
+
+    def test_fetch_rejects_bad_request_shapes(self):
+        with ModelStub() as stub, InstallerServer() as server:
+            cookie = server.exchange()
+            for payload in (
+                {"api_key": MODEL_KEY},
+                {"api_base": ["http://127.0.0.1/v1"], "api_key": MODEL_KEY},
+                {"api_base": stub.base, "api_key": ["not-a-key"]},
+                {"api_base": stub.base, "api_key": True},
+            ):
+                response = self._post(server, cookie, "/api/model-config/fetch", payload)
+                self.assertEqual(response.status, 400, payload)
+                self.assertTrue(response.json()["message"])
+                self.assertNotIn(MODEL_KEY, response.text())
+            self.assertEqual(stub.requests, [])
+            non_object = server.request(
+                "POST", "/api/model-config/fetch", body="[]", cookie=cookie
+            )
+            self.assertEqual(non_object.status, 400)
+            self.assertTrue(non_object.json()["message"])
+
+    def test_mode_switch_clears_model_secret_and_state(self):
+        with InstallerServer(keep_alive=True) as server:
+            cookie = server.exchange()
+            saved = self._post(
+                server,
+                cookie,
+                "/api/form",
+                {"model_api_key": MODEL_KEY, "model_api_base": "http://10.0.0.10:8000/v1", "model_id": "m1"},
+            )
+            self.assertEqual(saved.status, 200, saved.text())
+            state = self._state(server, cookie)
+            self.assertIs(state["model"]["has_api_key"], True)
+            self.assertEqual(state["model"]["api_base"], "http://10.0.0.10:8000/v1")
+            switched = self._post(server, cookie, "/api/mode", {"mode": "uninstall"})
+            self.assertEqual(switched.status, 200, switched.text())
+            self.assertNotIn(MODEL_KEY, switched.text())
+            model = switched.json()["model"]
+            self.assertFalse(model["has_api_key"])
+            self.assertEqual(model["status"], "idle")
+            self.assertEqual(model["api_base"], "")
+            self.assertEqual(model["models"], [])
+            self.assertEqual(model["selected"], "")
 
 
 if __name__ == "__main__":
