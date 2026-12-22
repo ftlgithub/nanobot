@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-fork-inherit-and-startup-gc
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/21 (head 2f4c9b8e6, base sync/v0.4.2 @ 874896220；返工已把 base 合入本分支，解掉 `test_user_session_isolation.py` add/add 冲突)
@@ -43,13 +43,14 @@
 - `new_temporary_chat` 的瞬态会话不在持久会话库中，不得被写入映射也不参与 GC 有效键集合（与 02 的临时会话测试协同）。
 
 ## Review Digest
-- 改动面：forking.py:105-109 源 owner 继承、gateway_services.py:189-206 prune_user_session_map、gateway_runtime.py:929 启动调用；feature commit `9ca7d8a37`（5 文件 +290/−1，生产 3 文件 +32）
-- 建议结论：APPROVE（建议），PR #21 review `6453486401` COMMENTED；7/7 验收逐条通过，无 Blocker
-- 风险点：fork 映射写入在 try/except 外（01 已知 Nit，启动 GC 兜底）；启动 GC 调用点无测试钉住
-- 反证：去继承→2 红、去 gc→1 红，恢复复绿；归档导入先于取键顺序未由用例钉住（防御性写法）
+- 改动面：forking.py:105-109 源 owner 继承、gateway_services.py:189-206 prune_user_session_map、gateway_runtime.py:929 启动调用；PR #21 head `2f4c9b8e6`（base `874896220`，5 文件 +290/−1，生产 3 文件 +32）
+- 建议结论：APPROVE（建议），增量复评 review `6454165147` COMMENTED @ `2f4c9b8e6`（上轮 `6453486401` @ `9ca7d8a37`）；7/7 验收逐条通过，无 Blocker
+- 增量核验：5 个 PR 文件在 `9ca7d8a37..2f4c9b8e6` 零差异，仅合入 base 解 add/add 冲突；两侧测试全留（10+5=15 无丢失）
+- 风险点：fork 映射写入在 try/except 外（01 已知 Nit，启动 GC 兜底）；启动 GC 调用点无仓内集成断言
+- 反证：沿用上轮（去继承→2 红、去 gc→1 红，恢复复绿）；归档导入先于取键顺序未由用例钉住（防御性写法）
 - 建议先测：跨用户 fork 可见性、归档/现存映射保留与陈旧键清理、映射不可写时启动不阻断
 - 已知未覆盖：gateway_runtime.py:929 调用点无集成断言
-- QA 建议：full（非测试 3 文件 +32 行 > T0，触及网关启动/会话归属敏感面；无 CI，merge-butler head 复测）
+- 复测：隔离 worktree focused 31/31、`pytest tests/webui tests/fork -q` 1143 passed/1 skipped；QA 建议 full（非测试 3 文件 +32 行 > T0，敏感面；无 CI，merge-butler head 复测）
 
 ## QA Evidence
 
@@ -81,9 +82,9 @@
 ## 交接
 - 返工（2026-12-22 13:58）：GATE FAIL `mr-mergeable`（add/add 冲突）→ 把 `origin/sync/v0.4.2 @ 874896220` 合入分支，冲突仅 `tests/webui/test_user_session_isolation.py` 两侧追加用例，按两侧全留解；合并后聚焦 31/31 绿；head `2f4c9b8e6`，base 已是祖先，diff 收敛为 5 文件 +290/−1，不再 stacked（#20 已并入 base）
 - 证据：head `2f4c9b8e6`；QA PASS full 7/7（QA 当时 head `9ca7d8a37`），详见上方 `## QA Evidence` 与 `evidence/nanobot-03/SUMMARY.md`
-- 阶段：review（PR #21 head `2f4c9b8e6`，review `6453486401` COMMENTED；0 未解决线程、无 CI，由 merge-butler 在 head 复测）
-- 测试：隔离 worktree @ `2f4c9b8e6` 聚焦 `test_forking.py` + `test_user_session_isolation.py` 31/31；QA 在 `9ca7d8a37` 跑过 full（1143 passed / 1 skipped、反证 ×2 承重）
-- 合并顺序：独立 PR，base 已前进到 `874896220` 且为 head 祖先，可直接单并
+- 阶段：qa（PR #21 head `2f4c9b8e6`，增量复评 review `6454165147` COMMENTED；0 未解决线程、MERGEABLE CLEAN、无 CI，由 merge-butler 在 head 复测）
+- 测试：隔离 worktree @ `2f4c9b8e6` 聚焦 `test_forking.py` + `test_user_session_isolation.py` 31/31、`pytest tests/webui tests/fork -q` 1143 passed / 1 skipped；QA 在 `9ca7d8a37` 跑过 full（反证 ×2 承重）
+- 合并顺序：独立 PR，base `874896220` 为 head 祖先，可直接单并
 - 关注点：7/7 验收通过；不阻塞项见 Review Digest（启动 GC 调用点无集成断言、fork associate 异常未包裹、归档导入顺序未钉住）
 - QA: full
 
