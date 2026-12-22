@@ -927,6 +927,7 @@ def _run_claimed_gateway(
             # supersede an old recoverable turn instead of racing its queue.
             await recovery.scan()
             # Import WebUI archives before pruning: restored sessions stay owned.
+            # FORK-HOOK: fork-user-session-startup-gc — see docs/fork-integration.md
             await prune_user_session_map(
                 session_manager,
                 data_dir=Path(config_path).parent,

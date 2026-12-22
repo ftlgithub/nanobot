@@ -12,16 +12,14 @@ hook in the new upstream code.
 |---|---|
 | `nanobot/fork/navigation.py` | `parse_nav_marker(text)` — pure NAV marker parser |
 | `nanobot/fork/llm_error.py` | `mask_llm_error(final_content)` — error text masking |
+| `nanobot/fork/user_session.py` | `UserSessionMap` / `get_instance(data_dir)` — session key → owning `user_id`, legacy import, list filtering and startup GC |
 | `nanobot/fork/__init__.py` | package marker; no public re-exports |
 
-`fork/cors.py` and `fork/user_session.py` were removed for the v0.4.2 sync:
-upstream no longer exposes a CORS origin hook, and
-`nanobot.webui.user_session_map` no longer exists. Session ownership follows
-the upstream `session_list_index` + workspace-scope model.
+`fork/cors.py` stays removed for the v0.4.2 sync: upstream no longer exposes a CORS origin hook. Session ownership is fork-owned again through `fork/user_session.py`; the gateway only makes thin calls at the hooks below. The v0.3.5 `nanobot.webui.user_session_map` module is gone, but the mapping file and its behavior remain part of the fork.
 
 ## Hook inventory
 
-`git grep "FORK-HOOK:" -- nanobot` must return exactly **13** sites.
+`git grep "FORK-HOOK:" -- nanobot` must return exactly **18** sites.
 
 ### NAV markers
 
@@ -42,6 +40,16 @@ the upstream `session_list_index` + workspace-scope model.
 `fork-nav-dispatch` must stay in `webui/outbound_delivery.py`:
 `channels/websocket/runtime.py` only delegates to `self._outbound`, so a hook
 placed there would never fire.
+
+### Session ownership
+
+| Hook id | File | Anchor | Status / purpose |
+|---|---|---|---|
+| `fork-user-session-new-chat` | `nanobot/webui/inbound_commands.py` | `new_chat` after the workspace scope is staged | Wired: associate the new session key with a non-empty envelope `user_id` |
+| `fork-user-session-list-filter` | `nanobot/webui/ws_http.py` | `_sessions_list_payload` | Wired: hide other users' sessions for `GET /api/sessions?user_id=` |
+| `fork-user-session-delete` | `nanobot/webui/ws_http.py` | `session.delete` after a persistent session was deleted | Wired: drop the deleted session's ownership mapping |
+| `fork-user-session-fork-inherit` | `nanobot/webui/forking.py` | `handle_webui_fork_chat` after the fork is created | Wired: the fork inherits the source session owner, not the requester |
+| `fork-user-session-startup-gc` | `nanobot/cli/gateway_runtime.py` | after `recovery.scan()` during gateway startup | Wired: drop mappings for sessions that no longer exist |
 
 ### LLM error masking
 
@@ -75,6 +83,7 @@ Line numbers drift; use the function names first.
 | Symbol | Location |
 |---|---|
 | `_assemble_outbound` | `nanobot/agent/loop.py:2018` (hook at 2034) |
+| `_sessions_list_payload` | `nanobot/webui/ws_http.py` (`_handle_sessions_list`) |
 | `encode_turn_end` | `nanobot/webui/outbound_wire.py:325` |
 | `TurnDelivery.cancelled()` | `nanobot/agent/turn_delivery.py:416`; call point `nanobot/agent/loop.py:1702` |
 | `_turn_outcome` | `nanobot/agent/turn_delivery.py:82` (still present) |
@@ -82,7 +91,7 @@ Line numbers drift; use the function names first.
 
 ## Rebase checklist
 
-1. `git grep "FORK-HOOK:" -- nanobot` must return exactly the 12 sites above.
+1. `git grep "FORK-HOOK:" -- nanobot` must return exactly the 18 sites above.
 2. For each hook id, find its new home in the rebased upstream function.
 3. If upstream refactored the enclosing function (e.g. split, moved), move the
    hook call with it — the `nanobot/fork/` logic never changes.
@@ -104,8 +113,7 @@ These hooks must remain behavior-preserving across rebases:
   `host_permissions` (`http://*/*`), which is not subject to page CORS; the WS
   handshake validates the token, not `Origin`. Do not re-add CORS headers for
   navigation.
-- Session ownership: upstream `session_list_index` + workspace scope own the
-  session list; the fork does not keep a parallel user↔session map.
+- Session ownership: the fork owns a parallel `session_key → user_id` map and applies the isolation rules below; it no longer relies on `session_list_index` + workspace scope alone.
 - CLI app lookup: when the remote catalogs are unreachable (offline host with
   no cache), `get_app()` degrades to the locally-installed `installed.json`
   fallback instead of raising; a genuinely unknown name still raises 404.
@@ -118,3 +126,15 @@ These hooks must remain behavior-preserving across rebases:
   and sends `navigation_ack` with `nav_id` + `chat_id`. The gateway logs
   ok/failed and emits `导航失败：…` on failure. `tab_switch`/`eval` keep
   immediate results.
+
+### Session isolation rules
+
+- Storage: `<data_dir>/webui/user_session_map.json` maps `session_key` (for example `websocket:<uuid>`) to the owning `user_id`. `data_dir` is the parent of the instance `config.json`, so instances started with different `--config`/`--home` roots never share a map.
+- Migration: when the new file does not exist, the map imports the v0.3.5 file `~/.nanobot/workspace/user_session_map.json` once, writes the string pairs to the new path and leaves the old file untouched. Once the new file exists it is never re-imported, so entries deleted later do not come back.
+- `new_chat` associates the new session key when the envelope `user_id` is a non-empty string. A missing, empty or non-string `user_id` leaves the session legacy (unmapped).
+- `fork_chat` copies the source session owner, not the requester: forking a session owned by another user still belongs to that owner, and forking an unmapped session produces another unmapped session.
+- `session.delete` removes the mapping only after a persistent session was actually deleted. A delete blocked by automations (`deleted=false`) keeps the mapping so the session stays visible to its owner.
+- Visibility: `GET /api/sessions?user_id=<id>` returns sessions mapped to `<id>` plus unmapped legacy sessions, and hides sessions mapped to another user. No `user_id` (or an empty one) returns the full list for the WebUI. Filtering happens only in `_sessions_list_payload`, which both the snapshot and allocated-handle render branches call; no pagination, automation or other session-list path bypasses it.
+- `new_temporary_chat` is a transient, non-persistent session: it is never listed, never mapped and never part of the GC valid-key set, even when its envelope carries a `user_id`, so the legacy rule cannot expose it either.
+- Startup GC runs after `ensure_webui_session_archives` (WebUI archive import) and `recovery.scan()`. It keeps every key present in the instance session store at that point (archived sessions included) and drops mappings whose sessions no longer exist. A GC failure logs a warning and never blocks startup.
+- Boundary: `user_id` comes from the client query/envelope and partitions the session list only. It is not an authentication or authorization boundary; as in v0.3.5, whoever holds the gateway API token can forge it or address a session by key. Server-authenticated identity replacing `user_id` is separate work.

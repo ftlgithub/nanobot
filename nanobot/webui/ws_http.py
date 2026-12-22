@@ -969,6 +969,7 @@ class GatewayHTTPHandler:
 
         sessions = list_webui_sessions(self.session_manager, stored_sessions)
         if user_id:
+            # FORK-HOOK: fork-user-session-list-filter — see docs/fork-integration.md
             sessions = self.user_sessions.filter_sessions(sessions, user_id)
         cleaned: list[dict[str, Any]] = []
         default_scope: WorkspaceScope | None = None
@@ -1312,6 +1313,7 @@ class GatewayHTTPHandler:
         session_deleted = await self.session_manager.state.delete(decoded_key)
         deleted = bool(draft_deleted or session_deleted)
         if deleted:
+            # FORK-HOOK: fork-user-session-delete — see docs/fork-integration.md
             self.user_sessions.dissociate(decoded_key)
         return MutationResult.success({"deleted": deleted})
 

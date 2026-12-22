@@ -42,6 +42,11 @@
 服务端内存里的一次浏览器访问身份及其页面状态（模式、当前屏、表单草稿、校验结果、任务引用）；由 token 换取，cookie 只携带会话 id。
 **不是**：token（一次性凭据，用完即废）；也不是安装任务。
 
+## 会话归属（网关）
+
+网关 WebUI 的会话级归属：`<data_dir>/webui/user_session_map.json` 记录「会话键 → `user_id`」，`new_chat` 建关联、`fork_chat` 继承源会话、删除或启动 GC 清理；列表按 `user_id` 过滤，无映射的 legacy 会话对带 `user_id` 的请求仍可见，不带 `user_id` 时返回全量。
+**不是**：安全边界（`user_id` 由客户端 query/envelope 提供，持有网关令牌者可伪造或按会话键直连）；也不是上文「安装器 WebUI」的会话。
+
 ## 任务
 
 一次驱动进程执行，`kind` 为 `install` 或 `uninstall`；同一时刻最多一个，持有步骤状态、进度、日志缓冲与结果。

@@ -372,6 +372,7 @@ class WebUICommandRouter:
             self._transport.webui_attach(connection, new_id)
             user_id = envelope.get("user_id")
             if isinstance(user_id, str) and user_id:
+                # FORK-HOOK: fork-user-session-new-chat — see docs/fork-integration.md
                 self.gateway.user_sessions.associate(user_id, webui_session_key(new_id))
             await self._transport.webui_send_event(
                 connection,
