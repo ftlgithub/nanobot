@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/02-install-stack-model-step
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/18 head `742e938b7`（base `sync/v0.4.2`）
@@ -42,14 +42,26 @@
 - 密钥传递：确保 `NANOBOT_MODEL_API_KEY` 不进入 argv、日志、报告与 `driver_emit` 任何事件；测试显式断言。
 - 协议扩展需保持 v1 解码器向后兼容（旧服务端只提取已知字段），金样本同步更新。
 
+## Review Digest
+
+- 改动面：install-stack.sh:model 步/args/报告、install-stack-driver.sh:defaults/validate/result、fixture（4 文件 +304/−8，非测试 76 行/2 文件，落在声明模块内，无票面文件）
+- 结论：APPROVE（建议），无 Blocker；GitHub PR #18 review `6452997353` COMMENTED @ `742e938b7`，0 inline / 0 未解决线程，无 CI
+- 风险点：`install-stack.sh` 1995≤2000 行数贴线；API Key 仅环境变量且四路不泄漏；model 步失败走既有 retry/skip/abort
+- 建议先测：显式参数+env key 写入/备份/幂等；已有配置复用与 defaults 字段；非法 URL/model 校验；写失败与无 python3 降级；协议 v1 result.model
+- 已知未覆盖：仅 `--model-id` 无 URL 且无已有配置时 model 步失败（票面仅约束「皆空」不进入）；`MD_HAS_KEY` 未使用
+- 复测：隔离 worktree @ head install-stack 304/0、webui 84 OK、node state 44/44；反证 ×3 承重（禁 model 步→14 红；去字段校验→2 红；去 result.config_path→12 红）
+- QA 建议：full（非测试 76 行/2 文件 > T0 ≤30 行，涉及用户 config.json 写入与密钥隔离）
+
 ## 交接
 
-- 阶段：worker done → in-review（MONITOR 收口）
-- 结论：安装编排/驱动模型配置已推送 `feat/02-install-stack-model-step`；`bash packaging/tests/install-stack.test.sh` PASS=304 FAIL=0、webui `test_*.py` 84 OK、`node --test packaging/webui/tests/test_state.mjs` 44 pass 44 fail 0；票面 8 项验收全部覆盖
-- head：`742e938b7`（PR #18，base `sync/v0.4.2`）
-- MR：https://github.com/ftlgithub/nanobot/pull/18
-- 给 review-butler：`install-stack.sh` 现 1995 行（≤2000 护栏，测试含行数/无内联 fetch-merge 静态断言）；模型检测/拉取/合并委托 `webui/model_config.py`；key 仅经 `NANOBOT_MODEL_API_KEY` 环境变量由共享模块读取
-- 链接：https://github.com/ftlgithub/nanobot/pull/18 / spec `.scratch/install-model-config/spec.md`
+- 阶段：review → qa
+- 结论：APPROVE（建议）；8/8 验收逐条证据核对；0 Blocker、0 未解决线程（review-gate pass）；无 CI，交 merge-butler head 复测
+- 证据：PR #18 head `742e938b7`，review `6452997353` COMMENTED；隔离 worktree install-stack 304/0、webui 84 OK、node state 44/44；反证 ×3 承重
+- 风险点：`install-stack.sh` 1995≤2000 贴线；key 仅经 `NANOBOT_MODEL_API_KEY` 环境变量，OUT/err/report/log 四路无明文；model 步失败遵循既有重试/跳过/中止
+- 建议先测：显式参数+env key 写入/备份/幂等；已有配置复用与 defaults 字段；非法 URL/model 校验；失败/无 python3 降级；协议 v1 与 result.model
+- 已知未覆盖：仅 `--model-id` 无 URL 且无已有配置时 model 步失败（票面仅约束「皆空」不进入）；`MD_HAS_KEY` 未使用
+- 链接：https://github.com/ftlgithub/nanobot/pull/18
+- QA: full
 
 ## Worker Report
 
