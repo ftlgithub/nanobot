@@ -16,15 +16,15 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/19 head `d075a0f0f`（base `sync/v0.4.2`）
 
-- [ ] `POST /api/model-config/detect`：对合法绝对 `data_dir` 返回检测结果与自动拉取的模型列表/默认选中；已有配置优先 `data_dir/config.json` 其次 `~/.nanobot/config.json`；非法路径（相对、含 `..`、NUL）返回 400 中文错误；未授权/跨站请求按既有规则拒绝。
-- [ ] `POST /api/model-config/fetch`：按 `api_base` 与可选 `api_key` 拉取模型列表；未传 key 时可复用会话内已保存 key 或检测到的已有 provider key；返回 `models/selected/status/message`；各类失败（URL 非法、连接失败、超时、重定向到非 http(s)/超过 3 跳/响应体超限、401/403、非 2xx、非 JSON、空列表）映射中文状态且不泄露 key。
-- [ ] 请求体脱敏测试：`detect`/`fetch` 请求体含 `api_key`（含复用已有 key 场景）时，成功与失败路径下该 key 均不出现在请求日志、服务端日志、stderr、错误响应/文案、`/api/state`、报告或任务快照中（断言捕获的日志文件与响应体）。
-- [ ] 表单字段白名单支持 `model_api_base`、`model_id`；`/api/validate` 透传模型字段校验；安装任务 argv 带 `--model-api-base`/`--model-id`，`model_api_key` 只经子进程环境变量 `NANOBOT_MODEL_API_KEY` 传递。
-- [ ] 密钥隔离：`/api/state` 响应、任务快照、日志、请求日志、错误响应与 argv 中均无 key 明文（只有 `has_api_key` 布尔或已配置提示）；刷新页面后 URL/模型列表/已选模型/状态从服务端恢复，key 不恢复显示。
-- [ ] 结果解码与快照包含 `result.model`（`configured/provider/preset/model/api_base/config_path`），缺失时安全降级。
-- [ ] 保留既有 CSP 与安全响应头、静态资源路径守卫与所有现有测试；`packaging/webui/tests/test_http.py` 新增用例覆盖 detect/fetch/校验/密钥隔离/刷新恢复/错误路径，全绿且无新依赖。
+- [x] `POST /api/model-config/detect`：对合法绝对 `data_dir` 返回检测结果与自动拉取的模型列表/默认选中；已有配置优先 `data_dir/config.json` 其次 `~/.nanobot/config.json`；非法路径（相对、含 `..`、NUL）返回 400 中文错误；未授权/跨站请求按既有规则拒绝。
+- [x] `POST /api/model-config/fetch`：按 `api_base` 与可选 `api_key` 拉取模型列表；未传 key 时可复用会话内已保存 key 或检测到的已有 provider key；返回 `models/selected/status/message`；各类失败（URL 非法、连接失败、超时、重定向到非 http(s)/超过 3 跳/响应体超限、401/403、非 2xx、非 JSON、空列表）映射中文状态且不泄露 key。
+- [x] 请求体脱敏测试：`detect`/`fetch` 请求体含 `api_key`（含复用已有 key 场景）时，成功与失败路径下该 key 均不出现在请求日志、服务端日志、stderr、错误响应/文案、`/api/state`、报告或任务快照中（断言捕获的日志文件与响应体）。
+- [x] 表单字段白名单支持 `model_api_base`、`model_id`；`/api/validate` 透传模型字段校验；安装任务 argv 带 `--model-api-base`/`--model-id`，`model_api_key` 只经子进程环境变量 `NANOBOT_MODEL_API_KEY` 传递。
+- [x] 密钥隔离：`/api/state` 响应、任务快照、日志、请求日志、错误响应与 argv 中均无 key 明文（只有 `has_api_key` 布尔或已配置提示）；刷新页面后 URL/模型列表/已选模型/状态从服务端恢复，key 不恢复显示。
+- [x] 结果解码与快照包含 `result.model`（`configured/provider/preset/model/api_base/config_path`），缺失时安全降级。
+- [x] 保留既有 CSP 与安全响应头、静态资源路径守卫与所有现有测试；`packaging/webui/tests/test_http.py` 新增用例覆盖 detect/fetch/校验/密钥隔离/刷新恢复/错误路径，全绿且无新依赖。
 
 **Part of:** `.scratch/install-model-config/spec.md`
 
@@ -43,4 +43,21 @@
 
 ## 交接
 
-（由接手 Bot 填写）
+- 阶段：worker done → in-review（MONITOR 收口）
+- 结论：WebUI 服务端模型配置 API 已推送 `feat/04-webui-server-model-api`；`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` Ran 103 tests OK、`node --test packaging/webui/tests/test_state.mjs` 44 pass / 0 fail、py_compile 3 个 server 文件 OK；票面 7 项验收全部覆盖
+- head：`d075a0f0f`（PR #19，base `sync/v0.4.2`）
+- MR：https://github.com/ftlgithub/nanobot/pull/19
+- 给 review-butler：服务端读取已解析 provider 的已有 key 仅用于拉取模型与同 api_base 安装 env（内存保存，不回显；不同 api_base 不复用检测 key）；未改 `model_config.py` 与 install-stack 脚本；真实模型服务/网关端到端留待 07
+- 链接：https://github.com/ftlgithub/nanobot/pull/19 / spec `.scratch/install-model-config/spec.md`
+
+## Worker Report
+
+status: done（PR #19 已开，待 review）
+branch: feat/04-webui-server-model-api @ d075a0f0f
+mr: https://github.com/ftlgithub/nanobot/pull/19
+tests: python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py' -> Ran 103 tests OK；node --test packaging/webui/tests/test_state.mjs -> 44 pass / 0 fail；py_compile 3 个 server 文件 OK
+acceptance: 票面 6 项勾选全部覆盖并通过：detect/fetch（路径校验、已有配置优先级、共享模块重定向硬化与中文状态、刷新恢复）、表单/validate 透传模型字段、安装 argv 含 --model-api-base/--model-id 且 key 仅经 NANOBOT_MODEL_API_KEY 环境变量、密钥隔离与请求体脱敏（响应/state/请求日志/任务日志/报告/stderr 均无 key/响应体）、result.model 解码与安全降级、CSP/安全响应头与既有测试保持
+risks: 服务端读取已解析 provider 的已有 key 仅用于拉取模型与同 api_base 安装 env（内存保存，不回显；不同 api_base 不复用检测 key 避免凭据外发）；未改 model_config.py（01 已合并）与 install-stack 脚本（02 不在本票）；未做真实模型服务/网关端到端（留待 07）
+questions: 无
+tdd: 红：先写 ModelConfigHttpTests 的 form/validate/安装/result.model 用例，运行 python3 -m unittest packaging.webui.tests.test_http.ModelConfigHttpTests 因白名单缺 model_api_base 返回 400「未知字段：model_api_base」且缺 result.model（5 failures）；detect 用例先红 404 接口不存在；fetch 用例在 HEAD~1 基础代码上复跑红 404（4 failures）。绿：实现后同一 seam 19 tests OK，全量 webui 103 tests OK、node 44 pass。
+design-delta: n/a（票面 Design: n/a）
