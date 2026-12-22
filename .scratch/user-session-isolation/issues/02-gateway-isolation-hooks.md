@@ -12,10 +12,11 @@
 
 **测试 seam:** 现有 WebUI 网关 HTTP/WS 测试接缝（控制器/真实 WS 端口发 `new_chat` 与 `session.delete` mutation、`GET /api/sessions` 带/不带 `user_id`，临时 data_dir）
 
-**Worktree:**
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/02-gateway-isolation-hooks
 
-> 🔵
-**Status:** ready-for-agent
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
