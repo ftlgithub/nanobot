@@ -259,7 +259,8 @@ reset_case() {
   unset FAKE_MEM_BYTES FAKE_HW_MODEL FAKE_CPU_BRAND FAKE_DISPLAY_EMPTY FAKE_LSOF_BUSY
   unset FAKE_MAC_IP FAKE_FORBIDDEN_TOOLS_LOG
   unset TTS_DIR STT_DIR ASR_DIR ASR_MODEL_DIR
-  rm -f "$FAKE_GW_RUNNING"
+  unset NANOBOT_MODEL_API_KEY INSTALL_STACK_LOG
+  rm -f "$FAKE_GW_RUNNING" "$T/fail_once"
   OUT="$CASE/out.txt"
 }
 
@@ -287,6 +288,25 @@ run_driver_cmds() {
 }
 
 report_of() { ls -t "$CASE"/report/install-report-*.md 2>/dev/null | head -1; }
+
+check_json() { # check_json <label> <json file> <python expression over d>
+  if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); raise SystemExit(0 if eval(sys.argv[2]) else 1)' "$2" "$3"; then
+    ok "$1"
+  else
+    bad "$1 :: $3"
+  fi
+}
+
+check_event() { # check_event <label> <driver out> <type> <python expression over e>
+  if python3 -c 'import json,sys
+hits=[json.loads(l) for l in open(sys.argv[1],encoding="utf-8") if l.strip()]
+hits=[e for e in hits if e.get("type")==sys.argv[2]]
+sys.exit(0 if hits and eval(sys.argv[3],{"e":hits[-1]}) else 1)' "$2" "$3" "$4"; then
+    ok "$1"
+  else
+    bad "$1 :: $4"
+  fi
+}
 
 purge_detail() { # purge_detail <driver stdout>: plan 里 purge 步骤的 detail
   python3 - "$1" <<'PY'
@@ -361,6 +381,8 @@ check "prefix installed"      '[ -x "$CASE/prefix/bin/nanobot" ]'
 check "config created"        'python3 -c "import json;d=json.load(open(\"$CASE/data/config.json\"));assert d[\"gateway\"][\"port\"]==18831 and d[\"channels\"][\"websocket\"][\"port\"]==18832"'
 check "gateway started"       'grep -q "gateway --background" "$FAKE_NANOBOT_LOG"'
 check "report has result"     'grep -q "RESULT: components=main" "$OUT" && grep -q "## 失败项" "$(report_of)"'
+check "report model unconfigured" 'grep -q "## 模型配置" "$(report_of)" && grep -q "未配置模型" "$(report_of)" && ! grep -q "provider：" "$(report_of)"'
+check "no model step when unconfigured" '! grep -q "执行：model" "$OUT" && ! grep -qE "^  model +" "$OUT"'
 check "no pm2 used"           '[ ! -s "$FAKE_PM2_LOG" ]'
 check "rerun skips main"      '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18831 --ws-port 18832 --report-dir "$CASE/report")" = 0 ] && grep -q "已就绪，跳过：main" "$OUT" && grep -q "已就绪，跳过：config" "$OUT"'
 
@@ -728,10 +750,11 @@ export TMPDIR="$CASE/tmp"; mkdir -p "$TMPDIR"
 check "driver validate default exits 0" '[ "$(run_driver --driver --action validate)" = 0 ]'
 check "driver validate writes nothing"  '[ -z "$(ls -A "$TMPDIR")" ] && [ -z "$(ls -A "$CASE/home")" ]'
 check "driver validate protocol ok"     'python3 "$PROTO" validate "$FIXTURE" "$OUT"'
+check "driver validate model empty ok"  'grep -Fq "\"field\":\"model_api_base\",\"ok\":true,\"reason\":\"\"" "$OUT" && grep -Fq "\"field\":\"model_id\",\"ok\":true,\"reason\":\"\"" "$OUT"'
 cat "$OUT" >> "$T/validate-all.out"
 
 reset_case driver-validate-ok
-check "driver validate all ok exits 0" '[ "$(run_driver --driver --action validate --components main,tts,asr --tts-dir driver-tts-ok --asr-dir driver-asr-ok --asr-model-dir driver-model-ok --asr-gpu 1 --tts-host 127.0.0.1 --resident pm2 --lan on)" = 0 ] && python3 "$PROTO" validate "$FIXTURE" "$OUT"'
+check "driver validate all ok exits 0" '[ "$(run_driver --driver --action validate --components main,tts,asr --tts-dir driver-tts-ok --asr-dir driver-asr-ok --asr-model-dir driver-model-ok --asr-gpu 1 --tts-host 127.0.0.1 --resident pm2 --lan on --model-api-base http://127.0.0.1:8000/v1 --model-id qwen3-8b)" = 0 ] && python3 "$PROTO" validate "$FIXTURE" "$OUT"'
 cat "$OUT" >> "$T/validate-all.out"
 
 reset_case driver-validate-paths
@@ -756,6 +779,12 @@ unset NANOBOT_METAX_IMAGE
 
 reset_case driver-validate-enums
 check "driver validate bad enums exits 1" '[ "$(run_driver --driver --action validate --resident bad --lan maybe --components main!)" = 1 ] && python3 "$PROTO" validate "$FIXTURE" "$OUT"'
+cat "$OUT" >> "$T/validate-all.out"
+
+reset_case driver-validate-model
+check "driver validate bad model fields exits 1" '[ "$(run_driver --driver --action validate --model-api-base "ftp://evil" --model-id "bad name")" = 1 ] && python3 "$PROTO" validate "$FIXTURE" "$OUT" && grep -Fq "\"field\":\"model_api_base\",\"ok\":false,\"reason\":\"模型 API 地址仅支持 http:// 或 https://\"" "$OUT" && grep -Fq "\"field\":\"model_id\",\"ok\":false,\"reason\":\"模型名称包含无效字符\"" "$OUT"'
+cat "$OUT" >> "$T/validate-all.out"
+check "driver validate model newline rejected" '[ "$(run_driver --driver --action validate --model-id "$(printf "bad\nname")")" = 1 ] && grep -Fq "\"field\":\"model_id\",\"ok\":false,\"reason\":\"模型名称包含无效字符\"" "$OUT"'
 cat "$OUT" >> "$T/validate-all.out"
 
 check "driver validate covers golden failures" 'python3 "$PROTO" coverage "$FIXTURE" "$T/validate-all.out"'
@@ -823,9 +852,19 @@ for number, event in rows:
     elif kind == "result":
         result = event
         for key in ("exit_code", "report_path", "log_path", "addresses",
-                    "extension_values", "transcript_json", "kept", "failed"):
+                    "extension_values", "transcript_json", "kept", "failed", "model"):
             if key not in event:
                 errors.append("%s: result missing %s" % (where, key))
+        model = event.get("model")
+        if not isinstance(model, dict) or sorted(model) != ["api_base", "config_path", "configured", "model", "preset", "provider"]:
+            errors.append("%s: bad result model %r" % (where, model))
+        else:
+            if not isinstance(model.get("configured"), bool):
+                errors.append("%s: bad model configured %r" % (where, model.get("configured")))
+            elif not model["configured"]:
+                for key in ("provider", "preset", "model", "api_base", "config_path"):
+                    if model.get(key) != "":
+                        errors.append("%s: unconfigured model has fake %s %r" % (where, key, model.get(key)))
         if sorted(event.get("extension_values", {})) != ["client_id", "gateway", "tts"]:
             errors.append("%s: extension_values %r" % (where, event.get("extension_values")))
         if not event.get("transcript_json"):
@@ -860,6 +899,8 @@ reset_case driver-install
 export FAKE_HEALTH_ALWAYS=1
 check "driver install exits 0" '[ "$(run_driver --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18841 --ws-port 18842 --report-dir "$CASE/report")" = 0 ]'
 check "driver install protocol ok" 'python3 "$INSTALL_PROTO" "$OUT"'
+check_event "driver install plan omits model" "$OUT" plan '[s["id"] for s in e["steps"]]==["main","config","gateway"]'
+check_event "driver install result model unconfigured" "$OUT" result 'e["model"]=={"configured":False,"provider":"","preset":"","model":"","api_base":"","config_path":""}'
 check "driver install steps run" 'grep -q "\"id\":\"main\",\"state\":\"running\"" "$OUT" && grep -q "\"id\":\"main\",\"state\":\"done\"" "$OUT" && grep -q "\"id\":\"gateway\",\"state\":\"done\"" "$OUT"'
 check "driver install addresses" 'grep -Fq "\"addresses\":{\"gateway\":\"http://10.0.0.5:18842\",\"health\":\"http://127.0.0.1:18841/health\"}" "$OUT"'
 check "driver install extension values" 'grep -Fq "\"extension_values\":{\"gateway\":\"10.0.0.5:18842\",\"tts\":\"http://10.0.0.5:8081\",\"client_id\":\"dct-extension\"}" "$OUT"'
@@ -1252,6 +1293,178 @@ check "driver uninstall invalid keep exits 1" '[ "$(run_driver --driver --action
 check "driver uninstall invalid keep no events" 'head -1 "$OUT" | grep -Fq "\"type\":\"hello\"" && ! grep -qE "\"type\":\"(plan|step|log|result)\"" "$OUT" && tail -1 "$OUT" | grep -Fq "\"rc\":1" && grep -q "无效的保留组件：bogus" "$CASE/err" && [ ! -e "$CASE/report" ]'
 check "driver uninstall invalid components exits 1" '[ "$(run_driver --driver --action uninstall --components main --report-dir "$CASE/report")" = 1 ]'
 check "driver uninstall invalid components no events" 'head -1 "$OUT" | grep -Fq "\"type\":\"hello\"" && ! grep -qE "\"type\":\"(plan|step|log|result)\"" "$OUT" && tail -1 "$OUT" | grep -Fq "\"rc\":1" && grep -q "无效的卸载组件：main" "$CASE/err" && [ ! -e "$CASE/report" ]'
+
+# ---------------------------------------------------------------- model config (02)
+# 1. explicit args + env key: writes provider/preset/defaults, backup, report, no key leak
+reset_case model-explicit
+export FAKE_HEALTH_ALWAYS=1
+MODEL_SECRET="sk-test-model-secret-9f3a"
+export NANOBOT_MODEL_API_KEY="$MODEL_SECRET"
+export INSTALL_STACK_LOG="$CASE/install.log"
+check "model explicit install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18871 --ws-port 18872 --model-api-base "http://127.0.0.1:18000/v1/" --model-id "qwen3-8b" --report-dir "$CASE/report")" = 0 ]'
+check_json "model explicit config merged" "$CASE/data/config.json" 'd["agents"]["defaults"]["model"]=="qwen3-8b" and d["agents"]["defaults"]["provider"]=="custom-127-0-0-1" and d["agents"]["defaults"]["modelPreset"]=="qwen3-8b" and d["modelPresets"]["qwen3-8b"]=={"model":"qwen3-8b","provider":"custom-127-0-0-1"} and d["providers"]["custom-127-0-0-1"]["apiBase"]=="http://127.0.0.1:18000/v1" and d["providers"]["custom-127-0-0-1"]["apiKey"]=="'"$MODEL_SECRET"'" and d["providers"]["custom-127-0-0-1"]["api"]["preferredApi"]=="chat_completions" and d["gateway"]["port"]==18871 and d["channels"]["websocket"]["port"]==18872'
+check "model step runs between config and gateway" 'grep -q "执行：config" "$OUT" && grep -q "执行：model" "$OUT" && grep -q "执行：gateway" "$OUT" && [ "$(grep -n "执行：config" "$OUT" | cut -d: -f1)" -lt "$(grep -n "执行：model" "$OUT" | cut -d: -f1)" ] && [ "$(grep -n "执行：model" "$OUT" | cut -d: -f1)" -lt "$(grep -n "执行：gateway" "$OUT" | cut -d: -f1)" ]'
+check "model report section" 'r="$(report_of)"; grep -q "## 模型配置" "$r" && grep -q "provider：custom-127-0-0-1" "$r" && grep -q "preset：qwen3-8b" "$r" && grep -q "model：qwen3-8b" "$r" && grep -q "apiBase：http://127.0.0.1:18000/v1" "$r" && grep -q "配置文件：$CASE/data/config.json" "$r" && grep -q -- "- model：done" "$r"'
+check "model backup created" '[ "$(ls "$CASE/data"/config.json.bak.* 2>/dev/null | wc -l | tr -d " ")" = 1 ]'
+check "model key not leaked to output/log/report" '! grep -qF "$MODEL_SECRET" "$OUT" && ! grep -qF "$MODEL_SECRET" "$CASE/install.log" && ! grep -qF "$MODEL_SECRET" "$(report_of)" && ! grep -qF "$MODEL_SECRET" "$FAKE_NANOBOT_LOG" && grep -q "argv=" "$CASE/install.log"'
+cp "$CASE/data/config.json" "$CASE/config.first"
+ino_before="$(stat -c %i "$CASE/data/config.json" 2>/dev/null || stat -f %i "$CASE/data/config.json")"
+unset NANOBOT_MODEL_API_KEY
+check "model rerun exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18871 --ws-port 18872 --model-api-base "http://127.0.0.1:18000/v1" --model-id "qwen3-8b" --report-dir "$CASE/report2")" = 0 ]'
+INO_AFTER="$(stat -c %i "$CASE/data/config.json" 2>/dev/null || stat -f %i "$CASE/data/config.json")"
+check "model rerun idempotent" 'cmp -s "$CASE/config.first" "$CASE/data/config.json" && [ "$INO_AFTER" = "$ino_before" ] && [ "$(ls "$CASE/data"/config.json.bak.* 2>/dev/null | wc -l | tr -d " ")" = 1 ]'
+check_json "model rerun keeps existing key" "$CASE/data/config.json" 'd["providers"]["custom-127-0-0-1"]["apiKey"]=="'"$MODEL_SECRET"'"'
+
+# 2. merge keeps existing fields, other providers/presets, backups, no key when env empty
+reset_case model-merge
+export FAKE_HEALTH_ALWAYS=1
+mkdir -p "$CASE/data"
+cat > "$CASE/data/config.json" <<'JSON'
+{
+  "gateway": {"host": "0.0.0.0", "port": 18999},
+  "channels": {"websocket": {"enabled": true, "host": "10.0.0.9", "port": 18998}},
+  "extras": {"keep": "yes"},
+  "customTop": {"nested": [1, 2]},
+  "providers": {"legacy": {"displayName": "Legacy", "apiBase": "http://10.1.1.1:8000/v1", "apiKey": "legacy-key"}},
+  "modelPresets": {"legacy-preset": {"model": "legacy-model", "provider": "legacy"}},
+  "agents": {"defaults": {"modelPreset": "legacy-preset", "model": "legacy-model", "provider": "legacy", "extra": 1}, "other": {"x": true}}
+}
+JSON
+check "merge install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18873 --ws-port 18874 --model-api-base "http://10.2.2.2:8000/v1" --model-id "new-model" --report-dir "$CASE/report")" = 0 ]'
+check_json "merge preserved existing fields" "$CASE/data/config.json" 'd["gateway"]["port"]==18999 and d["channels"]["websocket"]["port"]==18998 and d["extras"]["keep"]=="yes" and d["customTop"]["nested"]==[1,2] and d["providers"]["legacy"]["apiKey"]=="legacy-key" and d["modelPresets"]["legacy-preset"]=={"model":"legacy-model","provider":"legacy"} and d["agents"]["defaults"]["extra"]==1 and d["agents"]["other"]["x"] is True'
+check_json "merge wrote new model and defaults" "$CASE/data/config.json" 'd["agents"]["defaults"]["model"]=="new-model" and d["agents"]["defaults"]["provider"]=="custom-10-2-2-2" and d["agents"]["defaults"]["modelPreset"]=="new-model" and d["providers"]["custom-10-2-2-2"]["apiBase"]=="http://10.2.2.2:8000/v1" and d["modelPresets"]["new-model"]["provider"]=="custom-10-2-2-2" and "apiKey" not in d["providers"]["custom-10-2-2-2"]'
+check "merge backup created" '[ "$(ls "$CASE/data"/config.json.bak.* 2>/dev/null | wc -l | tr -d " ")" = 1 ]'
+
+# 3. existing config auto reuse: data_dir config without model args
+reset_case model-reuse-existing
+export FAKE_HEALTH_ALWAYS=1
+mkdir -p "$CASE/data"
+cat > "$CASE/data/config.json" <<'JSON'
+{
+  "gateway": {"host": "0.0.0.0", "port": 18901},
+  "providers": {"local": {"displayName": "Local", "apiBase": "http://127.0.0.1:19000/v1", "apiKey": "existing-key"}},
+  "modelPresets": {"qwen3-32b": {"model": "qwen3-32b", "provider": "local"}},
+  "agents": {"defaults": {"modelPreset": "qwen3-32b", "model": "qwen3-32b", "provider": "local"}}
+}
+JSON
+check "reuse existing install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18875 --ws-port 18876 --report-dir "$CASE/report")" = 0 ]'
+check_json "reuse existing kept model and key" "$CASE/data/config.json" 'd["providers"]["local"]["apiKey"]=="existing-key" and d["agents"]["defaults"]["model"]=="qwen3-32b" and d["agents"]["defaults"]["provider"]=="local" and d["agents"]["defaults"]["modelPreset"]=="qwen3-32b" and d["providers"]["local"]["apiBase"]=="http://127.0.0.1:19000/v1"'
+check "reuse existing report shows model" 'r="$(report_of)"; grep -q "provider：local" "$r" && grep -q "preset：qwen3-32b" "$r" && grep -q "model：qwen3-32b" "$r" && grep -q "apiBase：http://127.0.0.1:19000/v1" "$r" && grep -q "配置文件：$CASE/data/config.json" "$r"'
+
+# 4. driver defaults event exposes detected model defaults
+reset_case driver-detect-model-home
+mkdir -p "$CASE/home/.nanobot"
+cat > "$CASE/home/.nanobot/config.json" <<'JSON'
+{"providers":{"local":{"apiBase":"http://127.0.0.1:19000/v1"}},"modelPresets":{"qwen3-32b":{"model":"qwen3-32b","provider":"local"}},"agents":{"defaults":{"modelPreset":"qwen3-32b","model":"qwen3-32b","provider":"local"}}}
+JSON
+check "driver detect model home exits 0" '[ "$(run_driver --driver --action detect)" = 0 ]'
+check_event "driver detect model defaults from home" "$OUT" defaults 'e["defaults"]["model_api_base"]=="http://127.0.0.1:19000/v1" and e["defaults"]["model_id"]=="qwen3-32b" and e["defaults"]["model_source"]=="'"$CASE/home/.nanobot/config.json"'" and e["defaults"]["data_dir"]=="'"$CASE/home/.nanobot"'"'
+
+reset_case driver-detect-model-priority
+mkdir -p "$CASE/data" "$CASE/home/.nanobot"
+cat > "$CASE/data/config.json" <<'JSON'
+{"providers":{"local":{"apiBase":"http://10.9.9.9:9000/v1"}},"modelPresets":{"data-model":{"model":"data-model","provider":"local"}},"agents":{"defaults":{"modelPreset":"data-model","model":"data-model","provider":"local"}}}
+JSON
+cat > "$CASE/home/.nanobot/config.json" <<'JSON'
+{"providers":{"local":{"apiBase":"http://10.8.8.8:8000/v1"}},"modelPresets":{"home-model":{"model":"home-model","provider":"local"}},"agents":{"defaults":{"modelPreset":"home-model","model":"home-model","provider":"local"}}}
+JSON
+check "driver detect model priority exits 0" '[ "$(run_driver --driver --action detect --data-dir "$CASE/data")" = 0 ]'
+check_event "driver detect model prefers data_dir" "$OUT" defaults 'e["defaults"]["model_api_base"]=="http://10.9.9.9:9000/v1" and e["defaults"]["model_id"]=="data-model" and e["defaults"]["model_source"]=="'"$CASE/data/config.json"'"'
+
+reset_case driver-detect-model-fallback
+mkdir -p "$CASE/data" "$CASE/home/.nanobot"
+echo '{"gateway":{"port":18790}}' > "$CASE/data/config.json"
+cat > "$CASE/home/.nanobot/config.json" <<'JSON'
+{"providers":{"local":{"apiBase":"http://10.7.7.7:7000/v1"}},"modelPresets":{"home-model":{"model":"home-model","provider":"local"}},"agents":{"defaults":{"modelPreset":"home-model","model":"home-model","provider":"local"}}}
+JSON
+check "driver detect model fallback exits 0" '[ "$(run_driver --driver --action detect --data-dir "$CASE/data")" = 0 ]'
+check_event "driver detect model falls back to home" "$OUT" defaults 'e["defaults"]["model_api_base"]=="http://10.7.7.7:7000/v1" and e["defaults"]["model_id"]=="home-model" and e["defaults"]["model_source"]=="'"$CASE/home/.nanobot/config.json"'"'
+
+# 5. invalid URL/model validation for --yes and model_id
+reset_case model-invalid-url
+check "invalid model url exits 1" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18877 --ws-port 18878 --model-api-base "ftp://bad" --model-id "qwen3" --report-dir "$CASE/report")" = 1 ] && grep -q "模型 API 地址仅支持 http:// 或 https://" "$OUT" && [ ! -e "$CASE/data/config.json" ]'
+check "invalid model id exits 1" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18877 --ws-port 18878 --model-api-base "http://127.0.0.1:18000/v1" --model-id "bad name" --report-dir "$CASE/report")" = 1 ] && grep -q "模型名称包含无效字符" "$OUT" && [ ! -e "$CASE/data/config.json" ]'
+
+# 6. model write failure follows the ordinary step failure handling
+reset_case model-write-fail
+export FAKE_HEALTH_ALWAYS=1
+mkdir -p "$CASE/data"
+printf '{broken-json\n' > "$CASE/data/config.json"
+check "model write fail retry skip exits 1" '[ "$(run_driver_cmds "$CMD_RETRY $CMD_SKIP" --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18879 --ws-port 18880 --model-api-base "http://127.0.0.1:18000/v1" --model-id "qwen3-8b" --report-dir "$CASE/report")" = 1 ]'
+check "model write fail retried then skipped" '[ "$(grep -c "\"id\":\"model\",\"state\":\"running\"" "$OUT")" = 2 ] && grep -q "\"id\":\"model\",\"state\":\"failed\"" "$OUT" && grep -q "\"id\":\"model\",\"state\":\"skipped\"" "$OUT" && grep -q "\"id\":\"gateway\",\"state\":\"done\"" "$OUT"'
+check "model write fail logs reason and result" 'grep -q "配置文件不是有效 JSON" "$OUT" && grep -Fq "\"failed\":[\"model\"]" "$OUT"'
+check "model write fail report unconfigured" 'grep -q "model（见日志）" "$(report_of)" && grep -q "未配置模型" "$(report_of)"'
+check_event "model write fail result model unconfigured" "$OUT" result 'e["model"]=={"configured":False,"provider":"","preset":"","model":"","api_base":"","config_path":""}'
+
+reset_case model-write-abort
+export FAKE_HEALTH_ALWAYS=1
+mkdir -p "$CASE/data"
+printf '{broken-json\n' > "$CASE/data/config.json"
+mkfifo "$CASE/cmd"
+exec 3<> "$CASE/cmd"
+: > "$OUT"
+(
+  cd "$DLV"
+  bash "$WIZ" --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18881 --ws-port 18882 --model-api-base "http://127.0.0.1:18000/v1" --model-id "qwen3-8b" --report-dir "$CASE/report" < "$CASE/cmd" 2> "$CASE/err" | {
+    while IFS= read -r line; do
+      printf '%s\n' "$line" >> "$OUT"
+      case "$line" in
+        *'"id":"model","state":"failed"'*) printf '%s\n' "$CMD_ABORT" >&3 ;;
+      esac
+    done
+  }
+) &
+wait "$!"; abort_rc=$?
+exec 3>&-
+echo "$abort_rc" > "$CASE/rc"
+check "model write fail abort exits 1" '[ "$abort_rc" = 1 ]'
+check "model write fail abort stops" 'grep -q "\"id\":\"model\",\"state\":\"failed\"" "$OUT" && grep -q "\"id\":\"model\",\"state\":\"aborted\"" "$OUT" && ! grep -qE "\"id\":\"gateway\",\"state\":\"(running|done)\"" "$OUT" && grep -Fq "\"exit_code\":1" "$OUT"'
+
+# 7. missing python3 skips the model step and annotates the report
+reset_case model-no-python
+export FAKE_HEALTH_ALWAYS=1
+export INSTALL_STACK_LOG="$CASE/install.log"
+NO_PY="$CASE/nopy-bin"; mkdir -p "$NO_PY"
+for f in /bin/* /usr/bin/*; do
+  b="${f##*/}"
+  case "$b" in python*) continue ;; esac
+  [ -e "$NO_PY/$b" ] || ln -s "$f" "$NO_PY/$b" 2>/dev/null || true
+done
+for f in "$BIN"/*; do ln -sf "$f" "$NO_PY/${f##*/}"; done
+check "no python3 path really lacks python3" '! ( PATH="$NO_PY" /bin/bash -c "command -v python3" >/dev/null 2>&1 )'
+check "model without python3 exits 0" '[ "$(PATH="$NO_PY" run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18883 --ws-port 18884 --model-api-base "http://127.0.0.1:18000/v1" --model-id "qwen3-8b" --report-dir "$CASE/report")" = 0 ]'
+check "model without python3 report notes skip" 'grep -q "## 模型配置" "$(report_of)" && grep -q "未配置模型（缺少 python3，已跳过模型配置）" "$(report_of)" && ! grep -q "provider：" "$(report_of)"'
+check "model without python3 not in steps" '! grep -q "执行：model" "$OUT" && ! grep -qE "^  model +" "$OUT"'
+check_json "model without python3 wrote no model config" "$CASE/data/config.json" '"modelPresets" not in d and "providers" not in d'
+
+# 8. driver install with model: plan/step/result + no key in events/log/report
+reset_case model-driver-install
+export FAKE_HEALTH_ALWAYS=1
+MODEL_SECRET="sk-driver-model-secret-77c1"
+export NANOBOT_MODEL_API_KEY="$MODEL_SECRET"
+export INSTALL_STACK_LOG="$CASE/install.log"
+check "driver model install exits 0" '[ "$(run_driver --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18885 --ws-port 18886 --model-api-base "http://127.0.0.1:18001/v1" --model-id "qwen3-8b" --report-dir "$CASE/report")" = 0 ]'
+check "driver model install protocol ok" 'python3 "$INSTALL_PROTO" "$OUT"'
+check_event "driver model plan has model between config and gateway" "$OUT" plan '[s["id"] for s in e["steps"]]==["main","config","model","gateway"] and e["steps"][2]["title"]=="配置模型"'
+check "driver model step lifecycle" 'grep -q "\"id\":\"model\",\"state\":\"pending\"" "$OUT" && grep -q "\"id\":\"model\",\"state\":\"running\"" "$OUT" && grep -q "\"id\":\"model\",\"state\":\"done\"" "$OUT"'
+check_event "driver model result fields" "$OUT" result 'e["model"]["configured"] is True and e["model"]["provider"]=="custom-127-0-0-1" and e["model"]["preset"]=="qwen3-8b" and e["model"]["model"]=="qwen3-8b" and e["model"]["api_base"]=="http://127.0.0.1:18001/v1" and e["model"]["config_path"]=="'"$CASE/data/config.json"'" and sorted(e["model"])==["api_base","config_path","configured","model","preset","provider"]'
+check_json "driver model wrote config and key" "$CASE/data/config.json" 'd["providers"]["custom-127-0-0-1"]["apiKey"]=="'"$MODEL_SECRET"'" and d["agents"]["defaults"]["model"]=="qwen3-8b" and d["modelPresets"]["qwen3-8b"]["provider"]=="custom-127-0-0-1"'
+check "driver model key not echoed" '! grep -qF "$MODEL_SECRET" "$OUT" && ! grep -qF "$MODEL_SECRET" "$CASE/err" && ! grep -qF "$MODEL_SECRET" "$CASE/install.log" && ! grep -qF "$MODEL_SECRET" "$(report_of)"'
+check "driver model report section" 'grep -q "## 模型配置" "$(report_of)" && grep -q "provider：custom-127-0-0-1" "$(report_of)" && grep -q "model：qwen3-8b" "$(report_of)" && grep -q "配置文件：$CASE/data/config.json" "$(report_of)" && grep -q -- "- model：done" "$(report_of)"'
+
+# 9. structural guards: line count and single shared implementation
+WIZ_LINES="$(wc -l < "$WIZ" | tr -d ' ')"
+if [ "$WIZ_LINES" -le 2000 ]; then
+  ok "install-stack.sh line guard ($WIZ_LINES <= 2000)"
+else
+  bad "install-stack.sh line guard ($WIZ_LINES > 2000): 将模型逻辑移入 packaging/webui/model_config.py 或独立模块，不要在 install-stack.sh 内联检测/拉取/合并"
+fi
+check "model step delegates detect/write to shared module" 'grep -qF "model_config.py\" detect" "$WIZ" && grep -qF "\"\$helper\" write" "$WIZ"'
+check "no inline model merge/fetch in install-stack.sh (move such logic into packaging/webui/model_config.py)" '! grep -nE "modelPresets|model_presets|supportedApis|chat_completions|urllib|http\.client|requests\.|wget|curl[^#]*(/models|model_api)|json\.dump" "$WIZ"'
+check "scripts never read or echo the model API key" '! grep -qF "NANOBOT_MODEL_API_KEY" "$WIZ" && ! grep -qF "NANOBOT_MODEL_API_KEY" "$REPO/packaging/install-stack-driver.sh"'
+check "driver stays protocol v1" 'grep -q "^DRIVER_PROTOCOL_VERSION=1$" "$REPO/packaging/install-stack-driver.sh"'
+check "protocol fixture covers model fields" 'grep -Fq "\"model_api_base\"" "$FIXTURE" && grep -Fq "\"model_id\"" "$FIXTURE" && grep -Fq "\"model_source\"" "$FIXTURE" && grep -Fq "\"id\":\"model\"" "$FIXTURE" && grep -Fq "\"model\":{\"configured\":true" "$FIXTURE"'
+check "protocol fixture keeps v1 and known event types" 'python3 -c "import json,sys; rows=[json.loads(l) for l in open(sys.argv[1], encoding=\"utf-8\") if l.strip()]; known={\"hello\",\"items\",\"components\",\"defaults\",\"field\",\"plan\",\"step\",\"log\",\"result\",\"end\"}; sys.exit(0 if rows and all(r.get(\"v\")==1 and r.get(\"type\") in known for r in rows) else 1)" "$FIXTURE"'
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"
