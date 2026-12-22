@@ -12,19 +12,19 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-tui-model-screen
 
-> ✅
-**Status:** review-approved
+> 🚀
+**Status:** ready-to-merge
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/23 head `8c15be295`（base `sync/v0.4.2`）
 
-- [ ] 选中主程序时，TUI 流程在语音屏之后出现模型配置屏；未选主程序不出现，既有屏幕顺序与文案不回归。
-- [ ] URL 可输入/修改并预填检测到的已有 URL；已有配置时提示来源与已有默认模型；空输入允许继续（暂不配置）。
-- [ ] 可选 API Key 输入不回显（whiptail `--passwordbox` / 纯文本 `read -rs`）；留空保留已有 provider 的 `apiKey`；key 不出现在终端回显、日志、摘要、报告与子进程 argv。
-- [ ] 「获取模型列表」成功时菜单列出模型并默认选中已有默认模型（在列表）否则首个，可改选；失败/空列表显示中文错误并可选重试、手填模型名（非必填）或暂不配置，不阻塞安装。
-- [ ] 无 `python3` 时明确提示并跳过模型配置，安装继续完成。
-- [ ] `--yes`/无 TTY 非交互路径按显式参数/环境变量 → 已有配置默认 → 未配置处理，不读取 TTY；摘要/计划文案体现模型或「未配置模型」。
-- [ ] `packaging/tests/install-stack.test.sh` 增加 TUI/非交互模型屏黑盒用例（桩 `whiptail`/管道输入/临时 HOME 与配置），既有 TUI 与驱动测试全绿，无新依赖。
+- [x] 选中主程序时，TUI 流程在语音屏之后出现模型配置屏；未选主程序不出现，既有屏幕顺序与文案不回归。
+- [x] URL 可输入/修改并预填检测到的已有 URL；已有配置时提示来源与已有默认模型；空输入允许继续（暂不配置）。
+- [x] 可选 API Key 输入不回显（whiptail `--passwordbox` / 纯文本 `read -rs`）；留空保留已有 provider 的 `apiKey`；key 不出现在终端回显、日志、摘要、报告与子进程 argv。
+- [x] 「获取模型列表」成功时菜单列出模型并默认选中已有默认模型（在列表）否则首个，可改选；失败/空列表显示中文错误并可选重试、手填模型名（非必填）或暂不配置，不阻塞安装。
+- [x] 无 `python3` 时明确提示并跳过模型配置，安装继续完成。
+- [x] `--yes`/无 TTY 非交互路径按显式参数/环境变量 → 已有配置默认 → 未配置处理，不读取 TTY；摘要/计划文案体现模型或「未配置模型」。
+- [x] `packaging/tests/install-stack.test.sh` 增加 TUI/非交互模型屏黑盒用例（桩 `whiptail`/管道输入/临时 HOME 与配置），既有 TUI 与驱动测试全绿，无新依赖。
 
 **Part of:** `.scratch/install-model-config/spec.md`
 
@@ -42,14 +42,45 @@
 
 ## 交接
 
-- 阶段：review → qa（review 建议 APPROVE；本票未 merge）
-- 结论：PR #23 head `8c15be295` 首评 **APPROVE（建议）**，7/7 验收逐条核对通过，无 Blocker；REST review `6454097899` COMMENTED、0 未解决线程、无 CI
-- 证据：隔离 worktree 复测 `bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0；反证 ×3 均承重（去 `build_steps` 双非空→恰 2 红、去 `screen_model || return 1`→14 红、`read -rs` 去 `-s`→结构断言恰 1 红，恢复复绿）；`bash -n` / `git diff --check` 干净
-- 结构偏差（已裁定）：`install-stack.sh` 1999 ≤ 2000 行，模型屏在 sourced 文件 `packaging/install-stack-model-ui.sh`（spec:95 允许「移入独立文件」，缺失时降级提示）；ticket 06 已补交付清单要求（commit `332c72ff5`）
-- 风险点：whiptail 交互仅以桩验证（text 回退与桩 argv 均覆盖）；新配置 provider 名由共享模块写入时才确定，摘要对新配置显示 model+URL；TUI 不读取已有 apiKey，鉴权服务拉取需用户输入 key，留空保留已有 key
-- 建议先测：text/桩 whiptail 下的 URL 预填与改选、密码不回显与留空保留已有 key、HTTP 500/空列表重试与手填/跳过、无 python3 跳过、非 TTY/`--yes` 优先级；真机 TTY 不回显与交付包含 `install-stack-model-ui.sh` 一并核对；真实模型服务端到端归 07
+- 阶段：qa → merge（QA **PASS (full) 7/7**，可合并；`QA: full` 不变）
+- 结论：head `8c15be295` 独立验收通过；MR OPEN/MERGEABLE/CLEAN、head 与 `refs/pull/23/head` 一致、reviewThreads 0、与 `origin/sync/v0.4.2` merge-tree rc=0
+- 证据：`## QA Evidence` + `evidence/qa-nb-imc03-8c15be295/`（SUMMARY、独立探针、反证、真实 PTY、dev 套件日志）
+- 风险点（不阻塞）：whiptail 交互为桩验证（text 路径为真实 PTY）；`install-stack-model-ui.sh` 必须进交付包（归 06）；改 URL 后旧默认模型仍可能标「已有默认」；TUI 不读取已有 apiKey，鉴权服务需重输 key（留空保留）
+- 下一步：merge-butler 合并；交付包含 `install-stack-model-ui.sh` 与真实模型服务端到端归 06/07
 - 链接：https://github.com/ftlgithub/nanobot/pull/23 / spec `.scratch/install-model-config/spec.md`
 - QA: full
+
+## QA Evidence
+
+- run 1 · head `8c15be295` · 2026-12-22 14:50
+**结论：** PASS
+**范围：** full
+- 定档：`qa-tier.sh suggest` T1（`review_suggest_not_smoke(full)`、非测试 2 文件 162 行、mixed），交接 `QA: full` 只升不降 → full；预算 3600s，elapsed 1322s（未超）
+
+| # | 验收标准 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 仅主程序、语音屏后出现模型屏；未选主程序不出现，既有屏幕不回归 | ✅ | 探针 A1–A6（真实 `screen_install` 接线顺序；tts-only 零模型调用）；dev 344/0 |
+| 2 | URL 可改/预填、来源与默认模型提示、空输入可继续 | ✅ | B1/B2/B7；E1 新 URL；B4 选中回填 |
+| 3 | 密码 `--passwordbox`/`read -rs` 不回显；留空保留 key；key 不入回显/日志/摘要/报告/argv | ✅ | C1–C6（桩 argv、真实 PTY、`python3` argv 垫片、Bearer 到达 fetch、旧 key 保留） |
+| 4 | 列表成功默认为首并标注、可改选；失败/空列表中文错误 + 重试/手填/跳过不阻塞 | ✅ | B3；E1–E9（500、空列表、重试、手填、手填留空、跳过） |
+| 5 | 无 python3 提示并跳过，安装继续 | ✅ | F1/F2（无 python3 PATH、plan/step 未配置、rc=0） |
+| 6 | `--yes`/无 TTY 按 flags/env → 已有配置 → 未配置，不读 TTY；摘要/计划含模型 | ✅ | G1–G6（no-TTY 无提示、URL-only、URL+model、URL 不同不带 provider、TTY 门控） |
+| 7 | 测试扩充 + 全绿 + 无新依赖 | ✅ | `bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0；J7/J8 |
+
+**证据：**
+- 隔离 worktree `/Users/ftl/.qa-nanobot-imc03-8c15be295` @ `8c15be295`（merge-base `9c1a679c0`，3 文件 +370/−20）
+- dev：`bash packaging/tests/install-stack.test.sh` → **PASS=344 FAIL=0**
+- 独立探针 `qa03_probe.sh` 50/50（不引用 dev 用例）：head 脚本去 `main "$@"` 后驱动真实函数；QA 自带 whiptail 桩（argv + 队列）、假 `/v1/models`（成功/500/空/Bearer/先失败后成功）、真实 PTY（`qa03_pty.py`）验证 `read -rs` 不回显、`python3` argv 垫片验证 key 只经环境变量
+- 反证 6 组均承重：CP1 去 `screen_model || return 1` → A1/A2/A3 红；CP2 `read -rs`→`read -r` → C6 红；CP3 `--passwordbox`→`--inputbox` → C1 红；CP4 模型步单非空 → H1/H2/G3 红；CP5 忽略显式用户值 → D1 红；CP6 去失败 msgbox → E4 红
+- MR #23 head 与 `refs/pull/23/head` 一致、MERGEABLE/CLEAN、reviewThreads 0；与 `origin/sync/v0.4.2` merge-tree `d706e2eb6192d40ee61cc7caca27bfa0ee107a3d`（rc=0）
+- `bash -n` 双脚本、`git diff --check` 干净；`install-stack.sh` 1998 行 ≤ 2000
+
+**遗留风险：**
+- whiptail 交互以桩验证（argv/顺序），未真机点按；text 路径是真实 PTY
+- `install-stack-model-ui.sh` 为 sourced 模块，交付包必须包含（票 06）
+- `default_model` 在 URL 输入前固定，改 URL 后旧默认仍可能标「已有默认」/排首
+- TUI 不读取已有 apiKey（detect 仅 `has_api_key`），鉴权服务拉列表需重输，留空保留
+- 仓库无 CI
 
 ## Review Digest
 - 改动面：install-stack.sh +22/−18、install-stack-model-ui.sh +122、install-stack.test.sh +226/−2（3 文件 +370/−20）
