@@ -12,10 +12,11 @@
 
 **测试 seam:** 现有网关 WebUI 冒烟 e2e（真实 HTTP/WS 端口 + 临时 config/data_dir，参考 `tests/webui/test_gateway_webui_smoke.py`）与文档/仓库静态断言（`git grep FORK-HOOK` 计数）
 
-**Worktree:**
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/04-docs-and-gateway-e2e
 
-> 🔵
-**Status:** ready-for-agent
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 

@@ -10,10 +10,11 @@
 
 **模块:** `packaging/docs/INSTALL-WEBUI-WIZARD.zh-CN.md`、`packaging/docs/测试验收指南.zh-CN.md`、`packaging/docs/交付说明.md`、`packaging/docs/CONFIG-STACK.zh-CN.md`、`packaging/docs/INSTALL-STACK.zh-CN.md`、`packaging/docs/INSTALL-WIZARD.zh-CN.md`、`packaging/build-delivery.sh`、`packaging/tests/delivery.test.sh`
 
-**Worktree:**
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/06-docs-and-delivery
 
-> 🔵
-**Status:** ready-for-agent
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
