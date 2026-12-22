@@ -56,7 +56,7 @@ driver_emit_field() {
 # prefills its parameter form from this event instead of duplicating defaults.
 driver_emit_defaults() {
   local frag="" k v
-  for k in prefix data_dir gw_port ws_port tts_dir tts_port tts_host asr_dir asr_model_dir asr_gpu asr_port resident_mode; do
+  for k in prefix data_dir gw_port ws_port tts_dir tts_port tts_host asr_dir asr_model_dir asr_gpu asr_port resident_mode model_api_base model_id model_source; do
     case "$k" in
       prefix) v="$PREFIX" ;;
       data_dir) v="$DATA_DIR" ;;
@@ -70,6 +70,9 @@ driver_emit_defaults() {
       asr_gpu) v="$ASR_GPU" ;;
       asr_port) v="$ASR_PORT" ;;
       resident_mode) v="$RESIDENT_MODE" ;;
+      model_api_base) v="$MODEL_API_BASE" ;;
+      model_id) v="$MODEL_ID" ;;
+      model_source) v="$MODEL_SOURCE" ;;
     esac
     frag+="${frag:+,}$(driver_json_str "$k"):$(driver_json_str "$v")"
   done
@@ -125,6 +128,8 @@ driver_check_fields() { # <emit>
     driver_check_field "$emit" data_dir "$DATA_DIR" || rc=1
     driver_check_field "$emit" gw_port "$GW_PORT" || rc=1
     driver_check_field "$emit" ws_port "$WS_PORT" || rc=1
+    driver_check_field "$emit" model_api_base "$MODEL_API_BASE" || rc=1
+    driver_check_field "$emit" model_id "$MODEL_ID" || rc=1
   fi
   if selected tts; then
     driver_check_field "$emit" tts_dir "$TTS_DIR" || rc=1
@@ -196,6 +201,7 @@ driver_step_title() {
   case "$1" in
     main) printf '安装主程序' ;;
     config) printf '初始化配置' ;;
+    model) printf '配置模型' ;;
     gateway) printf '启动网关' ;;
     lan) printf '开放局域网访问' ;;
     lan_restore) printf '还原为仅本机访问' ;;
@@ -238,6 +244,7 @@ driver_step_detail() {
   case "$1" in
     main) printf '安装到 %s' "$PREFIX" ;;
     config) printf '%s' "$CFG" ;;
+    model) printf '%s → %s（模型：%s）' "${MODEL_API_BASE:-未指定 URL}" "$CFG" "${MODEL_ID:-未指定}" ;;
     gateway) printf '健康检查 http://127.0.0.1:%s/health（常驻：%s）' "$GW_PORT" "$RESIDENT_MODE" ;;
     lan) printf '开放后接口无鉴权，仅限可信内网' ;;
     lan_restore) printf '还原为仅本机访问' ;;
@@ -418,7 +425,13 @@ handle_step_failure() {
 }
 
 driver_emit_result() {
-  local rc="$1" addrs="" ext=""
+  local rc="$1" addrs="" ext="" model=""
+  model="\"configured\":$(driver_json_bool "$MODEL_CONFIGURED")"
+  model+=",\"provider\":$(driver_json_str "$MODEL_PROVIDER")"
+  model+=",\"preset\":$(driver_json_str "$MODEL_PRESET")"
+  model+=",\"model\":$(driver_json_str "$MODEL_MODEL")"
+  model+=",\"api_base\":$(driver_json_str "$MODEL_RESOLVED_BASE")"
+  model+=",\"config_path\":$(driver_json_str "$MODEL_CONFIG_PATH")"
   if selected main; then
     addrs+="\"gateway\":$(driver_json_str "http://$(host_ip):${WS_PORT}")"
     addrs+=",\"health\":$(driver_json_str "http://127.0.0.1:${GW_PORT}/health")"
@@ -438,6 +451,7 @@ driver_emit_result() {
     "\"log_path\":$(driver_json_str "$(log_file_path)")" \
     "\"addresses\":{${addrs}}" \
     "\"extension_values\":{${ext}}" \
+    "\"model\":{${model}}" \
     "\"transcript_json\":$(driver_json_str "$(stack_transcript_json)")" \
     "\"kept\":$(driver_json_array ${DRV_KEPT[@]+"${DRV_KEPT[@]}"})" \
     "\"failed\":$(driver_json_array ${DRV_FAILED[@]+"${DRV_FAILED[@]}"})"

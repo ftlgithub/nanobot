@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/02-install-stack-model-step
 
-> ✅
-**Status:** review-approved
+> 🚀
+**Status:** ready-to-merge
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/18 head `742e938b7`（base `sync/v0.4.2`）
@@ -52,16 +52,43 @@
 - 复测：隔离 worktree @ head install-stack 304/0、webui 84 OK、node state 44/44；反证 ×3 承重（禁 model 步→14 红；去字段校验→2 红；去 result.config_path→12 红）
 - QA 建议：full（非测试 76 行/2 文件 > T0 ≤30 行，涉及用户 config.json 写入与密钥隔离）
 
+## QA Evidence
+
+- run 1797913205 · head `742e938b7` · 2026-12-22 12:52
+
+**结论：** PASS_WITH_RISK
+**范围：** full（`qa-tier.sh suggest` → T1，交接 `- QA: full` 只升不降取 full；3600s 预算，用时约 1700s）
+
+| # | 验收标准 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 参数/env key 写入 providers/modelPresets/agents.defaults；空 key 保留、非空写入、先备份、幂等 | ✅ | probe A2/A2b/A3/B1–B5 |
+| 2 | 已有配置复用（data_dir 优先 → `~/.nanobot` 回退 → 显式参数优先）与 defaults 三字段 | ✅ | probe C1/C2/C3/C3b |
+| 3 | `model` 步在 config 与 gateway 之间；未配置不进入不阻塞；失败走既有重试/跳过/中止；无 python3 降级 | ✅ | probe A6/A6b/D1–D5 |
+| 4 | 报告「模型配置」段（provider/preset/model/apiBase/配置文件）+ 四路无 key 明文 | ✅ | probe A5/A4/E3b |
+| 5 | validate 非法 URL → ok=false + 中文原因、空值合法、plan/step 含 model、`result.model` 齐全且 configured=false 无假值 | ✅ | probe E-* 12 例 / D2c / E3 |
+| 6 | 协议 v1：不新增事件类型、不升版本、fixture 覆盖、旧解码器不报错、既有字段不回归 | ✅ | probe E2a/E2b/E2c/G2 |
+| 7 | `install-stack.sh` ≤2000 行；model 步只经 `webui/model_config.py`；无内联 fetch/merge | ✅ | probe F1/F2/F2b/F2c/F2d/F3 |
+| 8 | 测试套件绿、无新依赖、TUI/`--yes` 非模型输出不回归 | ✅ | stack 304/0、webui 84 OK、state 44/0、probe G1–G4 |
+
+**证据**（`~/.orca/bots/qa-butler/evidence/qa-nb-iw02-742e938b7/`）：`SUMMARY.md`、`probe-head.log`（自建探针 PASS=77 FAIL=0）、`qa-iw02-probe.sh`、`counterproof.log` + `qa-iw02-counterproof.sh`（反证 ×5 全承重：CP-A 19 红 / CP-B 75 红 / CP-C 10 红 / CP-D 静态断言红 / CP-E base 拒新参数）、`stack-head.log`（304/0）、`webui-head.log`（84 OK）、`state-head.log`（44/0）、`edge-model-id-only.jsonl`、`pr18-meta.json`、`pr18.diff`、`tier-suggest.json`。隔离 worktree `~/.qa-nanobot-iw02-742e938b7` @ head + `~/.qa-nanobot-iw02-base` @ base。
+
+**PR 核对：** #18 OPEN / MERGEABLE / CLEAN，head `742e938b7` 与 `ls-remote` 一致，2 条 COMMENTED review、0 review thread、无 CI checks；与 `origin/sync/v0.4.2` `c0d77c641` merge-tree 无冲突。
+
+**遗留风险：**
+- P3 全新安装会留一份 `config.json.bak.<stamp>`（config 步先建最小配置，model 步按规则备份它）。
+- P3 新装 `config.json` 权限 0644（config 步创建、model 合并保留原 mode，共享模块 0600 分支在安装路径不生效）→ 同机其他用户可读 apiKey。
+- P3 仅 `--model-id` 无 URL 且无已有配置时 model 步进入后失败并中止（票面只约束「皆空」）；建议后续把该组合也归入「未配置模型」。
+- P3 `install-stack.sh` 1995/2000 行贴线；`MD_HAS_KEY` 解析后未使用。
+- 未覆盖：Kylin 真机 / 真实模型服务端到端（归 06/07 票）；无 CI checks。
+
 ## 交接
 
-- 阶段：review → qa
-- 结论：APPROVE（建议）；8/8 验收逐条证据核对；0 Blocker、0 未解决线程（review-gate pass）；无 CI，交 merge-butler head 复测
-- 证据：PR #18 head `742e938b7`，review `6452997353` COMMENTED；隔离 worktree install-stack 304/0、webui 84 OK、node state 44/44；反证 ×3 承重
-- 风险点：`install-stack.sh` 1995≤2000 贴线；key 仅经 `NANOBOT_MODEL_API_KEY` 环境变量，OUT/err/report/log 四路无明文；model 步失败遵循既有重试/跳过/中止
-- 建议先测：显式参数+env key 写入/备份/幂等；已有配置复用与 defaults 字段；非法 URL/model 校验；失败/无 python3 降级；协议 v1 与 result.model
-- 已知未覆盖：仅 `--model-id` 无 URL 且无已有配置时 model 步失败（票面仅约束「皆空」不进入）；`MD_HAS_KEY` 未使用
+- 阶段：qa → merge
+- 结论：PASS_WITH_RISK（full）8/8；独立探针 77/77、反证 ×5 全承重、stack 304/0、webui 84 OK、state 44/0
+- 证据：head `742e938b7`；详见上方 `## QA Evidence` 与 `evidence/qa-nb-iw02-742e938b7/SUMMARY.md`
+- 风险点：P3 ×2 文件面（安装后残留 `.bak`、`config.json` 0644）；仅 `--model-id` 无 URL 会失败中止；行数 1995/2000 贴线
+- 建议先测：merge 后跑 `bash packaging/tests/install-stack.test.sh` + `python3 -m unittest discover -s packaging/webui/tests`；真机/真实模型服务归 07
 - 链接：https://github.com/ftlgithub/nanobot/pull/18
-- QA: full
 
 ## Worker Report
 

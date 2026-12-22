@@ -52,6 +52,8 @@ SELECTED=""
 PLAN_ITEMS=()
 CFG=""
 WS_DIR=""
+MODEL_API_BASE=""; MODEL_ID=""; MODEL_SOURCE=""; MODEL_NOTE=""; MODEL_CONFIGURED=0; MODEL_PROVIDER=""; MODEL_PRESET=""; MODEL_MODEL=""; MODEL_RESOLVED_BASE=""; MODEL_CONFIG_PATH=""
+MD_FOUND=0; MD_SOURCE=""; MD_API_BASE=""; MD_PROVIDER=""; MD_PRESET=""; MD_MODEL=""; MD_HAS_KEY=0; MD_CHANGED=0; MD_CONFIG_PATH=""
 
 LOG_FILE=""
 UI_MODE="text"          # text | whiptail
@@ -271,6 +273,8 @@ usage() {
   --resident MODE       常驻方式：pm2 或 manual（默认 manual）
   --lan on|off          开放/关闭局域网网关访问（默认不改变现状；开放后接口无鉴权，仅限可信内网）
   --platform-url URL    动环平台地址（写入扩展配置与报告）
+  --model-api-base URL  模型服务 API Base URL（如 http://<host>:<port>/v1）
+  --model-id MODEL      默认模型名称
   --report-dir DIR      报告输出目录（默认 /tmp）
 
 卸载模式：
@@ -340,6 +344,8 @@ parse_args() {
       --resident) need_value "$@"; RESIDENT_MODE="$2"; shift ;;
       --lan) need_value "$@"; LAN_MODE="$2"; shift ;;
       --platform-url) need_value "$@"; PLATFORM_URL="$2"; shift ;;
+      --model-api-base) need_value "$@"; MODEL_API_BASE="$2"; MODEL_SOURCE="args"; shift ;;
+      --model-id) need_value "$@"; MODEL_ID="$2"; MODEL_SOURCE="args"; shift ;;
       --report-dir) need_value "$@"; REPORT_DIR="$2"; shift ;;
       --uninstall) MODE="uninstall" ;;
       --keep) need_value "$@"; KEEP_LIST="$(printf '%s' "$2" | tr ',' ' ')"; shift ;;
@@ -790,6 +796,16 @@ dir_ok() {
   [ -d "$d" ] && [ -w "$d" ]
 }
 
+# Model config detect/write are delegated to packaging/webui/model_config.py.
+model_parse() { eval "$(python3 -B -c 'import json,shlex,sys; d=json.load(sys.stdin)
+for k in ("found","changed","source","config_path","api_base","provider","preset","model","has_api_key"):
+    v=d.get(k); v=("1" if v else "0") if isinstance(v,bool) else ("" if v is None else str(v)); print("MD_%s=%s"%(k.upper(),shlex.quote(v)))')"; }
+detect_model_config() {
+  MD_FOUND=0; MD_SOURCE=""; MD_API_BASE=""; MD_MODEL=""; MD_PROVIDER=""; MD_PRESET=""; command -v python3 >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/webui/model_config.py" ] || return 0
+  local out="$(python3 -B "$SCRIPT_DIR/webui/model_config.py" detect --data-dir "$DATA_DIR" 2>/dev/null || true)"
+  [ -z "$out" ] || model_parse <<<"$out" || true
+}
+
 init_defaults() {
   [ -n "$PREFIX" ] || PREFIX="$HOME/dct-ai"
   if [ -z "$DATA_DIR" ]; then
@@ -805,6 +821,7 @@ init_defaults() {
   fi
   CFG="$DATA_DIR/config.json"
   WS_DIR="$DATA_DIR/workspace"
+  detect_model_config; : "${MODEL_API_BASE:=$MD_API_BASE}"; : "${MODEL_ID:=$MD_MODEL}"; if [ -z "$MODEL_SOURCE" ] && [ "$MD_FOUND" = 1 ]; then MODEL_SOURCE="$MD_SOURCE"; fi
 }
 
 selected() {
@@ -817,6 +834,15 @@ noninteractive_or_no_tty() {
 }
 
 FIELD_REASON=""
+
+model_url_error() { local v="$1" rest="${1#*://}" port=""
+  case "$v" in *[[:space:]]*|*[[:cntrl:]]*) FIELD_REASON="模型 API 地址无效：不能包含空白或控制字符"; return 1 ;; esac
+  case "$(printf '%s' "${v%%://*}" | tr 'A-Z' 'a-z')" in http|https) [ "$rest" != "$v" ] || { FIELD_REASON="模型 API 地址缺少主机名"; return 1; } ;; *) FIELD_REASON="模型 API 地址仅支持 http:// 或 https://"; return 1 ;; esac
+  case "$v" in *'?'*|*'#'*) FIELD_REASON="模型 API 地址不能包含查询参数或片段"; return 1 ;; esac
+  rest="${rest%%/*}"; case "$rest" in *@*) FIELD_REASON="模型 API 地址不能包含用户名或密码"; return 1 ;; esac
+  case "$rest" in \[*\]:*) port="${rest##*\]:}"; is_port "$port" || { FIELD_REASON="模型 API 地址端口无效"; return 1; } ;; \[*\]) ;; *:*) port="${rest#*:}"; is_port "$port" || { FIELD_REASON="模型 API 地址端口无效"; return 1; }; rest="${rest%%:*}" ;; esac
+  [ -n "$rest" ] || { FIELD_REASON="模型 API 地址缺少主机名"; return 1; }
+}
 
 # check_field <field> <value>: rule for one form field, shared by the TUI
 # prompts and the driver's validate action. Returns 0 when valid, else 1
@@ -891,6 +917,8 @@ check_field() {
     components)
       case "$value" in *[!a-z,]*|'') FIELD_REASON="无效的组件列表：${value}"; return 1 ;; esac
       ;;
+    model_api_base) [ -z "$value" ] || model_url_error "$value" || return 1 ;;
+    model_id) case "$value" in *[[:space:]]*|*[[:cntrl:]]*) FIELD_REASON="模型名称包含无效字符"; return 1 ;; esac ;;
     *)
       FIELD_REASON="未知字段：${field}"
       return 1
@@ -1183,7 +1211,16 @@ EOF
   if command -v python3 >/dev/null 2>&1; then
     python3 -m json.tool "$DATA_DIR/config.json" >/dev/null || return 1
   fi
-  say "提示：模型 provider 需在 WebUI → 设置 → 模型 中配置"
+  say "提示：模型配置由 model 步骤合并写入（--model-api-base/--model-id；也可在 WebUI → 设置 → 模型 中修改）"
+}
+
+detect_model() { return 1; }; run_model() { run_model_config; }
+run_model_config() { local helper="$SCRIPT_DIR/webui/model_config.py" out=""
+  command -v python3 >/dev/null 2>&1 && [ -f "$helper" ] || { say "模型配置无法写入：缺少 python3 或 $helper"; return 1; }
+  out="$(python3 -B "$helper" write --config "$CFG" --api-base "$MODEL_API_BASE" --model "$MODEL_ID")" || { say "模型配置写入失败（原因见日志）"; return 1; }
+  model_parse <<<"$out" || return 1
+  say "模型配置已写入：${MD_PROVIDER}/${MD_MODEL}（${MD_API_BASE}）→ ${MD_CONFIG_PATH}$([ "$MD_CHANGED" = 1 ] && echo "" || echo "（内容未变化）")"
+  return 0
 }
 
 # ---- ownership helpers
@@ -1402,8 +1439,14 @@ run_lan_restore() {
 
 build_steps() {
   STEPS=()
-  selected main && STEPS+=(main config gateway)
+  MODEL_NOTE=""
   if selected main; then
+    STEPS+=(main config)
+    if ! command -v python3 >/dev/null 2>&1; then MODEL_NOTE="未配置模型（缺少 python3，已跳过模型配置）"
+    elif [ ! -f "$SCRIPT_DIR/webui/model_config.py" ]; then MODEL_NOTE="未配置模型（缺少模型配置模块，已跳过）"
+    elif [ -n "$MODEL_API_BASE$MODEL_ID" ]; then STEPS+=(model)
+    else MODEL_NOTE="未配置模型"; fi
+    STEPS+=(gateway)
     [ "$LAN_MODE" = "on" ] && STEPS+=(lan)
     [ "$LAN_MODE" = "off" ] && STEPS+=(lan_restore)
   fi
@@ -1534,7 +1577,15 @@ stack_transcript_json() {
   fi
 }
 
+refresh_model_result() {
+  MODEL_CONFIGURED=0; MODEL_PROVIDER=""; MODEL_PRESET=""; MODEL_MODEL=""; MODEL_RESOLVED_BASE=""; MODEL_CONFIG_PATH=""
+  [ "$MODE" = install ] || return 0
+  detect_model_config
+  if [ "$MD_FOUND" = 1 ]; then MODEL_CONFIGURED=1; MODEL_PROVIDER="$MD_PROVIDER"; MODEL_PRESET="$MD_PRESET"; MODEL_MODEL="$MD_MODEL"; MODEL_RESOLVED_BASE="$MD_API_BASE"; MODEL_CONFIG_PATH="$MD_SOURCE"; fi
+}
+
 write_report() {
+  refresh_model_result
   local dir="${REPORT_DIR:-/tmp}" i any=0
   mkdir -p "$dir" || return 1
   REPORT_FILE="$dir/install-report-$(date +%Y%m%d-%H%M%S).md"
@@ -1558,6 +1609,11 @@ write_report() {
     else
       echo "- （未执行）"
     fi
+    echo
+    echo "## 模型配置"
+    if [ "$MODEL_CONFIGURED" = 1 ]; then
+      printf '%s\n' "- provider：${MODEL_PROVIDER}" "- preset：${MODEL_PRESET}" "- model：${MODEL_MODEL}" "- apiBase：${MODEL_RESOLVED_BASE}" "- 配置文件：${MODEL_CONFIG_PATH}"
+    else echo "- ${MODEL_NOTE:-未配置模型}"; fi
     echo
     echo "## 服务地址"
     if selected main; then
@@ -1860,6 +1916,8 @@ prepare_install() {
   screen_select || return $?
   screen_paths || return 1
   screen_voice || return 1
+  if selected main; then check_field model_api_base "$MODEL_API_BASE" || { say "$FIELD_REASON"; return 1; }
+    check_field model_id "$MODEL_ID" || { say "$FIELD_REASON"; return 1; }; fi
 }
 
 screen_install() {

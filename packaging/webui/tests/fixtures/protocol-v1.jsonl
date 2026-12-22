@@ -16,7 +16,7 @@
 {"v":1,"type":"components","id":"extras","ok":true,"reason":""}
 {"v":1,"type":"components","id":"tts","ok":true,"reason":""}
 {"v":1,"type":"components","id":"asr","ok":false,"reason":"ASR 需要 docker"}
-{"v":1,"type":"defaults","defaults":{"prefix":"/home/tester/dct-ai","data_dir":"/home/tester/dct-ai/data","gw_port":"18790","ws_port":"8765","tts_dir":"/opt/nanobot-tts-linux-x64-metax-v0.4.2","tts_port":"8081","tts_host":"127.0.0.1","asr_dir":"/opt/nanobot-asr-linux-x64-metax-v0.4.2","asr_model_dir":"/data/models/Qwen3-ASR-0.6B","asr_gpu":"1","asr_port":"9100","resident_mode":"manual"}}
+{"v":1,"type":"defaults","defaults":{"prefix":"/home/tester/dct-ai","data_dir":"/home/tester/dct-ai/data","gw_port":"18790","ws_port":"8765","tts_dir":"/opt/nanobot-tts-linux-x64-metax-v0.4.2","tts_port":"8081","tts_host":"127.0.0.1","asr_dir":"/opt/nanobot-asr-linux-x64-metax-v0.4.2","asr_model_dir":"/data/models/Qwen3-ASR-0.6B","asr_gpu":"1","asr_port":"9100","resident_mode":"manual","model_api_base":"","model_id":"","model_source":""}}
 {"v":1,"type":"end","rc":0}
 {"v":1,"type":"hello","action":"validate"}
 {"v":1,"type":"field","field":"prefix","ok":true,"reason":""}
@@ -28,6 +28,10 @@
 {"v":1,"type":"field","field":"gw_port","ok":false,"reason":"不能与另一个网关端口相同"}
 {"v":1,"type":"field","field":"ws_port","ok":true,"reason":""}
 {"v":1,"type":"field","field":"ws_port","ok":false,"reason":"不能与另一个网关端口相同"}
+{"v":1,"type":"field","field":"model_api_base","ok":true,"reason":""}
+{"v":1,"type":"field","field":"model_api_base","ok":false,"reason":"模型 API 地址仅支持 http:// 或 https://"}
+{"v":1,"type":"field","field":"model_id","ok":true,"reason":""}
+{"v":1,"type":"field","field":"model_id","ok":false,"reason":"模型名称包含无效字符"}
 {"v":1,"type":"field","field":"tts_dir","ok":true,"reason":""}
 {"v":1,"type":"field","field":"tts_dir","ok":false,"reason":"目录缺少 ecosystem.tts.config.js：driver-tts（请先将交付包 voice/nanobot-tts-linux-x64-metax-v0.4.2.tar.gz 解压到 /opt/）"}
 {"v":1,"type":"field","field":"tts_port","ok":true,"reason":""}
@@ -51,3 +55,10 @@
 {"v":1,"type":"field","field":"components","ok":true,"reason":""}
 {"v":1,"type":"field","field":"components","ok":false,"reason":"无效的组件列表：main!"}
 {"v":1,"type":"end","rc":1}
+{"v":1,"type":"hello","action":"install"}
+{"v":1,"type":"plan","steps":[{"id":"main","title":"安装主程序","detail":"安装到 /home/tester/dct-ai"},{"id":"config","title":"初始化配置","detail":"/home/tester/dct-ai/data/config.json"},{"id":"model","title":"配置模型","detail":"http://10.0.0.10:8000/v1 → /home/tester/dct-ai/data/config.json（模型：qwen3-8b）"},{"id":"gateway","title":"启动网关","detail":"健康检查 http://127.0.0.1:18790/health（常驻：manual）"}],"impact":"仅新增/更新上述应用；不修改其他 PM2 应用与 dump.pm2。"}
+{"v":1,"type":"step","id":"model","state":"running","duration_ms":0}
+{"v":1,"type":"step","id":"model","state":"done","duration_ms":120}
+{"v":1,"type":"log","line":"模型配置已写入：custom-10-0-0-10/qwen3-8b → /home/tester/dct-ai/data/config.json"}
+{"v":1,"type":"result","exit_code":0,"report_path":"/tmp/istack-report.md","log_path":"/tmp/istack.log","addresses":{"gateway":"http://10.0.0.5:8765","health":"http://127.0.0.1:18790/health"},"extension_values":{"gateway":"10.0.0.5:8765","tts":"http://10.0.0.5:8081","client_id":"dct-extension"},"model":{"configured":true,"provider":"custom-10-0-0-10","preset":"qwen3-8b","model":"qwen3-8b","api_base":"http://10.0.0.10:8000/v1","config_path":"/home/tester/dct-ai/data/config.json"},"transcript_json":"\"transcription\": {\"enabled\": true, \"provider\": \"siliconflow\", \"model\": \"whisper-large-v3\"},\n\"providers\": {\"siliconflow\": {\"apiKey\": \"not-needed\", \"apiBase\": \"http://localhost:9090\"}}","kept":["model"],"failed":[]}
+{"v":1,"type":"end","rc":0}
