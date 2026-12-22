@@ -16,7 +16,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/23 head `8c15be295`（base `sync/v0.4.2`）
 
 - [ ] 选中主程序时，TUI 流程在语音屏之后出现模型配置屏；未选主程序不出现，既有屏幕顺序与文案不回归。
 - [ ] URL 可输入/修改并预填检测到的已有 URL；已有配置时提示来源与已有默认模型；空输入允许继续（暂不配置）。
@@ -42,4 +42,23 @@
 
 ## 交接
 
-（由接手 Bot 填写）
+- 阶段：dev → 待 review（review / QA 接手；本票未 merge）
+- 结论：worker 交付 PR #23，票面 7 项验收自检 7/7；`bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0（提交后连续两次全量通过）
+- 证据：head `8c15be295`（已推 origin `feat/03-tui-model-screen`，base `sync/v0.4.2`）；九行回报原样见下 `## Worker Report`
+- 结构偏差（已裁定）：`install-stack.sh` 已 1999/2000 行，模型屏放在同目录 sourced 文件 `packaging/install-stack-model-ui.sh`；spec 行数护栏允许，dev 已答复 worker 无需塞回单文件。ticket 06 已补该文件的交付清单要求（commit `332c72ff5`，build-delivery 源文件检查/required_files/复制 + delivery.test 断言）
+- 风险点：whiptail 交互仅以桩验证（text 回退与桩 argv 均覆盖）；新配置 provider 名由共享模块写入时才确定，摘要对新配置显示 model+URL；TUI 不读取已有 apiKey（detect 只回 `has_api_key`），鉴权服务的列表拉取需用户输入 key，留空保留已有 key
+- 建议先测：`bash packaging/tests/install-stack.test.sh`；TUI 交互路径按票面桩用例覆盖，真实模型服务端到端归 07
+- 链接：https://github.com/ftlgithub/nanobot/pull/23 / spec `.scratch/install-model-config/spec.md`
+- Review threads：PR 刚开、评审未开始，无未 resolve 的代码类 thread；本轮收口未派生返工
+
+## Worker Report
+
+status: done（实现与全量测试完成，PR 待评审）
+branch: feat/03-tui-model-screen @ 8c15be295
+mr: https://github.com/ftlgithub/nanobot/pull/23（base sync/v0.4.2）
+tests: bash packaging/tests/install-stack.test.sh -> PASS=344 FAIL=0（提交后连续两次全量通过；新增 TUI/非交互模型相关断言 40 项）
+acceptance: 主程序语音屏后出现模型屏（仅 main；TTS-only 用例验证不出现）；检测已有配置并提示来源、预填 URL/默认模型；URL 可改、空 URL 暂不配置；API Key 走 --passwordbox / read -rs，output/log/report/whiptail argv 无明文，留空保留已有 key；fetch 成功菜单已有默认为首并标注、可改选/手填/暂不配置；HTTP 500 与空列表中文错误 + 重试/手填/跳过且不阻塞；无 python3 提示并跳过；--yes/无 TTY 按 flags/env→已有配置→未配置且不读 TTY；summary/plan 显示模型或 provider/model；build_steps 仅 URL 与模型双非空才进 model 步
+risks: 1) 02 已 1995/2000 行，本屏放在同目录 sourced 模块 install-stack-model-ui.sh（install-stack.sh 1999 行，缺失时降级提示）；06 票必须把该文件加入 build-delivery.sh 的 required_files/复制清单，否则交付包没有 TUI 模型屏。2) 新配置的 provider 名写入时才由共享模块确定，摘要对新配置显示 model+URL（已有配置显示 provider/model）。3) TUI 不读取已有 apiKey（detect 只返回 has_api_key），鉴权服务的列表拉取需用户输入 key，留空仍保留配置里的 key。4) whiptail 交互仅以桩验证。
+questions: 无（请评审确认 sourced 模块方案；若要求全部塞回 install-stack.sh，需要在 ≤2000 行上限内另做取舍）
+tdd: 入口 bash packaging/tests/install-stack.test.sh；先加用例跑出 22 FAIL（缺 screen_model/ui_passwordbox、仅 URL 仍进 model 步导致失败、text 菜单把渲染写 stdout 污染 $(...) 返回值、whiptail 缺失断言冲突）；实现 sourced 模型屏 + ui_can_read/非 TTY 门控 + build_steps 双非空 + 菜单渲染改 stderr 后 PASS=344 FAIL=0，提交后连续两次全量通过。
+design-delta: 已有配置提示（文本）/URL ui_inputbox/API Key ui_passwordbox/模型 ui_menu（已有默认首+标注、手填、暂不配置）/失败中文 msgbox+重试菜单/摘要计划模型行/0 新 token、0 新依赖 均通过；偏差：屏幕实现放在 sourced 独立文件（票面模块只列 install-stack.sh，但 spec 与 02 QA 明确允许超 2000 行时移入独立文件）；未覆盖：WebUI 卡片（04/05）、交付包刷新（06）。
