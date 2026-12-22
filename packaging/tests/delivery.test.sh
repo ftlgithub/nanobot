@@ -113,6 +113,14 @@ check "runtime files are executable where expected" \
   '[ -x "$OUT/start-installer-webui.sh" ] && [ -x "$OUT/webui/start-installer-webui.sh" ] && [ -x "$OUT/install-stack.sh" ] && [ -x "$OUT/uninstall-stack.sh" ] && [ -x "$OUT/voice/install-voice.sh" ]'
 check "webui runtime has no caches or test files" \
   '[ -z "$(find "$OUT/webui" -name __pycache__ -print)" ] && [ ! -e "$OUT/webui/tests" ] && [ ! -e "$OUT/webui/prototype" ]'
+check "shared model config module and TUI model screen are packaged" \
+  '[ -f "$OUT/webui/model_config.py" ] && [ -f "$OUT/install-stack-model-ui.sh" ]'
+check "model config module and model screen are covered by the top manifest" \
+  'grep -Fq "  ./webui/model_config.py" "$OUT/SHA256SUMS" && grep -Fq "  ./install-stack-model-ui.sh" "$OUT/SHA256SUMS"'
+check "delivery docs document model configuration and the shared module" \
+  'grep -Fq "模型配置" "$OUT/docs/INSTALL-WEBUI-WIZARD.zh-CN.md" && grep -Fq "webui/model_config.py" "$OUT/交付说明.md" && grep -Fq "install-stack-model-ui.sh" "$OUT/交付说明.md" && grep -Fq "NANOBOT_MODEL_API_KEY" "$OUT/docs/INSTALL-WIZARD.zh-CN.md" && grep -Fq "NANOBOT_MODEL_API_KEY" "$OUT/docs/INSTALL-STACK.zh-CN.md" && grep -Fq "未配置模型" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "custom-<host>" "$OUT/docs/CONFIG-STACK.zh-CN.md"'
+check "model configuration docs stay source-synced" \
+  'cmp -s "$REPO/packaging/docs/CONFIG-STACK.zh-CN.md" "$OUT/docs/CONFIG-STACK.zh-CN.md" && cmp -s "$REPO/packaging/docs/INSTALL-STACK.zh-CN.md" "$OUT/docs/INSTALL-STACK.zh-CN.md" && cmp -s "$REPO/packaging/docs/INSTALL-WIZARD.zh-CN.md" "$OUT/docs/INSTALL-WIZARD.zh-CN.md"'
 check "docs tree carries updated WebUI docs" \
   'cmp -s "$REPO/packaging/docs/INSTALL-WEBUI-WIZARD.zh-CN.md" "$OUT/docs/INSTALL-WEBUI-WIZARD.zh-CN.md" && cmp -s "$REPO/packaging/docs/INSTALL-WIZARD.zh-CN.md" "$OUT/docs/INSTALL-WIZARD.zh-CN.md"'
 check "delivery note lives at root and is source-synced" \

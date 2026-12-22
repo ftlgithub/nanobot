@@ -108,6 +108,32 @@ WebUI 保存的其实就是 `<数据目录>/config.json` 中的 `providers` 与 
 
 手改配置前先备份，改完用 `python3 -m json.tool config.json` 校验并重启网关。
 
+#### 安装器写入的等价写法
+
+安装向导（WebUI 与 TUI 共用）的「模型配置」在安装阶段由 `model` 步骤合并写入同一份 `config.json`，等价于下面的片段（`agents.defaults` 是让网关启动即使用所选模型的关键）：
+
+```json
+"providers": {
+  "<provider>": {
+    "displayName": "<显示名>",
+    "apiBase": "http://10.0.0.10:8000/v1",
+    "api": { "supportedApis": ["chat_completions"], "preferredApi": "chat_completions" }
+  }
+},
+"modelPresets": {
+  "<preset>": { "model": "<model>", "provider": "<provider>" }
+},
+"agents": {
+  "defaults": { "modelPreset": "<preset>", "model": "<model>", "provider": "<provider>" }
+}
+```
+
+- `apiKey` 只在用户填写非空 API Key 时写入/覆盖；留空保留该 provider 已有 `apiKey`，且永不回显、不进入日志或报告。
+- **provider 命名**：同一规范化 `apiBase` 已有 provider 时复用其名字；否则新建 `custom-<host>`（`<host>` 取自 URL 主机名并清洗为安全字符）。与内置 provider 名（如 `openai`）或既有 provider 重名但 `apiBase` 不同时追加确定性后缀（`-2`、`-3`…），不会覆盖内置配置。
+- **preset 命名**：默认取模型名；`default` 是保留名不可用，遇到保留名或与已有 preset（不同 model/provider）冲突时追加 `-2`、`-3`…，不改动其他 preset。
+- `modelPresets[<preset>]` 条目与 `agents.defaults.modelPreset/model/provider` 引用在同一次原子写入中生效（不会出现引用不存在的 preset）；写前把已有文件备份为同目录 `config.json.bak.<时间戳>`，合并结果与现有内容相同则不写、不产生新备份；`gateway`、`channels.websocket`、`transcription`、`mcp`、extras 及其他 provider/preset 原样保留。
+- 已有配置的读取顺序：目标数据目录 `config.json` 优先，其次 `~/.nanobot/config.json`；按 `agents.defaults.modelPreset` → `modelPresets` → `providers.<provider>.apiBase` 解析，缺 preset 时回退 `agents.defaults.model/provider`。
+
 ## 5. 语音转写配置
 
 ### 5.1 目标链路
