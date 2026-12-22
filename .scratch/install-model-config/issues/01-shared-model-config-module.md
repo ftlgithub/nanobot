@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/01-shared-model-config-module
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/16 head `9d6f94483`（base `sync/v0.4.2`）
@@ -56,7 +56,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - 结论：QA PASS_WITH_RISK（full，9/9）；PR #16 head `9d6f94483`；共享模块 CLI/库、URL/拉取/重定向、检测、合并写入、原子引用与密钥隔离全过，详见下方 `## QA Evidence`
 - 独立复测：隔离 worktree `@9d6f94483` test_model_config 39/39 OK、webui `test_*.py` 84/84 OK；独立黑盒探针 186/186（CLI 退出码/中文错误、URL 规范化、拉取错误矩阵、重定向硬化、检测优先级、合并/备份/幂等/命名、fail-closed、单次 os.replace + 并发读、仅标准库）
 - 线程/门禁：PR #16 OPEN / MERGEABLE / CLEAN，head `9d6f94483` 与 ls-remote/REST 一致；reviews 1 COMMENTED、threads 0、comments 0、checks 0；与 `origin/sync/v0.4.2 e96914573` merge-tree 无冲突
@@ -97,3 +97,7 @@ design-delta: n/a（票面 Design: n/a）
 
 **证据：** `~/.orca/bots/qa-butler/evidence/install-model-config-01-20261222/`（`probe.log` + `qa_probe.py` 186/0、`test_model_config.log` 39 OK、`webui-full.log` 84 OK、`module-hygiene.log`、`same-host-redirect-risk.log`、`brief.txt`、`pr16.json`/`pr16-threads.json`/`pr16.diff`、`head.txt`）
 **遗留风险：** 同 hostname 跨端口重定向仍带 Authorization（`same-host-redirect-risk.log` 复现；票面「跨主机」字面满足，Review 已记 Nit，建议后续按 scheme+host+port 严格隔离）；非法 Location `http://` 被 urllib 解析为当前 URL、靠 3 跳上限在 4 次请求后以中文「重定向次数过多」拒绝而非首跳拒（有界无害）；无 CI checks；02–05 接入（install-stack/TUI/WebUI 服务端）不在本票验收范围。
+
+## Outcome
+
+MR !16 merged by merge-butler at 22d3f2dc; tests: python3.11 -m unittest discover -s packaging/webui/tests -p 'test_model_config.py' 39 OK + -p 'test_*.py' 84 OK (head 9d6f9448 & merge 22d3f2dc)
