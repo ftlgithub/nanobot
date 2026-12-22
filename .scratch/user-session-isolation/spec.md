@@ -59,7 +59,10 @@ n/a
 - Given 客户端发送 `new_chat` 且 envelope 携带 `user_id=user-a` / When 收到 `attached` / Then 该新会话已映射到 `user-a`；`/api/sessions?user_id=user-b` 看不到它；envelope 缺 `user_id` 或为空时新会话保持无映射（legacy）。
 - Given 会话 `S1` 映射到 `user-a` / When 通过已认证 WebUI mutation 删除 `S1` 成功 / Then 映射中不再有 `S1`；删除被自动化任务阻塞（`deleted=false`）时映射保留。
 - Given `S2` 映射到 `user-a` / When 用户 `user-b` 或 `user-a` 发起 `fork_chat` 从 `S2` 派生新会话 / Then 新会话映射到 `user-a`；从无映射会话 fork 时新会话无映射。
-- Given 映射文件中有已不存在于当前数据目录会话库的键 / When 网关启动（在恢复扫描与历史导入之后） / Then 启动 GC 移除这些陈旧键，现存会话的映射保留；GC 失败不影响网关启动。
+- Given 映射文件中有已不存在于当前数据目录会话库的键 / When 网关启动（在 WebUI 归档导入与 recovery 扫描之后） / Then 启动 GC 移除这些陈旧键，现存会话（含已归档会话）的映射保留；GC 失败不影响网关启动。
+- Given 已归档会话在映射中有条目、另有陈旧键 / When 网关启动完成 WebUI 归档导入与恢复扫描后触发 GC / Then 已归档会话映射保留（有效集用导入后现存持久会话键集，不用启动前快照），只清理真正不存在的键。
+- Given 客户端发送 `new_temporary_chat` 且 envelope 携带 `user_id=user-a` / When 收到 `attached`（`temporary=true`） / Then 不创建映射（映射文件中无该临时会话键），该临时会话不进入任何 `/api/sessions` 列表（带/不带 `user_id` 均不可见），也不因 legacy 规则对其他用户可见。
+- Given `/api/sessions` 列表响应构造 / When 依次请求带/不带 `user_id` 的列表 / Then 过滤只在唯一的列表响应构造路径生效（快照与分配句柄两种渲染分支一致），无分页/automation 等第二条会话列表路径绕过过滤。
 - Given 新映射文件不存在且旧 `~/.nanobot/workspace/user_session_map.json` 存在 / When 网关首次加载映射 / Then 新文件被创建并导入旧文件中的有效 `会话键 → user_id` 条目，旧文件内容与位置不变；新文件已存在后再次启动不重复导入（已删除的映射不会复活）。
 - Given 新旧映射文件均为非法 JSON 或不可写 / When 加载/写入映射 / Then 网关不崩溃（按空映射或内存映射降级），日志给出可读告警，后续写入可恢复持久化。
 - Given 两个网关实例使用不同 `config.json`（不同 data_dir） / When 分别读写映射 / Then 各自映射文件独立，互不覆盖。
@@ -79,15 +82,15 @@ n/a
 - **映射存储**：`<data_dir>/webui/user_session_map.json`，内容为 JSON 对象 `{"<session_key>": "<user_id>", ...}`（键形如 `websocket:<uuid>`）；`data_dir` 取当前实例 `config.json` 的父目录（与 v0.4.2 会话库/WebUI 状态同根，支持 `--config`/`--home` 多实例隔离）；按解析后的文件路径缓存实例（同进程同 data_dir 共用，不同 data_dir 互不干扰）。
 - **旧数据迁移（owner 2026-12-22）**：首次加载时若新文件不存在，读取旧 `~/.nanobot/workspace/user_session_map.json`（v0.3.5 硬编码路径，取 `get_home_path()/workspace/`），把字符串键值对导入并原子写入新文件；旧文件保留不动；旧文件缺失或损坏则跳过（日志告警），按空映射继续；新文件一旦存在不再读取旧文件。
 - **持久化健壮性**：进程内锁 + 同目录临时文件 + `os.replace` 原子写，文件权限 0600；写入失败只记录告警并保留内存映射，不阻塞鉴权/请求；新建文件损坏按空映射加载并告警，不主动覆盖直到下一次写入。
-- **过滤规则（owner 2026-12-22，保持 v0.3.5）**：仅当请求带非空 `user_id` 时过滤会话列表——无映射（legacy）可见、映射到本人可见、映射到他人隐藏；`user_id` 为空或缺失时返回全量（WebUI/兼容客户端）；响应结构与字段不变，仅按映射过滤 `sessions` 数组。
-- **关联挂点**：`new_chat` 成功采纳 workspace scope 后，若 envelope 的 `user_id` 为非空字符串，则把新会话键关联到该 `user_id`；缺失/空/非字符串不建立映射（保持 legacy）。`fork_chat` 成功创建新会话后读取源会话 owner：源有映射则新会话继承同一 `user_id`，源无映射则新会话也无映射（不按请求者绑定）。
+- **过滤规则（owner 2026-12-22，保持 v0.3.5）**：仅当请求带非空 `user_id` 时过滤会话列表——无映射（legacy）可见、映射到本人可见、映射到他人隐藏；`user_id` 为空或缺失时返回全量（WebUI/兼容客户端）；响应结构与字段不变，仅按映射过滤 `sessions` 数组。过滤只落在唯一的 `/api/sessions` 列表响应构造路径（快照与分配句柄两条渲染分支共用同一 payload 构造）；不存在分页或 automation 等第二条会话列表路径（票验收静态核验）。
+- **关联挂点**：`new_chat` 成功采纳 workspace scope 后，若 envelope 的 `user_id` 为非空字符串，则把新会话键关联到该 `user_id`；缺失/空/非字符串不建立映射（保持 legacy）。`fork_chat` 成功创建新会话后读取源会话 owner：源有映射则新会话继承同一 `user_id`，源无映射则新会话也无映射（不按请求者绑定）。`new_temporary_chat` 是瞬态非持久会话：不建立映射、不写映射文件、不进入 `/api/sessions` 列表（因此也不因 legacy 规则可见），不参与启动 GC 的有效键集合。
 - **删除清理**：已认证 WebUI `session.delete` mutation 成功删除持久化会话后移除对应映射；因自动化任务阻塞而 `deleted=false` 时不清理。
-- **陈旧映射 GC**：网关启动流程在历史/归档导入与恢复扫描之后，以当前 data_dir 会话库中现存会话键集合为准清理映射中的不存在键并持久化；GC 异常记录告警、不阻止启动。
+- **陈旧映射 GC**：网关启动流程在 WebUI 归档导入（`ensure_webui_session_archives`）与恢复扫描（`recovery.scan`）完成之后执行 GC，有效键集合取此时当前 data_dir 会话库中全部持久会话键（含已归档会话、含旧数据导入后的现存会话，不含瞬态临时会话），清理映射中的不存在键并持久化；不得使用启动前/归档导入前快照（否则会误删已归档会话映射）；GC 异常记录告警、不阻止启动。
 - **身份边界**：`user_id` 仍由客户端在 query/envelope 提供；它只做会话列表分区，不是安全边界（持有 API token 者可伪造或直接按 key 访问会话），与 v0.3.5 一致；服务端认证身份替代 `user_id` 另立需求。
 - **扩展侧**：列表 API 方法接受可选 `userId`，非空时拼 `/api/sessions?user_id=<encodeURIComponent(userId)>`，空时省略查询参数；会话缓存 `fetchSessions(userId)` 透传而不忽略；所有列表调用点（初始化、恢复活跃会话、定时同步、会话选择器）传入当前用户；`new_chat` envelope 继续带 `user_id`；用户变化继续 reload 扩展；`setUserId` 同时更新会话 UI 与同步用户。
 - **跨仓契约**：保持 `new_chat.user_id` 与 `/api/sessions?user_id=` 参数名与字段不变；nanobot 网关先合入，扩展契约已冻结可用桩并行开发，跨仓 e2e 最后验证。
-- **文档**：更新 `docs/fork-integration.md`：删除“fork does not keep a parallel user↔session map”的过期说明，补映射模块与挂点、修正 hook 数量/清单不一致，行为契约写清 legacy 规则与非安全边界；`GLOSSARY.md` 如涉及会话归属术语同步补条目。
-- **架构命中**：required —— 新建 fork 映射模块与持久化文件、改变 `GET /api/sessions` 与 `new_chat`/`fork_chat`/删除的公共行为、跨 nanobot 与 chrome-extension 两仓、新增多个 FORK-HOOK 调用点；ADR: 建议补（用户会话归属映射与 legacy 可见性/身份边界，与 ADR-0002 相关；是否叫 `architect-butler` 由 owner 决定）。
+- **文档**：更新 `docs/fork-integration.md`：删除“fork does not keep a parallel user↔session map”的过期说明，补映射模块与挂点、修正 hook 数量/清单不一致，行为契约写清 legacy 规则、`user_id` 非安全边界、`new_temporary_chat` 瞬态会话不进列表/不建映射、过滤仅作用于 `/api/sessions` 列表构造单一路径（无分页/automation 旁路）；`GLOSSARY.md` 如涉及会话归属术语同步补条目。
+- **架构命中**：required —— 新建 fork 映射模块与持久化文件、改变 `GET /api/sessions` 与 `new_chat`/`fork_chat`/删除的公共行为、跨 nanobot 与 chrome-extension 两仓、新增多个 FORK-HOOK 调用点；architect-butler 轻审结论（item 120）：可开工、无 Blocker、票序无需重排；4 条 Should-fix 已落（ADR 编号、启动 GC 落点、`new_temporary_chat`、列表过滤单一路径核验）。ADR 编号为 **ADR-0003**「用户会话归属映射 + legacy 可见性 + 非安全边界」（Proposed，architect 另开 item 撰写；与 ADR-0002 的 WebUI 鉴权/信任边界不同，不阻塞开工）。
 
 ## Out of Scope
 
@@ -122,5 +125,5 @@ n/a
 - spec：`nanobot .scratch/user-session-isolation/spec.md`（跨仓契约源）；tickets 分别位于 `nanobot .scratch/user-session-isolation/issues/` 与 `chrome-extension .scratch/user-session-isolation/issues/`
 - nanobot 就绪票：01（映射模块，无阻塞）→ 02（网关挂点，← 01）→ 03（fork 继承 + 启动 GC，← 01+02）→ 04（文档 + 网关 e2e，← 02+03）；05（交付重出）为 hold，不进 ready 队列
 - chrome-extension 就绪票：01（API/缓存带 user_id，无阻塞，跨仓契约已冻结）→ 02（全调用点与用户切换，← 01）→ 03（跨仓 e2e，← nanobot 04 + 本仓 02）
-- 阻塞清单：无未决产品/架构决策；ADR 建议补由 owner/architect 另定；交付重出（nanobot 05）按发布节奏单列 hold
-- 架构命中：required（发布后问 owner 是否叫 `architect-butler` 轻审）
+- 阻塞清单：无未决产品/架构决策；architect 轻审（item 120）结论可开工、无 Blocker，4 条 Should-fix 已落（ADR-0003 编号、GC 落点、`new_temporary_chat`、列表过滤单一路径核验）；ADR-0003 由 architect 另开 item 撰写（Proposed，不阻塞）；交付重出（nanobot 05）按发布节奏单列 hold
+- 架构命中：required；architect-butler 轻审完成（item 120）；已按 item 123 解除两仓 7 票 hold 恢复 ready-for-agent
