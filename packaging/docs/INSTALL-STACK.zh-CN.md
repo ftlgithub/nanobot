@@ -93,6 +93,7 @@ cd <交付目录>
      → 组件选择（主程序 / extras / TTS / ASR）
      → 路径与端口（安装目录、数据目录、18790/8765）
      → 语音选项（TTS 目录与绑定地址、ASR 目录/模型/GPU/端口、常驻方式、局域网开放）
+     → 模型配置（仅主程序：模型服务 URL、可选 API Key、获取/改选/手填/暂不配置）
      → 摘要确认（开始安装 / 返回修改 / 退出）
      → 执行（进度、失败可重试/跳过/查看日志/中止）
      → 结果与报告
@@ -104,13 +105,18 @@ cd <交付目录>
 ./install-stack.sh --check                       # 只做环境检测
 ./install-stack.sh --yes --components main,tts,asr --pm2 \
   --lan on --platform-url http://10.0.0.20    # 全自动安装
+
+# 非交互同时配置默认模型（API Key 只经环境变量传入，不进 argv）
+NANOBOT_MODEL_API_KEY='<模型服务 key>' ./install-stack.sh --yes \
+  --components main --model-api-base http://10.0.0.10:8000/v1 --model-id qwen3-32b
 ```
 
-常用参数：`--components`、`--pm2`、`--prefix`、`--data-dir`、`--gw-port`、`--ws-port`、`--tts-host`、`--asr-gpu`、`--asr-port`、`--lan on|off`、`--platform-url`、`--resident pm2|manual`、`--report-dir`。完整列表见 `./install-stack.sh --help` 或 `INSTALL-WIZARD.zh-CN.md`。
+常用参数：`--components`、`--pm2`、`--prefix`、`--data-dir`、`--gw-port`、`--ws-port`、`--tts-host`、`--asr-gpu`、`--asr-port`、`--model-api-base`、`--model-id`、`--lan on|off`、`--platform-url`、`--resident pm2|manual`、`--report-dir`。完整列表见 `./install-stack.sh --help` 或 `INSTALL-WIZARD.zh-CN.md`。
 
 说明：
 
 - 向导只编排本交付内的安装包，不下载模型或镜像；ASR 需要的厂商镜像与模型目录须提前准备。
+- 模型配置（仅主程序）：向导在语音屏之后出现模型配置屏，可填 OpenAI 兼容模型服务 URL（如 `http://10.0.0.10:8000/v1`）、可选 API Key（`NANOBOT_MODEL_API_KEY` 环境变量传入，留空保留已有 key），点「获取模型列表」后选择默认模型；失败可重试、手填或「暂不配置」，不阻塞安装。非交互用 `--model-api-base` / `--model-id`，未提供时按已有配置默认值或未配置继续；安装的 `model` 步骤把选择合并写入目标 `config.json`（`providers`、`modelPresets`、`agents.defaults`），写前备份、内容相同不写。
 - macOS 上环境检测使用 `sw_vers` / `sysctl` / `system_profiler` / `lsof`，自动选择 `nanobot-offline-macos-arm64-v*.tar.gz`；`main` 与 `extras` 可安装，`tts` / `asr` 会标明 macOS 不支持及所需 Linux + MetaX 条件。
 - 无 `whiptail` 时自动降级为纯文本问答，Ubuntu/Kylin 均可运行。
 - 不会触碰主机上其他 PM2 应用；`--lan on` 会显式开放局域网 bootstrap（无鉴权，需配合防火墙白名单）。

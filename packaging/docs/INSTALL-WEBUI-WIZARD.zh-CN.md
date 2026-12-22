@@ -99,6 +99,20 @@ cd nanobot-delivery-v0.4.2
 - 输入框失焦即校验，错误显示在字段下方，`下一步` 在错误未修正前禁用。
 - 路径显示展开后的绝对路径。
 
+**模型配置卡（仅选中主程序时出现，主程序卡之后、语音卡之前）**
+
+| 控件 | 说明 |
+|---|---|
+| 模型服务 URL | OpenAI 兼容 API Base，示例 `http://10.0.0.10:8000/v1`；去尾斜杠、末尾误带 `/models` 会被自动规范化（不会拼出 `/models/models`） |
+| 获取模型列表 | 调共享模块 `GET <apiBase>/models`；加载中按钮禁用并显示「获取中…」，成功后列出模型并默认选中已有默认模型（不在列表则首个），可改选 |
+| API Key（可选） | 密码框不回显；已有 key 时提示「已配置，留空保留」；留空不写入、也不覆盖已有 key |
+| 默认模型 | 拉取成功为下拉选择；失败或空列表改为手填输入，非必填 |
+
+- 进入参数页调用 `POST /api/model-config/detect`：目标数据目录 `config.json` 优先、其次 `~/.nanobot/config.json`；检测到已有配置时预填 URL、拉取列表并默认选中已有模型，状态行显示自动填充来源。切换数据目录且用户未手改模型字段时按新目录重新检测回填；已手改则保留用户输入。
+- 拉取失败、空列表、连接失败、超时、401/403、非 2xx、非 JSON 等显示中文可读错误；此时可手填模型名，或留空表示「暂不配置」，`下一步` 不被阻塞。
+- 摘要、侧栏、确认与结果按所选 provider/model 或「未配置模型」展示；安装由 `model` 步骤把选择合并写入目标 `config.json`（`providers`、`modelPresets`、`agents.defaults`），写前备份、内容相同不写。API Key 只经服务端环境变量传给目标进程，不进入页面快照、日志、报告或 argv。
+- 页面只经 `POST /api/model-config/fetch` 与 `POST /api/model-config/detect` 调服务端；服务端与安装脚本复用交付根 `webui/model_config.py`（仅 Python 3 标准库），检测、拉取与合并写入只此一份实现。
+
 ### 4.4 语音选项
 
 仅在选中 TTS/ASR 时出现：
@@ -129,6 +143,7 @@ cd nanobot-delivery-v0.4.2
 ### 4.5 摘要确认
 
 - 分组列出将执行的步骤、目标路径、端口、常驻方式和影响范围。
+- 「模型配置」分组显示将写入的 provider / model 与 URL；未配置模型时显示「未配置模型」，仍可开始安装；选定模型时步骤计划含 `model` 步（在 `config` 之后、`gateway` 之前）。
 - 醒目提示：`仅新增/更新上述应用；不修改其他 PM2 应用与 dump.pm2。`
 - 按钮：`[开始安装] [返回修改] [取消]`。
 
@@ -145,6 +160,7 @@ cd nanobot-delivery-v0.4.2
 
 - 成功/失败汇总与退出码；「已就绪跳过」与「失败后跳过」分开显示。
 - 服务地址列表（网关、TTS、ASR）。
+- 所选模型：显示 provider 与 model（及 API Base）；未配置模型时明确标注「未配置模型」。
 - 浏览器扩展需填写的三项扩展配置值（网关地址、TTS 地址、客户端标识），每项带复制按钮；平台地址由扩展自身选项页填写，安装器不展示。
 - 网关转写配置 JSON 片段，带复制按钮。
 - `[下载报告]`（Markdown）、`[查看完整日志]`、`[退出服务]`。
@@ -185,6 +201,7 @@ cd nanobot-delivery-v0.4.2
 | 屏幕 2 组件选择 | 4.2 |
 | 屏幕 3 路径与端口 | 4.3 |
 | 屏幕 4 语音选项 | 4.4 |
+| 屏幕 4.5 模型配置（仅主程序，语音屏之后） | 4.3 的「模型配置」卡 |
 | 屏幕 5 摘要确认 | 4.5 |
 | 屏幕 6 执行进度 | 4.6 |
 | 屏幕 7 结果与后续 | 4.7 |
@@ -219,8 +236,9 @@ install-stack.sh --driver --action <detect|validate|install|uninstall> [既有�
 
 - `--driver` 隐含非交互；协议实现位于同级 `install-stack-driver.sh`，仅在 `--driver` 下由 `install-stack.sh` source。只复制 `install-stack.sh` 运行 `--driver` 会明确报缺驱动文件；非 `--driver` 的 TUI 行为与输出不变。
 - stdout 每行一个 JSON：首行 `{"v":1,"type":"hello",...}`，末行 `{"v":1,"type":"end","rc":N}`。
-- 事件类型（v1 冻结）：`items`（`id,label,value,state:ok|warn|blocked,reason,component?`）、`components`（可用性与原因）、`field`（`field,ok,reason`）、`defaults`（仅 `detect`：`defaults` 对象，含 `prefix,data_dir,gw_port,ws_port,tts_dir,tts_port,tts_host,asr_dir,asr_model_dir,asr_gpu,asr_port,resident_mode`，与 `init_defaults()` 同源）、`plan`（步骤与影响范围）、`step`（`id,state,duration_ms`）、`log`（`line`）、`result`（`exit_code,report_path,log_path,addresses,extension_values,transcript_json`，卸载另含 `kept,failed`）。
+- 事件类型（v1 冻结）：`items`（`id,label,value,state:ok|warn|blocked,reason,component?`）、`components`（可用性与原因）、`field`（`field,ok,reason`）、`defaults`（仅 `detect`：`defaults` 对象，含 `prefix,data_dir,gw_port,ws_port,tts_dir,tts_port,tts_host,asr_dir,asr_model_dir,asr_gpu,asr_port,resident_mode,model_api_base,model_id,model_source`，与 `init_defaults()` 同源；后三项为模型配置，`model_source` 可为空）、`plan`（步骤与影响范围）、`step`（`id,state,duration_ms`）、`log`（`line`）、`result`（`exit_code,report_path,log_path,addresses,extension_values,transcript_json,model`，卸载另含 `kept,failed`）。
 - 检测页 TTS/ASR 解压前置提示沿用 v1 `items` 事件（`id=tts|asr`、`label=TTS 语音包|ASR 语音包`、`state=warn`、`reason` 承载说明），不新增事件类型或字段；协议 fixture 同步覆盖。
+- 模型配置沿用 v1 只增字段：`defaults` 新增 `model_api_base`、`model_id`、`model_source`；`validate` 接受 `model_api_base`（空或合法 http/https URL）与 `model_id`（空或安全字符串）；`plan`/`step` 可出现 id=`model` 的步骤（仅主程序；未配置模型时不进入或标为跳过，不阻塞后续）；`result.model` 为 `{configured,provider,preset,model,api_base,config_path}`，未配置时 `configured=false`，任何字段都不含 API Key；不新增事件类型、不升协议版本，旧解码器忽略新增字段不报错。
 - 步骤状态：`pending / running / done / already_ready / failed / skipped / aborted`。`already_ready` 与 `skipped` 语义不同：前者为检测已就绪、未执行（页面显示「已就绪跳过」），后者为失败后用户选择跳过（页面显示「失败后跳过」）。
 - stdin 仅在 `install` / `uninstall` 运行中按行接收命令：`{"cmd":"retry|skip|abort"}`。`retry` 只对当前失败步有效；`skip` 把当前失败步记为 `skipped` 并继续后续步骤；`abort` 终止当前步（先 TERM 后 KILL）并以失败结束。
 - `result.extension_values` 恰好包含三项扩展配置值：`gateway`（网关地址）、`tts`（TTS 地址）、`client_id`（客户端标识）；平台地址不进入 WebUI 结果页，由扩展自身选项页填写（Markdown 报告保留现有平台地址行）。

@@ -44,7 +44,11 @@ install-stack.sh --version
 | `--platform-url` | URL | 动环平台地址（写入扩展配置与报告） |
 | `--resident` | `pm2` / `manual` | 常驻方式 |
 | `--tts-dir` / `--asr-dir` / `--asr-model-dir` | 路径 | 覆盖默认安装目录 |
+| `--model-api-base` | URL | 模型服务 API Base（如 `http://10.0.0.10:8000/v1`） |
+| `--model-id` | 模型名 | 默认模型名称（与模型服务一致） |
 | `--yes` | 无值 | 全部使用默认/给定值，不再询问 |
+
+模型服务的 API Key 只经环境变量 `NANOBOT_MODEL_API_KEY` 传入（不写进 argv、不进日志）；未提供时按已有配置默认值或未配置继续。
 
 退出码：`0` 全部成功；`1` 至少一项失败；`2` 参数错误。
 
@@ -122,17 +126,33 @@ install-stack.sh --version
 
 厂商镜像与模型不在向导内下载；缺失时提示准备方式并允许返回。
 
+### 屏幕 4.5：模型配置（仅选中主程序时出现，语音屏之后）
+
+| 输入 | 默认 | 说明 |
+|---|---|---|
+| 模型服务 URL | 已有配置的 `apiBase`（无则空） | OpenAI 兼容 API Base，如 `http://10.0.0.10:8000/v1`；留空表示暂不配置 |
+| API Key（可选） | 空 | 密码输入不回显；留空保留已有 key；只经 `NANOBOT_MODEL_API_KEY` 传给子进程 |
+| 获取模型列表 | 自动尝试 | 调共享模块拉取 `GET <apiBase>/models`，菜单列出模型；已有默认模型排首并标注，否则首个默认选中 |
+| 手动输入模型名 | 空 | 拉取失败或空列表时可选；非必填 |
+| 暂不配置 | — | 不写模型配置，安装照常继续 |
+
+- 进入该屏时先检测已有配置：目标数据目录 `config.json` 优先、其次 `~/.nanobot/config.json`，提示来源与已填 URL/模型。
+- 拉取失败、空列表、连接失败、超时、401/403、非 2xx、非 JSON 显示中文错误，并提供「重试 / 手动输入模型名 / 暂不配置」。
+- 无 `python3` 时提示并跳过模型配置，不阻塞安装；`--yes`/无 TTY 下按 `--model-api-base`/`--model-id`/`NANOBOT_MODEL_API_KEY` → 已有配置默认 → 未配置的顺序处理，不读 TTY。
+- 选定后由安装 `model` 步骤合并写入目标 `config.json`（`providers`、`modelPresets`、`agents.defaults`），写前备份、内容相同不写。
+
 ### 屏幕 5：摘要确认
 
 ```text
 将执行以下操作：
 
   1. 安装主程序        → ~/dct-ai（端口 18790 / 8765）
-  2. 安装 TTS          → /opt/nanobot-tts-...（GPU1，8081）
-  3. 安装 ASR          → 容器 qwen3-asr（GPU1，9100）
-  4. PM2 常驻          → nanobot-gateway、nanobot-tts
-  5. 不安装 extras
-  6. 保持网关仅本机访问（未选择「局域网开放」）
+  2. 配置模型          → qwen3-32b（provider: custom-10-0-0-10；http://10.0.0.10:8000/v1）
+  3. 安装 TTS          → /opt/nanobot-tts-...（GPU1，8081）
+  4. 安装 ASR          → 容器 qwen3-asr（GPU1，9100）
+  5. PM2 常驻          → nanobot-gateway、nanobot-tts
+  6. 不安装 extras
+  7. 保持网关仅本机访问（未选择「局域网开放」）
 
   影响范围：仅新增/更新上述应用；不修改其他 PM2 应用与 dump.pm2。
 
@@ -166,6 +186,12 @@ install-stack.sh --version
   网关健康     http://10.0.0.10:18790/health
   TTS          http://10.0.0.10:8081
   ASR          http://127.0.0.1:9100/v1/audio/transcriptions
+
+模型配置：
+  provider     custom-10-0-0-10
+  model        qwen3-32b
+  apiBase      http://10.0.0.10:8000/v1
+  （未配置模型时显示「未配置模型」）
 
 浏览器扩展选项：
   平台地址     http://10.0.0.20
