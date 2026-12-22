@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-fork-inherit-and-startup-gc
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/21 (head 2f4c9b8e6, base sync/v0.4.2 @ 874896220；返工已把 base 合入本分支，解掉 `test_user_session_isolation.py` add/add 冲突)
@@ -82,7 +82,7 @@
 ## 交接
 - 返工（2026-12-22 13:58）：GATE FAIL `mr-mergeable`（add/add 冲突）→ 把 `origin/sync/v0.4.2 @ 874896220` 合入分支，冲突仅 `tests/webui/test_user_session_isolation.py` 两侧追加用例，按两侧全留解；head `2f4c9b8e6`
 - QA 复验（2026-12-22 14:48，run 1797922051）：返工 delta `git diff 9ca7d8a37..pr/21 -- nanobot/ tests/webui` 为空（行为未变）；聚焦 31/31、`pytest tests/webui tests/fork -q` 1143 passed / 1 skipped、cli 173 passed / 1 skipped、独立 probe 30/30（head 与合并树）、探索性 2/2、ruff 全过 → **PASS_WITH_RISK full 7/7**
-- 阶段：merge（qa 已放行；PR #21 head `2f4c9b8e6`，0 未解决线程、无 CI，请 merge-butler 在 head/合并后复测）
+- 阶段：merge → done
 - 测试：隔离 worktree `/Users/ftl/.qa-nanobot-usi03-2f4c9b8e6` @ `2f4c9b8e6`；合并验证 `git merge-tree origin/sync/v0.4.2 pr/21` 无冲突，真实合并 `3be2b0d29`（tree `a3a441c8e`）全量套件 + probe 全绿
 - 合并顺序：独立 PR；base 已前进到 `origin/sync/v0.4.2 146a79aeb`（head 不是 base 祖先，但合并无冲突、合并树全绿），可直接单并
 - 关注点：7/7 验收通过；不阻塞项见 Review Digest / QA Evidence 遗留风险（启动 GC 调用点无仓内集成断言、fork associate 异常未包裹、归档导入顺序未钉住）
@@ -100,3 +100,7 @@ risks: PR #21 is stacked on unmerged PR #20, so its diff shows 02's four files u
 questions: none
 tdd: red->green per behavior — new test_forking.py cases failed because the fork key had no mapping (and initially imported the real legacy map, fixed with an isolated home fixture); isolation GC cases failed on missing prune_user_session_map import; after implementing inheritance in forking.handle_webui_fork_chat, the prune_user_session_map startup helper, and the run() call after recovery.scan, 31 focused tests passed and ruff was clean
 design-delta: n/a (ticket Design: n/a)
+
+## Outcome
+
+MR !21 merged by merge-butler at 98b9c7b; tests: bash packaging/tests/install-stack.test.sh PASS
