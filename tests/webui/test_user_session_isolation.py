@@ -2,14 +2,23 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
 from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
+import websockets
 from websockets.datastructures import Headers
 from websockets.http11 import Request
 
@@ -563,3 +572,428 @@ async def test_startup_gc_failure_keeps_map_and_does_not_block(
     assert {row["key"] for row in await gateway.sessions.state.list_sessions()} == {
         live_key,
     }
+
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_FORK_HOOK_ID_RE = re.compile(r"#\s*FORK-HOOK:\s*([A-Za-z0-9_.-]+)")
+_DECLARED_HOOK_COUNT_RE = re.compile(r"exactly(?:\s+the)?\s+\*{0,2}(\d+)\*{0,2}\s+sites?")
+
+
+def _git_grep_fork_hook_ids() -> list[str]:
+    completed = subprocess.run(
+        ["git", "grep", "-n", "FORK-HOOK:", "--", "nanobot"],
+        cwd=_REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, (
+        "`git grep \"FORK-HOOK:\" -- nanobot` failed; the doc count assertion needs a git "
+        f"checkout of the repository.\nstdout: {completed.stdout}\nstderr: {completed.stderr}"
+    )
+    ids: list[str] = []
+    for line in completed.stdout.splitlines():
+        match = _FORK_HOOK_ID_RE.search(line)
+        assert match is not None, f"FORK-HOOK line has no hook id: {line}"
+        ids.append(match.group(1))
+    return ids
+
+
+def test_fork_integration_docs_declare_the_wired_hook_count() -> None:
+    doc = (_REPO_ROOT / "docs" / "fork-integration.md").read_text(encoding="utf-8")
+    wired = _git_grep_fork_hook_ids()
+    actual = len(wired)
+    declared = [int(count) for count in _DECLARED_HOOK_COUNT_RE.findall(doc)]
+
+    assert len(declared) == 2, (
+        "docs/fork-integration.md must state the hook count in both the hook inventory and "
+        f"the rebase checklist ('exactly N sites'); found {declared}."
+    )
+    assert declared == [actual, actual], (
+        f"docs/fork-integration.md declares {declared} hooks, but "
+        f"`git grep \"FORK-HOOK:\" -- nanobot` counts {actual}. Update the hook inventory "
+        "and the rebase checklist together and add or remove the matching table rows."
+    )
+
+    missing = sorted({hook for hook in wired if f"`{hook}`" not in doc})
+    assert missing == [], (
+        "docs/fork-integration.md hook inventory is missing wired hook ids: "
+        f"{', '.join(missing)}. Add one table row per id with its file, anchor and purpose."
+    )
+
+
+_E2E_BOOTSTRAP_SECRET = "isolation-e2e-secret"
+
+
+@dataclass
+class _E2ELayout:
+    root: Path
+    home: Path
+    workspace: Path
+    data_dir: Path
+    config_path: Path
+    log_path: Path
+    ws_port: int
+    gateway_port: int
+
+
+@dataclass
+class _E2EGateway:
+    layout: _E2ELayout
+    process: subprocess.Popen[bytes]
+    base_url: str
+    api_token: str
+
+    @property
+    def map_path(self) -> Path:
+        return self.layout.data_dir / "webui" / "user_session_map.json"
+
+    def read_map(self) -> dict[str, str]:
+        payload = json.loads(self.map_path.read_text(encoding="utf-8"))
+        assert isinstance(payload, dict)
+        return payload
+
+    def sessions(self, query: str = "") -> dict[str, Any]:
+        response = httpx.get(
+            f"{self.base_url}/api/sessions{query}",
+            headers={"Authorization": f"Bearer {self.api_token}"},
+            timeout=10.0,
+            trust_env=False,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    def keys(self, query: str = "") -> set[str]:
+        return {row["key"] for row in self.sessions(query)["sessions"]}
+
+
+def _e2e_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def _e2e_layout(tmp_path: Path, name: str = "gateway") -> _E2ELayout:
+    root = tmp_path / name
+    home = root / "home"
+    workspace = root / "workspace"
+    workspace.mkdir(parents=True, exist_ok=True)
+    layout = _E2ELayout(
+        root=root,
+        home=home,
+        workspace=workspace,
+        data_dir=home,
+        config_path=home / "config.json",
+        log_path=root / "gateway.log",
+        ws_port=_e2e_free_port(),
+        gateway_port=_e2e_free_port(),
+    )
+    config = {
+        "agents": {
+            "defaults": {
+                "workspace": str(workspace),
+                "provider": "custom",
+                "model": "custom/smoke-model",
+                "maxToolIterations": 1,
+                "dream": {"enabled": False},
+            }
+        },
+        "providers": {
+            "custom": {"apiKey": "smoke-no-external-call", "apiBase": "http://127.0.0.1:9/v1"}
+        },
+        "channels": {
+            "websocket": {
+                "enabled": True,
+                "host": "127.0.0.1",
+                "port": layout.ws_port,
+                "allowFrom": ["*"],
+                "tokenIssueSecret": _E2E_BOOTSTRAP_SECRET,
+            }
+        },
+        "gateway": {"host": "127.0.0.1", "port": layout.gateway_port, "heartbeat": {"enabled": False}},
+    }
+    layout.config_path.parent.mkdir(parents=True, exist_ok=True)
+    layout.config_path.write_text(json.dumps(config), encoding="utf-8")
+    return layout
+
+
+def _e2e_bootstrap(layout: _E2ELayout) -> dict[str, Any]:
+    deadline = time.monotonic() + 30
+    last_error: Exception | None = None
+    while time.monotonic() < deadline:
+        try:
+            response = httpx.get(
+                f"http://127.0.0.1:{layout.ws_port}/webui/bootstrap",
+                headers={"X-Nanobot-Auth": _E2E_BOOTSTRAP_SECRET},
+                timeout=5.0,
+                trust_env=False,
+            )
+            response.raise_for_status()
+            return response.json()
+        except (httpx.HTTPError, OSError) as exc:
+            last_error = exc
+            time.sleep(0.2)
+    logs = layout.log_path.read_text(encoding="utf-8", errors="replace")
+    raise AssertionError(f"gateway did not start; last_error={last_error!r}\n{logs}")
+
+
+def _start_e2e_gateway(layout: _E2ELayout) -> _E2EGateway:
+    env = {**os.environ, "HOME": str(layout.home), "PYTHONPATH": str(_REPO_ROOT)}
+    log_file = layout.log_path.open("wb")
+    try:
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "nanobot",
+                "--home",
+                str(layout.home),
+                "gateway",
+                "--config",
+                str(layout.config_path),
+            ],
+            cwd=_REPO_ROOT,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            env=env,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0,
+        )
+    finally:
+        log_file.close()
+    try:
+        bootstrap = _e2e_bootstrap(layout)
+    except BaseException:
+        _stop_e2e_gateway(process)
+        raise
+    return _E2EGateway(
+        layout=layout,
+        process=process,
+        base_url=f"http://127.0.0.1:{layout.ws_port}",
+        api_token=bootstrap["api_token"],
+    )
+
+
+def _stop_e2e_gateway(process: subprocess.Popen[bytes]) -> None:
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=10)
+        pytest.fail("gateway did not shut down within 30s")
+
+
+async def _recv_until(ws: Any, event: str, *, timeout: float = 30.0) -> dict[str, Any]:
+    try:
+        async with asyncio.timeout(timeout):
+            while True:
+                payload = json.loads(await ws.recv())
+                if payload.get("event") == event:
+                    return payload
+    except TimeoutError as exc:
+        raise AssertionError(f"websocket event {event!r} was not received within {timeout}s") from exc
+
+
+@asynccontextmanager
+async def _e2e_ws(gateway: _E2EGateway, client_id: str) -> AsyncIterator[Any]:
+    bootstrap = _e2e_bootstrap(gateway.layout)
+    url = f"{bootstrap['ws_url']}?token={bootstrap['token']}&client_id={client_id}"
+    async with websockets.connect(url) as ws:
+        ready = await _recv_until(ws, "ready")
+        assert ready["client_id"] == client_id
+        yield ws
+
+
+async def _new_e2e_chat(ws: Any, user_id: Any = _MISSING) -> str:
+    envelope: dict[str, Any] = {"type": "new_chat"}
+    if user_id is not _MISSING:
+        envelope["user_id"] = user_id
+    await ws.send(json.dumps(envelope))
+    attached = await _recv_until(ws, "attached")
+    chat_id = str(attached["chat_id"])
+    await _recv_until(ws, "session_updated")
+    await ws.send(
+        json.dumps(
+            {
+                "type": "message",
+                "chat_id": chat_id,
+                "content": "/model",
+                "webui": True,
+                "turn_id": f"e2e-{chat_id}",
+            }
+        )
+    )
+    await _recv_until(ws, "turn_end")
+    return chat_id
+
+
+async def _fork_e2e_chat(ws: Any, source_chat_id: str) -> str:
+    await ws.send(
+        json.dumps(
+            {
+                "type": "fork_chat",
+                "source_chat_id": source_chat_id,
+                "before_user_index": 1,
+                "title": "forked",
+            }
+        )
+    )
+    return str((await _recv_until(ws, "attached"))["chat_id"])
+
+
+async def _delete_e2e_chat(ws: Any, key: str) -> dict[str, Any]:
+    request_id = f"delete-{key.rsplit(':', 1)[-1]}"
+    await ws.send(
+        json.dumps(
+            {
+                "type": "webui_request",
+                "request_id": request_id,
+                "action": "session.delete",
+                "payload": {"key": key},
+            }
+        )
+    )
+    return await _recv_until(ws, "webui_response")
+
+
+@pytest.mark.asyncio
+async def test_real_gateway_isolates_two_users_and_lists_everything_without_user_id(
+    tmp_path: Path,
+) -> None:
+    gateway = _start_e2e_gateway(_e2e_layout(tmp_path))
+    try:
+        async with _e2e_ws(gateway, "iso-a") as ws_a, _e2e_ws(gateway, "iso-b") as ws_b:
+            chat_a = await _new_e2e_chat(ws_a, "user-a")
+            chat_legacy = await _new_e2e_chat(ws_a)
+            chat_b = await _new_e2e_chat(ws_b, "user-b")
+        key_a, key_legacy, key_b = (f"websocket:{chat}" for chat in (chat_a, chat_legacy, chat_b))
+
+        assert gateway.keys("?user_id=user-a") == {key_a, key_legacy}
+        assert gateway.keys("?user_id=user-b") == {key_b, key_legacy}
+        assert gateway.keys() == {key_a, key_b, key_legacy}
+        assert gateway.keys("?user_id=") == {key_a, key_b, key_legacy}
+        assert gateway.keys("?user_id=user-b&limit=1") == {key_b, key_legacy}
+        assert gateway.read_map() == {key_a: "user-a", key_b: "user-b"}
+        assert gateway.map_path.parent == gateway.layout.data_dir / "webui"
+        assert gateway.layout.home in gateway.map_path.parents
+    finally:
+        _stop_e2e_gateway(gateway.process)
+
+
+@pytest.mark.asyncio
+async def test_real_gateway_fork_inherits_source_owner_not_requester(tmp_path: Path) -> None:
+    gateway = _start_e2e_gateway(_e2e_layout(tmp_path))
+    try:
+        async with _e2e_ws(gateway, "iso-a") as ws_a, _e2e_ws(gateway, "iso-b") as ws_b:
+            owned_source = await _new_e2e_chat(ws_a, "user-a")
+            legacy_source = await _new_e2e_chat(ws_a)
+            owned_fork = await _fork_e2e_chat(ws_b, owned_source)
+            legacy_fork = await _fork_e2e_chat(ws_a, legacy_source)
+        source_key, owned_fork_key = f"websocket:{owned_source}", f"websocket:{owned_fork}"
+        legacy_source_key, legacy_fork_key = (
+            f"websocket:{legacy_source}",
+            f"websocket:{legacy_fork}",
+        )
+
+        assert gateway.keys("?user_id=user-a") == {
+            source_key,
+            owned_fork_key,
+            legacy_source_key,
+            legacy_fork_key,
+        }
+        assert gateway.keys("?user_id=user-b") == {legacy_source_key, legacy_fork_key}
+        assert gateway.read_map() == {source_key: "user-a", owned_fork_key: "user-a"}
+        assert legacy_fork_key not in gateway.read_map()
+    finally:
+        _stop_e2e_gateway(gateway.process)
+
+
+@pytest.mark.asyncio
+async def test_real_gateway_delete_clears_mapping_and_keeps_webui_list_complete(
+    tmp_path: Path,
+) -> None:
+    gateway = _start_e2e_gateway(_e2e_layout(tmp_path))
+    try:
+        async with _e2e_ws(gateway, "iso-a") as ws_a:
+            doomed_chat = await _new_e2e_chat(ws_a, "user-a")
+            kept_chat = await _new_e2e_chat(ws_a, "user-a")
+            doomed_key, kept_key = f"websocket:{doomed_chat}", f"websocket:{kept_chat}"
+            assert gateway.read_map() == {doomed_key: "user-a", kept_key: "user-a"}
+
+            response = await _delete_e2e_chat(ws_a, doomed_key)
+
+        assert response["ok"] is True, response
+        assert response["result"] == {"deleted": True}
+        assert gateway.read_map() == {kept_key: "user-a"}
+        assert gateway.keys("?user_id=user-a") == {kept_key}
+        assert gateway.keys("?user_id=user-b") == set()
+        assert gateway.keys() == {kept_key}
+    finally:
+        _stop_e2e_gateway(gateway.process)
+
+
+@pytest.mark.asyncio
+async def test_real_gateway_temporary_chat_is_unlisted_and_unmapped(tmp_path: Path) -> None:
+    gateway = _start_e2e_gateway(_e2e_layout(tmp_path))
+    try:
+        async with _e2e_ws(gateway, "iso-a") as ws_a:
+            chat_a = await _new_e2e_chat(ws_a, "user-a")
+            key_a = f"websocket:{chat_a}"
+            await ws_a.send(json.dumps({"type": "new_temporary_chat", "user_id": "user-a"}))
+            attached = await _recv_until(ws_a, "attached")
+            assert attached["temporary"] is True
+            temporary_key = f"websocket:{attached['chat_id']}"
+
+        assert gateway.read_map() == {key_a: "user-a"}
+        assert temporary_key not in gateway.read_map()
+        assert gateway.keys("?user_id=user-a") == {key_a}
+        assert gateway.keys("?user_id=user-b") == set()
+        assert temporary_key not in gateway.keys()
+    finally:
+        _stop_e2e_gateway(gateway.process)
+
+
+def test_real_gateway_startup_gc_keeps_archived_and_live_and_prunes_stale(
+    tmp_path: Path,
+) -> None:
+    layout = _e2e_layout(tmp_path)
+    sessions = SessionManager(layout.workspace, sessions_root=layout.data_dir / "sessions")
+    live = sessions.get_or_create("websocket:e2e-live")
+    live.add_message("user", "live")
+    sessions.save(live)
+    archived = sessions.get_or_create("websocket:e2e-archived")
+    archived.add_message("user", "archived")
+    sessions.save(archived)
+    webui_dir = layout.data_dir / "webui"
+    webui_dir.mkdir(parents=True, exist_ok=True)
+    (webui_dir / "sidebar-state.json").write_text(
+        json.dumps({"archived_keys": [archived.key]}),
+        encoding="utf-8",
+    )
+    stale_key = "websocket:e2e-stale"
+    user_sessions = get_instance(layout.data_dir)
+    for key in (live.key, archived.key, stale_key):
+        user_sessions.associate("user-a", key)
+
+    gateway = _start_e2e_gateway(layout)
+    try:
+        assert gateway.read_map() == {live.key: "user-a", archived.key: "user-a"}
+    finally:
+        _stop_e2e_gateway(gateway.process)
+
+
+def test_session_list_filter_has_a_single_wired_path() -> None:
+    source = (_REPO_ROOT / "nanobot" / "webui" / "ws_http.py").read_text(encoding="utf-8")
+    payload_start = source.index("def _sessions_list_payload(")
+    payload_end = source.index("\n    def ", payload_start + 1)
+    assert source.count("list_webui_sessions(") == 1, (
+        "session list building must stay in _sessions_list_payload"
+    )
+    assert source.count("filter_sessions(") == 1, (
+        "user filtering must have exactly one wired path (in _sessions_list_payload)"
+    )
+    assert "filter_sessions(" in source[payload_start:payload_end], (
+        "filter_sessions must run inside _sessions_list_payload so both render branches filter"
+    )
