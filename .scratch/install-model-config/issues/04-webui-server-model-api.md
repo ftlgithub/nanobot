@@ -10,10 +10,11 @@
 
 **模块:** `packaging/webui/server/http.py`、`packaging/webui/server/state.py`、`packaging/webui/server/task.py`、`packaging/webui/tests/test_http.py`
 
-**Worktree:**
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/04-webui-server-model-api
 
-> 🔵
-**Status:** ready-for-agent
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
