@@ -10,10 +10,11 @@
 
 **模块:** `packaging/install-stack.sh`、`packaging/tests/install-stack.test.sh`
 
-**Worktree:**
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/03-tui-model-screen
 
-> 🔵
-**Status:** ready-for-agent
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
