@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-tui-model-screen
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/23 head `8c15be295`（base `sync/v0.4.2`）
@@ -42,7 +42,7 @@
 
 ## 交接
 
-- 阶段：qa → merge（QA **PASS (full) 7/7**，可合并；`QA: full` 不变）
+- 阶段：merge → done
 - 结论：head `8c15be295` 独立验收通过；MR OPEN/MERGEABLE/CLEAN、head 与 `refs/pull/23/head` 一致、reviewThreads 0、与 `origin/sync/v0.4.2` merge-tree rc=0
 - 证据：`## QA Evidence` + `evidence/qa-nb-imc03-8c15be295/`（SUMMARY、独立探针、反证、真实 PTY、dev 套件日志）
 - 风险点（不阻塞）：whiptail 交互为桩验证（text 路径为真实 PTY）；`install-stack-model-ui.sh` 必须进交付包（归 06）；改 URL 后旧默认模型仍可能标「已有默认」；TUI 不读取已有 apiKey，鉴权服务需重输 key（留空保留）
@@ -101,3 +101,7 @@ risks: 1) 02 已 1995/2000 行，本屏放在同目录 sourced 模块 install-st
 questions: 无（请评审确认 sourced 模块方案；若要求全部塞回 install-stack.sh，需要在 ≤2000 行上限内另做取舍）
 tdd: 入口 bash packaging/tests/install-stack.test.sh；先加用例跑出 22 FAIL（缺 screen_model/ui_passwordbox、仅 URL 仍进 model 步导致失败、text 菜单把渲染写 stdout 污染 $(...) 返回值、whiptail 缺失断言冲突）；实现 sourced 模型屏 + ui_can_read/非 TTY 门控 + build_steps 双非空 + 菜单渲染改 stderr 后 PASS=344 FAIL=0，提交后连续两次全量通过。
 design-delta: 已有配置提示（文本）/URL ui_inputbox/API Key ui_passwordbox/模型 ui_menu（已有默认首+标注、手填、暂不配置）/失败中文 msgbox+重试菜单/摘要计划模型行/0 新 token、0 新依赖 均通过；偏差：屏幕实现放在 sourced 独立文件（票面模块只列 install-stack.sh，但 spec 与 02 QA 明确允许超 2000 行时移入独立文件）；未覆盖：WebUI 卡片（04/05）、交付包刷新（06）。
+
+## Outcome
+
+MR !23 merged by merge-butler at c966479; tests: bash packaging/tests/install-stack.test.sh PASS
