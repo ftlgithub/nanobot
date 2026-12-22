@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/04-webui-server-model-api
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/19 head `d075a0f0f`（base `sync/v0.4.2`）
@@ -80,7 +80,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - 结论：PASS_WITH_RISK（full）7/7；独立探针 73/73、反证 ×4 全承重、webui 103 OK、state 44/0、py_compile OK；试并 `origin/sync/v0.4.2 64d9d737d` → `eb411390b` 无冲突且测试/探针同绿
 - 证据：head `d075a0f0f`；详见上方 `## QA Evidence` 与 `evidence/qa-nb-imc04-d075a0f0f/SUMMARY.md`
 - 风险点：P3 会话 key 不绑定 host（任意 base 复用）、fetch 先写会话 key 再校验 api_base、同 hostname 异端口重定向仍带 Authorization、无 CI、本机无 ruff
@@ -98,3 +98,7 @@ risks: 服务端读取已解析 provider 的已有 key 仅用于拉取模型与�
 questions: 无
 tdd: 红：先写 ModelConfigHttpTests 的 form/validate/安装/result.model 用例，运行 python3 -m unittest packaging.webui.tests.test_http.ModelConfigHttpTests 因白名单缺 model_api_base 返回 400「未知字段：model_api_base」且缺 result.model（5 failures）；detect 用例先红 404 接口不存在；fetch 用例在 HEAD~1 基础代码上复跑红 404（4 failures）。绿：实现后同一 seam 19 tests OK，全量 webui 103 tests OK、node 44 pass。
 design-delta: n/a（票面 Design: n/a）
+
+## Outcome
+
+MR !19 merged at 70e4a6ec; tests: install-stack.test.sh PASS=304 FAIL=0 + python3.11 unittest webui 103 OK + node --test test_state.mjs 44/44 + py_compile OK on clean worktree @ 70e4a6ec (postmerge first run PASS=302 FAIL=2 transient port contention, clean rerun all green)
