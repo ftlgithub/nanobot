@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-fork-inherit-and-startup-gc
 
-> 🟡
-**Status:** in-progress
+> 🟣
+**Status:** in-review
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/21 (head 2f4c9b8e6, base sync/v0.4.2 @ 874896220；返工已把 base 合入本分支，解掉 `test_user_session_isolation.py` add/add 冲突)
