@@ -30,7 +30,9 @@ from .task import (
     TaskRunner,
     TaskSlot,
     clean_fields,
+    clean_model_api_key,
     clean_uninstall_fields,
+    model_api_key_from,
     uninstall_targets,
 )
 
@@ -69,6 +71,56 @@ DIR_LIST_LIMIT = 500
 
 class DirListError(ValueError):
     """A directory browsing request that cannot be fulfilled safely."""
+
+
+class ModelRequestError(ValueError):
+    """A model-config request that failed boundary validation."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def _model_data_dir(payload):
+    if not isinstance(payload, dict):
+        raise ModelRequestError("bad_json", "请求体必须是 JSON 对象")
+    raw = payload.get("data_dir")
+    if raw is None or raw == "":
+        return None
+    if not isinstance(raw, str):
+        raise ModelRequestError("bad_path", "数据目录必须是文本")
+    if "\x00" in raw:
+        raise ModelRequestError("bad_path", "路径不合法")
+    if not os.path.isabs(raw):
+        raise ModelRequestError("bad_path", "数据目录必须是绝对路径")
+    if ".." in raw.split("/"):
+        raise ModelRequestError("bad_path", "路径不合法")
+    return raw
+
+
+def _read_existing_api_key(source, provider):
+    if not isinstance(source, str) or not source or not isinstance(provider, str) or not provider:
+        return None
+    try:
+        with open(source, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    providers = data.get("providers")
+    if not isinstance(providers, dict):
+        return None
+    entry = providers.get(provider)
+    if not isinstance(entry, dict):
+        return None
+    key = entry.get("apiKey")
+    if key is None:
+        key = entry.get("api_key")
+    if isinstance(key, str) and key.strip():
+        return key.strip()
+    return None
 
 
 def _home_dir():
@@ -404,7 +456,14 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
             self._get_report()
         elif path == "/api/task":
             self._json(405, {"error": "method_not_allowed", "message": "请使用 POST"})
-        elif path in ("/api/detect", "/api/validate", "/api/mode", "/api/form"):
+        elif path in (
+            "/api/detect",
+            "/api/validate",
+            "/api/mode",
+            "/api/form",
+            "/api/model-config/detect",
+            "/api/model-config/fetch",
+        ):
             self._json(405, {"error": "method_not_allowed", "message": "请使用 POST"})
         else:
             self._json(404, {"error": "not_found", "message": "接口不存在"})
@@ -501,7 +560,15 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
         raw = self._read_body()
         if raw is None:
             return
-        if path not in ("/api/detect", "/api/validate", "/api/task", "/api/mode", "/api/form"):
+        if path not in (
+            "/api/detect",
+            "/api/validate",
+            "/api/task",
+            "/api/mode",
+            "/api/form",
+            "/api/model-config/detect",
+            "/api/model-config/fetch",
+        ):
             self._error(404, "not_found", "接口不存在")
             return
         if not self._authorized():
@@ -534,6 +601,12 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
         if path == "/api/form":
             self._post_form(payload)
             return
+        if path == "/api/model-config/detect":
+            self._post_model_detect(payload)
+            return
+        if path == "/api/model-config/fetch":
+            self._post_model_fetch(payload)
+            return
         mode = self.app.state.snapshot()["mode"]
         if path == "/api/validate" and mode == "uninstall":
             self._error(400, "bad_request", "卸载模式不需要字段校验")
@@ -547,6 +620,9 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
                 # A blank field means "use the driver default"; do not keep a
                 # previous override so /api/state reflects what will run.
                 self.app.state.set_form(fields)
+                secret = model_api_key_from(payload)
+                if secret:
+                    self.app.state.set_model_api_key(secret)
         except FieldError as exc:
             self._error(400, "bad_field", str(exc))
             return
@@ -593,6 +669,199 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
             self.app.state.record_validation(result["fields"])
             self._json(200, {"rc": result["rc"], "fields": result["fields"]})
 
+    def _model_config_module(self):
+        webui_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if webui_dir not in sys.path:
+            sys.path.insert(0, webui_dir)
+        import model_config
+
+        return model_config
+
+    def _log_model_category(self, route, code):
+        safe = "".join(char for char in str(code) if char.isalnum() or char in "_-")[:40]
+        self.app.log.write("%s error=%s" % (route, safe or "error"))
+
+    def _model_detect_error(self, message):
+        return {
+            "found": False,
+            "source": "",
+            "api_base": "",
+            "provider": "",
+            "preset": "",
+            "model": "",
+            "has_api_key": self.app.state.has_model_api_key(),
+            "models": [],
+            "selected": "",
+            "status": "error",
+            "message": message,
+        }
+
+    def _post_model_detect(self, payload):
+        route = "/api/model-config/detect"
+        try:
+            data_dir = _model_data_dir(payload)
+        except ModelRequestError as exc:
+            self._error(400, exc.code, exc.message)
+            return
+        try:
+            model_config = self._model_config_module()
+        except ImportError:
+            self._log_model_category(route, "module_missing")
+            self._error(500, "model_module_missing", "服务端缺少模型配置模块")
+            return
+        try:
+            detected = model_config.detect_config(data_dir)
+        except model_config.ModelConfigError as exc:
+            self.app.state.record_model_error(exc.message)
+            self._log_model_category(route, exc.code)
+            self._json(200, self._model_detect_error(exc.message))
+            return
+        except Exception:
+            message = "模型配置检测失败，请稍后重试"
+            self.app.state.record_model_error(message)
+            self._log_model_category(route, "internal_error")
+            self._json(200, self._model_detect_error(message))
+            return
+        found = bool(detected.get("found"))
+        source = detected.get("source") or ""
+        api_base = detected.get("api_base") or ""
+        provider = detected.get("provider") or ""
+        preset = detected.get("preset") or ""
+        model_name = detected.get("model") or ""
+        detected_key = _read_existing_api_key(source, provider) if found else None
+        models = []
+        selected = ""
+        status = "not_found"
+        message = "未检测到已有模型配置"
+        if found:
+            key_for_fetch = detected_key or self.app.state.session_model_api_key()
+            try:
+                models = model_config.fetch_models(api_base, key_for_fetch)
+                selected = model_name if model_name in models else models[0]
+                status = "ok"
+                message = "已获取 %d 个模型" % len(models)
+            except model_config.ModelConfigError as exc:
+                status = "error"
+                message = exc.message
+                self._log_model_category(route, exc.code)
+            except Exception:
+                status = "error"
+                message = "模型配置操作失败，请稍后重试"
+                self._log_model_category(route, "internal_error")
+        self.app.state.record_model_detection(
+            found=found,
+            source=source,
+            api_base=api_base,
+            provider=provider,
+            preset=preset,
+            model=model_name,
+            has_api_key=bool(detected.get("has_api_key")),
+            api_key=detected_key,
+            models=models,
+            selected=selected,
+            status=status,
+            message=message,
+        )
+        self._json(
+            200,
+            {
+                "found": found,
+                "source": source,
+                "api_base": api_base,
+                "provider": provider,
+                "preset": preset,
+                "model": model_name,
+                "has_api_key": self.app.state.has_model_api_key(),
+                "models": list(models),
+                "selected": selected,
+                "status": status,
+                "message": message,
+            },
+        )
+
+    def _post_model_fetch(self, payload):
+        route = "/api/model-config/fetch"
+        if not isinstance(payload, dict):
+            self._error(400, "bad_json", "请求体必须是 JSON 对象")
+            return
+        api_base_raw = payload.get("api_base")
+        if not isinstance(api_base_raw, str):
+            self._error(400, "bad_field", "字段 api_base 必须是字符串")
+            return
+        secret = None
+        if "api_key" in payload:
+            try:
+                secret = clean_model_api_key(payload["api_key"], "api_key") or None
+            except FieldError as exc:
+                self._error(400, "bad_field", str(exc))
+                return
+        if secret:
+            self.app.state.set_model_api_key(secret)
+        try:
+            model_config = self._model_config_module()
+        except ImportError:
+            self._log_model_category(route, "module_missing")
+            self._error(500, "model_module_missing", "服务端缺少模型配置模块")
+            return
+        try:
+            normalized = model_config.normalize_api_base(api_base_raw)
+        except model_config.ModelConfigError as exc:
+            self.app.state.record_model_fetch(
+                api_base="", models=[], selected="", status="error", message=exc.message
+            )
+            self._log_model_category(route, exc.code)
+            self._json(
+                200,
+                {"models": [], "selected": "", "status": "error", "message": exc.message},
+            )
+            return
+        key_for_fetch = self.app.state.model_api_key_for(normalized)
+        try:
+            models = model_config.fetch_models(normalized, key_for_fetch)
+        except model_config.ModelConfigError as exc:
+            self.app.state.record_model_fetch(
+                api_base=normalized, models=[], selected="", status="error", message=exc.message
+            )
+            self._log_model_category(route, exc.code)
+            self._json(
+                200,
+                {"models": [], "selected": "", "status": "error", "message": exc.message},
+            )
+            return
+        except Exception:
+            self.app.state.record_model_fetch(
+                api_base=normalized,
+                models=[],
+                selected="",
+                status="error",
+                message="模型配置操作失败，请稍后重试",
+            )
+            self._log_model_category(route, "internal_error")
+            self._json(
+                200,
+                {
+                    "models": [],
+                    "selected": "",
+                    "status": "error",
+                    "message": "模型配置操作失败，请稍后重试",
+                },
+            )
+            return
+        existing_model = self.app.state.model_snapshot()["existing_model"]
+        selected = existing_model if existing_model in models else models[0]
+        message = "已获取 %d 个模型" % len(models)
+        self.app.state.record_model_fetch(
+            api_base=normalized,
+            models=models,
+            selected=selected,
+            status="ok",
+            message=message,
+        )
+        self._json(
+            200,
+            {"models": list(models), "selected": selected, "status": "ok", "message": message},
+        )
+
     def _post_mode(self, payload):
         if not isinstance(payload, dict):
             self._error(400, "bad_json", "请求体必须是 JSON 对象")
@@ -619,6 +888,9 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
                 blank = [name for name, value in payload.items() if name in FIELD_NAMES and value == ""]
                 if blank:
                     self.app.state.drop_form_fields(blank)
+                secret = model_api_key_from(payload)
+                if secret:
+                    self.app.state.set_model_api_key(secret)
         except FieldError as exc:
             self._error(400, "bad_field", str(exc))
             return
@@ -661,26 +933,35 @@ class InstallerRequestHandler(http.server.BaseHTTPRequestHandler):
                     self._error(400, "bad_action", "任务类型与当前模式不一致")
                     return
         fields = {}
+        secret = None
         clean = clean_uninstall_fields if mode == "uninstall" else clean_fields
         try:
             nested = body.pop("fields", None)
             if nested is not None:
                 if not isinstance(nested, dict):
                     raise FieldError("fields 必须是 JSON 对象")
+                nested_secret = model_api_key_from(nested)
                 fields.update(clean(nested))
+                if nested_secret:
+                    secret = nested_secret
             if body:
+                body_secret = model_api_key_from(body)
                 fields.update(clean(body))
+                if body_secret:
+                    secret = body_secret
         except FieldError as exc:
             self._error(400, "bad_field", str(exc))
             return
         if mode == "uninstall":
             self._start_uninstall(fields)
             return
+        if secret:
+            self.app.state.set_model_api_key(secret)
         if fields:
             self.app.state.update_form(fields)
         stored = self.app.state.snapshot()["form"]
         try:
-            snapshot = self.app.runner.start_install(stored)
+            snapshot = self.app.runner.start_install(stored, model_api_key=self.app.state.effective_model_api_key())
         except TaskConflict as exc:
             self._error(409, "busy", str(exc))
             return
