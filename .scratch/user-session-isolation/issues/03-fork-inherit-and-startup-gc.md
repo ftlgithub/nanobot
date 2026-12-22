@@ -18,7 +18,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:** https://github.com/ftlgithub/nanobot/pull/21 (head 9ca7d8a37, base sync/v0.4.2, stacked on still-open PR #20)
+**MR:** https://github.com/ftlgithub/nanobot/pull/21 (head 2f4c9b8e6, base sync/v0.4.2 @ 874896220；返工已把 base 合入本分支，解掉 `test_user_session_isolation.py` add/add 冲突)
 
 - [x] 源会话映射到 `user-a` 时，由 `user-a` 或 `user-b` 发起 `fork_chat`：新会话映射到 `user-a`，`/api/sessions?user_id=user-a` 可见、`user-b` 不可见。
 - [x] 源会话无映射时 `fork_chat` 的新会话保持无映射（legacy），不因请求者带 `user_id` 而绑定到请求者。
@@ -79,10 +79,11 @@
 **遗留风险（非阻塞）：** fork 的 `associate` 未包 try/except（01 已知 Nit，`_save_locked` 已吞 OSError，极端编码异常会在 fork 提交后外抛）；启动 GC 调用点仍无仓内集成断言（本次以 AST + probe 覆盖，建议补 `tests/cli` 顺序用例）；归档导入早于取键的顺序未被仓内用例钉住（probe D1 已钉住）；无 CI（merge-butler 在 head/合并后复测）。
 
 ## 交接
-- 证据：head `9ca7d8a37`；QA PASS full 7/7，详见上方 `## QA Evidence` 与 `evidence/nanobot-03/SUMMARY.md`
-- 阶段：review → qa（APPROVE 建议；PR #21 head `9ca7d8a37`，review `6453486401` COMMENTED；0 未解决线程、无 CI，由 merge-butler 在 head 复测）
-- 测试：隔离 worktree @ `9ca7d8a37` 聚焦 31/31、`pytest tests/webui tests/fork -q` 1143 passed / 1 skipped、ruff clean；反证 ×2 承重（去继承→2 红、去 gc→1 红，恢复复绿）
-- 合并顺序：stacked PR，必须先 #20 后 #21；PR diff 无票面文件
+- 返工（2026-12-22 13:58）：GATE FAIL `mr-mergeable`（add/add 冲突）→ 把 `origin/sync/v0.4.2 @ 874896220` 合入分支，冲突仅 `tests/webui/test_user_session_isolation.py` 两侧追加用例，按两侧全留解；合并后聚焦 31/31 绿；head `2f4c9b8e6`，base 已是祖先，diff 收敛为 5 文件 +290/−1，不再 stacked（#20 已并入 base）
+- 证据：head `2f4c9b8e6`；QA PASS full 7/7（QA 当时 head `9ca7d8a37`），详见上方 `## QA Evidence` 与 `evidence/nanobot-03/SUMMARY.md`
+- 阶段：review（PR #21 head `2f4c9b8e6`，review `6453486401` COMMENTED；0 未解决线程、无 CI，由 merge-butler 在 head 复测）
+- 测试：隔离 worktree @ `2f4c9b8e6` 聚焦 `test_forking.py` + `test_user_session_isolation.py` 31/31；QA 在 `9ca7d8a37` 跑过 full（1143 passed / 1 skipped、反证 ×2 承重）
+- 合并顺序：独立 PR，base 已前进到 `874896220` 且为 head 祖先，可直接单并
 - 关注点：7/7 验收通过；不阻塞项见 Review Digest（启动 GC 调用点无集成断言、fork associate 异常未包裹、归档导入顺序未钉住）
 - QA: full
 
