@@ -10,11 +10,10 @@
 
 **模块:** `packaging/webui/model_config.py`、`packaging/webui/tests/test_model_config.py`
 
-**Worktree:** /Users/ftl/orca/workspaces/nanobot/01-shared-model-config-module
+**Worktree:**
 
 > ⏸️
 **Status:** hold
-**Assignee:** @me
 
 **MR:**
 
