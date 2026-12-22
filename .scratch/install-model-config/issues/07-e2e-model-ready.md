@@ -10,20 +10,21 @@
 
 **模块:** `packaging/tests/model-e2e.test.sh`
 
-**Worktree:**
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/07-e2e-model-ready
 
-> 🔵
-**Status:** ready-for-agent
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/26
 
-- [ ] 新增可重复运行的端到端验收脚本 `packaging/tests/model-e2e.test.sh`（不依赖外网、不碰真实 PM2/systemd；用本地桩模型服务、临时 HOME/数据目录与交付包/仓库脚本），全绿且退出码可判定。
-- [ ] 场景 A（WebUI 路径）：检测 → 参数页模型配置（填桩服务 URL、获取列表、改选模型、填 key）→ 安装 → 目标 `config.json` 的 `providers`/`modelPresets`/`agents.defaults` 正确，既有 `gateway`/`channels.websocket`/extras 字段保留；结果页与报告显示所选 provider/model；key 不出现在页面响应、日志、报告与 argv。
-- [ ] 场景 B（TUI 路径）：非交互/桩交互完成模型配置与安装，写入结果与 WebUI 路径一致（同一共享模块），摘要/报告体现模型。
-- [ ] 场景 C（已有配置复用与幂等）：预置含模型配置与其它字段的 `config.json`，自动填充 URL 与默认模型、改选覆盖 provider/model 且保留其它字段；再次安装相同选择不写文件、不新增备份。
-- [ ] 场景 D（回退）：模型服务不可达时手填模型可写入；选择暂不配置时安装完成且结果/报告标注「未配置模型」，不阻塞其它步骤。
-- [ ] 场景 E（网关直接可用）：启动网关（或按网关实际配置加载流程）确认默认模型解析为所选 provider/model 并成功调用桩模型完成一次对话；断言未使用 `anthropic/claude-opus-4-5`。
-- [ ] 在交付目录（由 06 重出的 `nanobot-delivery-v0.4.2/`）上跑通上述至少 A/B/E 关键路径，记录执行命令与结果摘要；不提交交付产物。
+- [x] 新增可重复运行的端到端验收脚本 `packaging/tests/model-e2e.test.sh`（不依赖外网、不碰真实 PM2/systemd；用本地桩模型服务、临时 HOME/数据目录与交付包/仓库脚本），全绿且退出码可判定。
+- [x] 场景 A（WebUI 路径）：检测 → 参数页模型配置（填桩服务 URL、获取列表、改选模型、填 key）→ 安装 → 目标 `config.json` 的 `providers`/`modelPresets`/`agents.defaults` 正确，既有 `gateway`/`channels.websocket`/extras 字段保留；结果页与报告显示所选 provider/model；key 不出现在页面响应、日志、报告与 argv。
+- [x] 场景 B（TUI 路径）：非交互/桩交互完成模型配置与安装，写入结果与 WebUI 路径一致（同一共享模块），摘要/报告体现模型。
+- [x] 场景 C（已有配置复用与幂等）：预置含模型配置与其它字段的 `config.json`，自动填充 URL 与默认模型、改选覆盖 provider/model 且保留其它字段；再次安装相同选择不写文件、不新增备份。
+- [x] 场景 D（回退）：模型服务不可达时手填模型可写入；选择暂不配置时安装完成且结果/报告标注「未配置模型」，不阻塞其它步骤。
+- [x] 场景 E（网关直接可用）：启动网关（或按网关实际配置加载流程）确认默认模型解析为所选 provider/model 并成功调用桩模型完成一次对话；断言未使用 `anthropic/claude-opus-4-5`。
+- [x] 在交付目录（由 06 重出的 `nanobot-delivery-v0.4.2/`）上跑通上述至少 A/B/E 关键路径，记录执行命令与结果摘要；不提交交付产物。
 
 **Part of:** `.scratch/install-model-config/spec.md`
 
@@ -41,4 +42,22 @@
 
 ## 交接
 
-（由接手 Bot 填写）
+- 阶段：dev → review
+- MR：https://github.com/ftlgithub/nanobot/pull/26（head `877e72092`，base `sync/v0.4.2`）；OPEN / MERGEABLE / CLEAN，review threads 0，无 CI
+- 结论：`packaging/tests/model-e2e.test.sh` 新增完成，A–E 五场景全绿；仓库路径 51/51（带 3.11+ 依赖解释器）、06 交付目录 `--delivery` 51/51；无 3.11+ 依赖环境默认跑 49 PASS / 1 显式 SKIP（真实 loader 交叉验证），FAIL 仍决定退出码
+- 不回归：`bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0（连跑 3 次一致）
+- 风险点：本 worktree 无 06 交付目录，`--delivery` 用 06 worktree 的交付出目录 + 桩主包/extras 包，真实包体完整性仍依赖 06/`delivery.test.sh`；E 场景真实 loader 交叉验证需 `NANOBOT_E2E_PYTHON` 指向 3.11+ 带依赖解释器，缺失时显式 SKIP 并单列
+- 建议先测：`NANOBOT_E2E_PYTHON=<py3.11+> bash packaging/tests/model-e2e.test.sh`；`bash packaging/tests/model-e2e.test.sh --delivery <交付目录>`；`bash packaging/tests/install-stack.test.sh`
+- 链接：https://github.com/ftlgithub/nanobot/pull/26
+
+## Worker Report
+
+status: succeeded — 新增 packaging/tests/model-e2e.test.sh，A–E 场景全绿，已提交并开 PR
+branch: feat/07-e2e-model-ready (commit 877e72092)
+mr: https://github.com/ftlgithub/nanobot/pull/26
+tests: NANOBOT_E2E_PYTHON=<py3.13 带依赖> bash packaging/tests/model-e2e.test.sh → PASS=51 FAIL=0 SKIP=0；同一脚本 --delivery <06 交付目录> → PASS=51 FAIL=0 SKIP=0；无 3.11+ 依赖环境默认跑 → PASS=49 FAIL=0 SKIP=1（仅真实 loader 交叉验证显式 SKIP）；bash packaging/tests/install-stack.test.sh → PASS=344 FAIL=0（连跑 3 次一致）
+acceptance: A WebUI 真实安装向导服务端→detect/fetch/改选 qwen3-32b/填 key→安装 main+extras，config 合并正确且保留 gateway/websocket/transcription/tools 字段，结果态与 /api/report+Markdown 显示 provider/model，key 不在页面响应、/api/log、服务端日志、安装日志、报告、argv（仅子进程 env）；B TUI --yes 写出与 A 相同的 providers/modelPresets/agents.defaults（忽略 key 值比较），摘要/报告含模型，key 不泄漏；C detect 自动回填 URL/默认模型且不打印已有 key，改选覆盖且保留原 provider/key/其它字段，相同选择重跑 inode 不变、无新备份；D 不可达服务 fetch 报中文连接失败，手填 manual-model 仍写入，暂不配置安装完成且报告/摘要标注未配置模型；E 真实 load_config+resolve_preset+get_provider_* 解析为 custom-127-0-0-1/qwen3-32b（非 anthropic/claude-opus-4-5）并完成桩 /v1/chat/completions 对话，网关步骤 --config 指向该文件
+risks: 本 worktree 无 06 交付目录，验收用 06 worktree 的 nanobot-delivery-v0.4.2 的脚本/WebUI/model_config 代码 + 桩主包/extras 包（按票面风险说明避免解压 100MB+ 包，未提交交付产物），真实包体完整性依赖 06/delivery.test.sh；E 真实 loader 交叉验证需 NANOBOT_E2E_PYTHON 指向 3.11+ 且装好依赖的解释器，缺失时显式 SKIP（FAIL 仍决定退出码）；install-stack.test.sh 的 macOS 端口检测用例在个别运行中出现过 2 个既有的环境相关失败，随后连跑 3 次均 PASS=344 FAIL=0
+questions: 无
+tdd: seam = 真实 CLI/HTTP 行为（webui server 的 /api/model-config/detect|fetch、/api/form、/api/validate、/api/task、/api/state、/api/report；install-stack.sh --yes；model_config.py detect/fetch CLI；真实 nanobot.config.loader + 桩 /v1/chat/completions）。首跑红点：(1) repo 模式复制 install-stack 根目录下不存在的 start-installer-webui.sh 导致 WebUI 起不来（实际在 webui/ 下）；(2) B 摘要断言把用户输入的带尾斜杠 URL 当成报告里规范化后的 apiBase，grep 不匹配；(3) E 真实 loader 调用把 str 传给 load_config（需 Path），且预置 config 用了 schema 不接受的顶层 mcp/extras/customTop（应写 tools.mcpServers）。逐项定位后修复，最终 repo 51/51、交付目录 51/51 全绿（无 SKIP）
+design-delta: n/a（票面 Design = n/a；本票仅新增测试脚本，无 UI/视觉改动）
