@@ -12,8 +12,8 @@
 
 **Worktree:**
 
-> 🔵
-**Status:** ready-for-agent
+> ⏸️
+**Status:** hold
 
 **MR:**
 
