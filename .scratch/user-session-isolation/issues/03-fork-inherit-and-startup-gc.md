@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-fork-inherit-and-startup-gc
 
-> 🔴
-**Status:** changes-requested
+> 🟡
+**Status:** in-progress
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/21 (head 9ca7d8a37, base sync/v0.4.2, stacked on still-open PR #20)
