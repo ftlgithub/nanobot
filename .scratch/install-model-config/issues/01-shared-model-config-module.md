@@ -16,7 +16,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/16 head `9d6f94483`（base `sync/v0.4.2`）
 
 - [ ] `python3 packaging/webui/model_config.py` 提供 `detect` / `fetch` / `write`（或等价子命令）与结构化 JSON 输出，退出码语义清晰（成功 0、业务/网络失败非 0 且 stdout/stderr 有中文原因）；可被服务端 `import model_config` 复用。
 - [ ] URL 规范化覆盖：去空白、尾斜杠、末尾 `/models`（不拼出 `/models/models`）、仅允许 http/https；非法 URL 返回中文错误。
@@ -46,4 +46,21 @@
 
 ## 交接
 
-（由接手 Bot 填写）
+- 阶段：dev → review
+- 结论：worker 回报 `status: done`，report-check rc=0
+- head：`9d6f94483`（PR #16，base `sync/v0.4.2`）；内部 gitlab 同提交另有 MR !1，评审入口以 GitHub PR #16 为准
+- 改动：新增 `packaging/webui/model_config.py` 与 `packaging/webui/tests/test_model_config.py`（仅标准库）
+- 测试：test_model_config 39 OK；packaging/webui 全量 84 OK
+- 链接：https://github.com/ftlgithub/nanobot/pull/16
+
+## Worker Report
+
+status: done
+branch: feat/01-shared-model-config-module @ 9d6f94483
+mr: https://github.com/ftlgithub/nanobot/pull/16
+tests: python3 -m unittest discover -s packaging/webui/tests -p 'test_model_config.py' -> Ran 39 tests OK；python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py' -> Ran 84 tests OK
+acceptance: 票面勾选项全部覆盖并通过（detect/fetch/write CLI 与公共函数、URL 规范化、拉取错误矩阵、重定向硬化、检测优先级与回退、合并保留/命名避让/备份幂等、单次 os.replace 原子引用、密钥隔离、仅标准库）
+risks: 无新增依赖；provider 命名规则 custom-<host>（清洗、避让内置名、冲突 -2/-3 后缀）与 preset 避让 default/冲突已固化，供 02/04 复用；detect 未找到配置返回 ok=true/found=false。
+questions: 无
+tdd: 红：先写 packaging/webui/tests/test_model_config.py（公共 seam 为 CLI + 本地桩 HTTP + 公共函数），运行 python3 -m unittest discover -s packaging/webui/tests -p 'test_model_config.py' 因缺 packaging/webui/model_config.py 失败（FAILED failures=57 errors=3）；绿：实现模块后同一命令 Ran 39 tests OK，全量 webui 84 tests OK。
+design-delta: n/a（票面 Design: n/a）
