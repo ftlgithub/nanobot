@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/07-e2e-model-ready
 
-> ✅
-**Status:** review-approved
+> 🚀
+**Status:** ready-to-merge
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/26
@@ -48,14 +48,36 @@
 - 已知未覆盖：真实网关进程对话、真实主包/extras 包体解压（按票面风险允许桩环境；06/`delivery.test.sh` 与真机 QA 兜底）
 - QA 建议：full（842 行端到端验收覆盖 WebUI/TUI/网关/交付目录与密钥泄漏面）
 
+## QA Evidence
+
+- run 1 · head `877e72092` · 2026-12-22 16:52
+**结论：** PASS_WITH_RISK（7/7）
+**范围：** full
+**档位：** `qa-tier.sh suggest` T1（review_suggest=full）→ 交接 `QA: full`，只升不降取 full；预算 3600s，elapsed 286s
+
+| # | 验收标准 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 可重复脚本、不依赖外网/真 PM2/systemd、退出码可判定 | ✅ | repo 51/0 两次、无 venv 49/0/1SKIP、坏参数 rc2（`e2e-repo*.log`） |
+| 2 | A WebUI 全链路 + config 合并 + 结果/报告 + key 不泄漏 | ✅ 18/18 | `e2e-repo.log`、`independent-inspect.log` |
+| 3 | B TUI 写入与 WebUI 同子树 | ✅ 8/8 | `e2e-repo.log`（compare_model，忽略 apiKey） |
+| 4 | C 复用、改选覆盖、重跑幂等不加备份 | ✅ 10/10 | `e2e-repo.log`（cmp+inode+备份计数） |
+| 5 | D 不可达手填 / 暂不配置标注 | ✅ 9/9 | `e2e-repo.log` |
+| 6 | E 默认模型解析为所选并完成对话、非 anthropic | ✅ 5/5 | `e2e-repo.log`（真实 `load_config` 交叉验证） |
+| 7 | 06 交付目录上跑通 A/B/E | ✅ | `e2e-delivery.log` 51/0；`delivery-compare.txt` 脚本与 head 逐字节同 |
+
+- 合并：`git merge-tree` 与真实合并树同为 `c64892f9d`（merge `f5f633b1f`），合并树跑 51/0；PR REST 回读 OPEN/MERGEABLE/CLEAN/changed_files=1
+- 反证 ×5 全承重：CP1 去 defaults.model 4 红｜CP2 禁 model 步 14 红｜CP3 key 进日志 8 红｜CP4 破幂等 1 红｜CP5 交付副本禁 model 步 13 红
+- 独立回读：config 保留 gateway/websocket/transcription/tools+extras；key 仅在 `providers.apiKey`/env/桩请求日志，argv 无；结果态与报告显示 provider/preset/model
+- **遗留风险：** E 用 config 契约 + 真实 loader，未起真实网关进程（票面允许）；`--delivery` 主包/extras 为桩 tarball；结果页断言基于 `/api/state` 非 DOM；`mktemp` 固定 `/tmp`、PATH 收窄；review 遗留 3 个旧 `/tmp/model-e2e-*`（本轮 5 跑均清理）
+- 证据目录：`evidence/qa-nb-imc07-877e72092/`（SUMMARY/各场景日志/CP1–5/独立回读/pr26.json/merge-check/delivery-compare）
+
 ## 交接
 
-- 阶段：review → qa
-- MR：https://github.com/ftlgithub/nanobot/pull/26（head `877e72092`，base `sync/v0.4.2`）；OPEN / MERGEABLE / CLEAN，0 未解决线程，无 CI
-- 结论：APPROVE（建议），REST review `6456177070` COMMENTED @ `877e72092`；0 阻塞，3 不阻塞小问题
-- 不回归：`bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0（隔离 worktree 复跑）
-- 建议先测：`NANOBOT_E2E_PYTHON=/Users/ftl/.qa-nanobot-usi01-venv/bin/python bash packaging/tests/model-e2e.test.sh`；同一脚本 `--delivery /Users/ftl/orca/workspaces/nanobot/06-docs-and-delivery/packaging/build/nanobot-delivery-v0.4.2`
-- 链接：https://github.com/ftlgithub/nanobot/pull/26
+- 阶段：qa → merge
+- MR：https://github.com/ftlgithub/nanobot/pull/26（head `877e72092`，base `sync/v0.4.2` 1e39650f0）；OPEN / MERGEABLE / CLEAN，0 未解决线程，无 CI
+- 结论：PASS_WITH_RISK (full) 7/7，建议合并（树 `c64892f9d`）
+- 不回归：`bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0（head 独立 worktree）
+- 证据：`evidence/qa-nb-imc07-877e72092/SUMMARY.md`
 - QA: full
 
 ## Worker Report
