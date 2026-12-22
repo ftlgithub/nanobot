@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/02-install-stack-model-step
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/18 head `742e938b7`（base `sync/v0.4.2`）
@@ -83,7 +83,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - 结论：PASS_WITH_RISK（full）8/8；独立探针 77/77、反证 ×5 全承重、stack 304/0、webui 84 OK、state 44/0
 - 证据：head `742e938b7`；详见上方 `## QA Evidence` 与 `evidence/qa-nb-iw02-742e938b7/SUMMARY.md`
 - 风险点：P3 ×2 文件面（安装后残留 `.bak`、`config.json` 0644）；仅 `--model-id` 无 URL 会失败中止；行数 1995/2000 贴线
@@ -101,3 +101,7 @@ risks: 无新增依赖；install-stack.sh 为 1995 行贴近 2000 行上限，�
 questions: 无
 tdd: 测试入口 bash packaging/tests/install-stack.test.sh + packaging/webui/tests/fixtures/protocol-v1.jsonl；扩展测试后首次运行 8 FAIL（model_parse 布尔值解析崩溃导致 defaults/result.model 为空、显式首跑受既有 fail_once 泄漏影响、abort 竞态、无 python3 断言方式），修复后连续两次 PASS=304 FAIL=0；webui test_*.py 84 OK、node test_state.mjs 44 pass 不回归
 design-delta: n/a（票面 Design: n/a）
+
+## Outcome
+
+MR #18 merged at 64d9d737d8f1e85119b4876ad7e80188b5d46bc2 (head 742e938b79f4c421ec63f8ecc7e3369cb60e2d78); tests @ head and merge commit: bash packaging/tests/install-stack.test.sh PASS=304 FAIL=0; python3.11 -m unittest discover -s packaging/webui/tests -p 'test_*.py' Ran 84 OK; node --test packaging/webui/tests/test_state.mjs 44/44 pass. MR note issuecomment-7937818582.
