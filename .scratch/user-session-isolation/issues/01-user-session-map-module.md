@@ -12,10 +12,11 @@
 
 **测试 seam:** 新增映射模块公共 API（临时 data_dir + 真实文件黑盒断言：关联/过滤/迁移/GC/损坏/原子写/多实例隔离），`pytest tests/fork/test_user_session.py`
 
-**Worktree:**
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/01-user-session-map-module
 
-> 🔵
-**Status:** ready-for-agent
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
