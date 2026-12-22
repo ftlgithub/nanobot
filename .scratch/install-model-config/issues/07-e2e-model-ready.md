@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/07-e2e-model-ready
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/26
@@ -73,7 +73,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - MR：https://github.com/ftlgithub/nanobot/pull/26（head `877e72092`，base `sync/v0.4.2` 1e39650f0）；OPEN / MERGEABLE / CLEAN，0 未解决线程，无 CI
 - 结论：PASS_WITH_RISK (full) 7/7，建议合并（树 `c64892f9d`）
 - 不回归：`bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0（head 独立 worktree）
@@ -91,3 +91,7 @@ risks: 本 worktree 无 06 交付目录，验收用 06 worktree 的 nanobot-deli
 questions: 无
 tdd: seam = 真实 CLI/HTTP 行为（webui server 的 /api/model-config/detect|fetch、/api/form、/api/validate、/api/task、/api/state、/api/report；install-stack.sh --yes；model_config.py detect/fetch CLI；真实 nanobot.config.loader + 桩 /v1/chat/completions）。首跑红点：(1) repo 模式复制 install-stack 根目录下不存在的 start-installer-webui.sh 导致 WebUI 起不来（实际在 webui/ 下）；(2) B 摘要断言把用户输入的带尾斜杠 URL 当成报告里规范化后的 apiBase，grep 不匹配；(3) E 真实 loader 调用把 str 传给 load_config（需 Path），且预置 config 用了 schema 不接受的顶层 mcp/extras/customTop（应写 tools.mcpServers）。逐项定位后修复，最终 repo 51/51、交付目录 51/51 全绿（无 SKIP）
 design-delta: n/a（票面 Design = n/a；本票仅新增测试脚本，无 UI/视觉改动）
+
+## Outcome
+
+MR !26 merged by merge-butler at d82cb5e; tests: bash packaging/tests/install-stack.test.sh PASS
