@@ -16,6 +16,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   ACTIVE_SCREENS,
+  FIELDS,
+  applyModelDetection,
+  applyModelFetch,
   canContinue,
   canNavigate,
   canStart,
@@ -34,6 +37,7 @@ import {
   initialView,
   logLineTone,
   logLinesModel,
+  modelDetectRequest,
   needsDetect,
   nextScreen,
   paramsModel,
@@ -74,8 +78,11 @@ function makeState({
   screen = "detect",
   task = null,
   defaults = {},
+  model = null,
 } = {}) {
-  return { mode: "install", screen, form, detect: { items, components }, defaults, validation, task };
+  const state = { mode: "install", screen, form, detect: { items, components }, defaults, validation, task };
+  if (model) state.model = model;
+  return state;
 }
 
 const DEFAULTS = {
@@ -95,6 +102,32 @@ const DEFAULTS = {
 
 function makeView({ selected = ["main", "tts", "asr"], values = {}, validated = true, pending = null } = {}) {
   return { screen: "params", selected, values, validated, pending };
+}
+
+// Shape of GET /api/state's model object, as the server (ticket 04) holds it.
+function makeModelState(overrides = {}) {
+  return {
+    api_base: "",
+    provider: "",
+    preset: "",
+    model: "",
+    has_api_key: false,
+    source: "",
+    models: [],
+    selected: "",
+    status: "idle",
+    message: "",
+    existing_model: "",
+    ...overrides,
+  };
+}
+
+function modelCardOf(state, view = makeView({ selected: ["main"], values: {} })) {
+  return paramsModel(state, view).cards.find((card) => card.id === "model");
+}
+
+function modelField(card, name) {
+  return card.fields.find((field) => field.name === name);
 }
 
 const UNINSTALL_TARGETS = {
@@ -267,6 +300,7 @@ test("summary follows selection and fields, and never lists an unavailable compo
   assert.deepEqual(summary.rows, [
     { label: "组件", value: "主程序、TTS" },
     { label: "安装目录", value: "/root/dct-ai", mono: true },
+    { label: "模型", value: "未配置模型" },
     { label: "端口", value: "18790 / 8765 / 8081", mono: true },
     { label: "常驻", value: "PM2（隔离）" },
     { label: "局域网", value: "TTS 开放 · 网关关闭并还原" },
@@ -277,7 +311,7 @@ test("summary follows selection and fields, and never lists an unavailable compo
 test("summary shows defaults instead of inventing values, and updates per checkbox", () => {
   const state = makeState();
   const empty = summaryModel(state, makeView({ selected: ["main"], values: {} }));
-  assert.deepEqual(empty.rows.map((row) => row.value), ["主程序", "默认", "默认", "默认", "网关保持现状"]);
+  assert.deepEqual(empty.rows.map((row) => row.value), ["主程序", "默认", "未配置模型", "默认", "默认", "网关保持现状"]);
   const ttsOnly = summaryModel(state, makeView({ selected: ["main", "tts", "asr"], values: { tts_port: "9001" } }));
   assert.equal(ttsOnly.rows.find((row) => row.label === "端口").value, "9001");
   assert.equal(ttsOnly.rows.find((row) => row.label === "组件").value, "主程序、TTS");
@@ -285,7 +319,7 @@ test("summary shows defaults instead of inventing values, and updates per checkb
 
 test("confirm card numbers every fact, including the data directory", () => {
   const confirm = confirmModel(makeState(), makeView({ selected: ["main"], values: { prefix: "/srv/dct", data_dir: "/srv/dct/data" } }));
-  assert.deepEqual(confirm.rows.map((row) => row.index), ["1", "2", "3", "4", "5", "6"]);
+  assert.deepEqual(confirm.rows.map((row) => row.index), ["1", "2", "3", "4", "5", "6", "7"]);
   assert.deepEqual(confirm.rows.filter((row) => row.label === "数据目录").map((row) => row.value), ["/srv/dct/data"]);
   assert.match(confirm.note, /dump\.pm2/);
 });
@@ -351,6 +385,305 @@ test("params model marks path fields for the directory picker", () => {
   assert.equal(field("prefix").value, "");
 });
 
+// ---------------------------------------------------------------- model config card
+
+test("the model card sits between main and voice, only for the main component", () => {
+  assert.deepEqual(
+    FIELDS.filter((field) => field.card === "model").map((field) => [field.name, field.type]),
+    [
+      ["model_api_base", "text"],
+      ["model_api_key", "password"],
+      ["model_id", "text"],
+    ],
+  );
+  const withMain = paramsModel(makeState(), makeView({ selected: ["main"], values: {} }));
+  assert.deepEqual(withMain.cards.map((card) => card.id), ["main", "model", "voice"]);
+  assert.equal(withMain.cards[1].title, "模型配置");
+  assert.deepEqual(
+    withMain.cards[1].fields.map((field) => [field.name, field.type]),
+    [
+      ["model_api_base", "text"],
+      ["model_api_key", "password"],
+      ["model_id", "text"],
+    ],
+  );
+  const voiceOnly = paramsModel(makeState(), makeView({ selected: ["tts"], values: {} }));
+  assert.deepEqual(voiceOnly.cards.map((card) => card.id), ["main", "voice"]);
+});
+
+test("a fetched model list becomes a select with the existing default chosen", () => {
+  const state = makeState({
+    model: makeModelState({
+      status: "ok",
+      models: ["qwen3-8b", "qwen3-32b"],
+      selected: "qwen3-32b",
+      message: "已获取 2 个模型",
+    }),
+  });
+  const card = modelCardOf(
+    state,
+    makeView({ selected: ["main"], values: { model_api_base: "http://10.0.0.10:8000/v1", model_id: "qwen3-32b" } }),
+  );
+  const pick = modelField(card, "model_id");
+  assert.equal(pick.type, "select");
+  assert.deepEqual(pick.options.map((option) => option.value), ["qwen3-8b", "qwen3-32b"]);
+  assert.equal(pick.value, "qwen3-32b");
+  assert.deepEqual(card.status, { tone: "ok", text: "已获取 2 个模型" });
+  assert.equal(card.busy, false);
+  assert.equal(card.fetchLabel, "获取模型列表");
+  assert.equal(card.note, "");
+  const missingDefault = modelCardOf(
+    state,
+    makeView({ selected: ["main"], values: { model_id: "gone" } }),
+  );
+  assert.equal(modelField(missingDefault, "model_id").value, "qwen3-8b");
+});
+
+test("a failed fetch falls back to manual entry with the Chinese reason", () => {
+  const state = makeState({
+    model: makeModelState({ status: "error", message: "连接失败，请检查模型服务 URL" }),
+  });
+  const card = modelCardOf(state, makeView({ selected: ["main"], values: { model_id: "manual-model" } }));
+  const pick = modelField(card, "model_id");
+  assert.equal(pick.type, "text");
+  assert.equal(pick.value, "manual-model");
+  assert.deepEqual(card.status, { tone: "err", text: "连接失败，请检查模型服务 URL" });
+  assert.match(card.note, /手动填写模型名/);
+  assert.match(card.note, /不影响继续安装/);
+});
+
+test("an empty model list keeps manual entry and says the service returned nothing", () => {
+  const state = makeState({ model: makeModelState({ status: "ok", models: [], message: "已获取 0 个模型" }) });
+  const card = modelCardOf(state, makeView({ selected: ["main"], values: {} }));
+  assert.equal(modelField(card, "model_id").type, "text");
+  assert.deepEqual(card.status, { tone: "plain", text: "服务未返回模型" });
+  assert.match(card.note, /手动填写模型名/);
+});
+
+test("the model card shows loading, the detected source and the configured key hint", () => {
+  const state = makeState({
+    model: makeModelState({ status: "not_found", message: "未检测到已有模型配置", source: "/srv/data/config.json", has_api_key: true }),
+  });
+  const view = makeView({ selected: ["main"], values: {} });
+  view.model = { ...initialView(state).model, loading: true };
+  const loading = modelCardOf(state, view);
+  assert.equal(loading.fetchLabel, "获取中…");
+  assert.equal(loading.busy, true);
+  assert.deepEqual(loading.status, { tone: "info", text: "获取中…" });
+  assert.equal(loading.keyHint, "已配置，留空保留");
+  assert.equal(modelField(loading, "model_api_key").value, "");
+
+  const idle = modelCardOf(state, makeView({ selected: ["main"], values: {} }));
+  assert.deepEqual(idle.status, { tone: "plain", text: "未检测到已有模型配置" });
+  assert.equal(idle.source, "来自已有配置：/srv/data/config.json");
+  const plain = modelCardOf(makeState(), makeView({ selected: ["main"], values: {} }));
+  assert.deepEqual(plain.status, { tone: "plain", text: "未配置模型" });
+  assert.equal(plain.keyHint, "");
+});
+
+test("summary and confirm list the configured model and its URL", () => {
+  const state = makeState({
+    model: makeModelState({ provider: "custom-10-0-0-10", model: "qwen3-8b", preset: "qwen3-8b" }),
+  });
+  const view = makeView({
+    selected: ["main"],
+    values: { model_api_base: "http://10.0.0.10:8000/v1", model_id: "qwen3-8b" },
+  });
+  assert.deepEqual(summaryModel(state, view).rows.find((row) => row.label === "模型"), {
+    label: "模型",
+    value: "custom-10-0-0-10 / qwen3-8b · http://10.0.0.10:8000/v1",
+    mono: true,
+  });
+  const confirm = confirmModel(state, view);
+  assert.equal(confirm.rows.find((row) => row.label === "模型").value, "custom-10-0-0-10 / qwen3-8b · http://10.0.0.10:8000/v1");
+  const manual = summaryModel(
+    makeState(),
+    makeView({ selected: ["main"], values: { model_api_base: "http://h/v1", model_id: "hand-typed" } }),
+  );
+  assert.deepEqual(manual.rows.find((row) => row.label === "模型"), {
+    label: "模型",
+    value: "hand-typed · http://h/v1",
+    mono: true,
+  });
+  const unset = summaryModel(makeState(), makeView({ selected: ["main"], values: {} }));
+  assert.deepEqual(unset.rows.find((row) => row.label === "模型"), { label: "模型", value: "未配置模型" });
+  const noMain = summaryModel(makeState(), makeView({ selected: ["tts"], values: { model_id: "m" } }));
+  assert.equal(noMain.rows.some((row) => row.label === "模型"), false);
+});
+
+test("an unconfigured model never blocks the params or confirm step", () => {
+  const state = makeState({
+    defaults: DEFAULTS,
+    model: makeModelState({ status: "not_found", message: "未检测到已有模型配置" }),
+  });
+  const params = makeView({ selected: ["main"], values: {}, validated: true });
+  assert.deepEqual(fieldErrors(state, params.selected), {});
+  assert.equal(canContinue("params", state, params), true);
+  const summary = { ...params, screen: "summary" };
+  assert.equal(canStart({ ...state, screen: "summary" }, summary), true);
+});
+
+test("the model fields ride along in the form payload but the key never does", () => {
+  const state = makeState({ defaults: { ...DEFAULTS, model_api_key: "sk-leak" } });
+  const view = makeView({
+    selected: ["main"],
+    values: { model_api_base: "http://h/v1", model_id: "qwen3-8b", model_api_key: "sk-leak" },
+  });
+  const payload = formPayload(state, view);
+  assert.equal(payload.model_api_base, "http://h/v1");
+  assert.equal(payload.model_id, "qwen3-8b");
+  assert.equal("model_api_key" in payload, false);
+  assert.equal(JSON.stringify(payload).includes("sk-leak"), false);
+});
+
+test("restored view carries URL, list, selection and status but never a key", () => {
+  const state = makeState({
+    screen: "params",
+    defaults: { ...DEFAULTS, model_api_key: "sk-leak" },
+    model: makeModelState({
+      status: "ok",
+      api_base: "http://h/v1",
+      model: "m1",
+      selected: "m2",
+      models: ["m1", "m2"],
+      source: "/srv/data/config.json",
+      has_api_key: true,
+    }),
+  });
+  const view = initialView(state);
+  assert.equal(view.values.model_api_base, "http://h/v1");
+  assert.equal(view.values.model_id, "m2");
+  assert.equal("model_api_key" in view.values, false);
+  assert.equal(JSON.stringify(view.values).includes("sk-leak"), false);
+  assert.deepEqual(view.model.models, ["m1", "m2"]);
+  assert.equal(view.model.status, "ok");
+  assert.equal(view.model.hasApiKey, true);
+  assert.equal(view.modelTouched, false);
+});
+
+test("detect is requested once per data directory until the user edits model fields", () => {
+  const state = makeState({ defaults: DEFAULTS });
+  const fresh = initialView(state);
+  fresh.screen = "params";
+  assert.deepEqual(modelDetectRequest(state, fresh), { data_dir: "/home/installer/dct-ai/data" });
+  assert.equal(modelDetectRequest(state, { ...fresh, modelTouched: true }), null);
+  const restored = { ...fresh, model: { ...fresh.model, status: "ok", models: ["m1"] } };
+  assert.equal(modelDetectRequest(state, restored), null);
+  assert.deepEqual(modelDetectRequest(state, restored, { force: true }), { data_dir: "/home/installer/dct-ai/data" });
+  assert.equal(modelDetectRequest(state, { ...fresh, selected: ["tts"] }), null);
+  assert.equal(modelDetectRequest(state, { ...fresh, values: {} }), null);
+  assert.equal(modelDetectRequest(state, { ...fresh, screen: "select" }), null);
+});
+
+test("detection fills URL, models and selection unless the user already typed", () => {
+  const view = { ...makeView({ selected: ["main"], values: { data_dir: "/srv/data" } }), model: { status: "idle", models: [] }, modelTouched: false };
+  const detected = applyModelDetection(view, {
+    found: true,
+    source: "/srv/data/config.json",
+    api_base: "http://h/v1",
+    provider: "custom-h",
+    preset: "qwen3-8b",
+    model: "m2",
+    has_api_key: true,
+    models: ["m1", "m2"],
+    selected: "m2",
+    status: "ok",
+    message: "已获取 2 个模型",
+  });
+  assert.equal(detected.values.model_api_base, "http://h/v1");
+  assert.equal(detected.values.model_id, "m2");
+  assert.equal(detected.model.status, "ok");
+  assert.deepEqual(detected.model.models, ["m1", "m2"]);
+  assert.equal(detected.model.provider, "custom-h");
+  assert.equal(detected.model.source, "/srv/data/config.json");
+  assert.equal(detected.model.hasApiKey, true);
+  assert.equal(detected.model.loading, false);
+  const touched = {
+    ...view,
+    modelTouched: true,
+    values: { ...view.values, model_api_base: "http://mine/v1", model_id: "mine" },
+  };
+  const kept = applyModelDetection(touched, { found: true, api_base: "http://h/v1", models: ["m1"], selected: "m1", status: "ok" });
+  assert.equal(kept.values.model_api_base, "http://mine/v1");
+  assert.equal(kept.values.model_id, "mine");
+  assert.deepEqual(kept.model.models, ["m1"]);
+});
+
+test("a fetch keeps the manual name on failure and replaces it on success", () => {
+  const view = {
+    ...makeView({ selected: ["main"], values: { model_api_base: "http://h/v1", model_id: "manual" } }),
+    model: { status: "idle", models: [], hasApiKey: false },
+  };
+  const failed = applyModelFetch(view, {
+    models: [],
+    selected: "",
+    status: "error",
+    message: "鉴权失败（401/403），请检查 API Key",
+  });
+  assert.equal(failed.values.model_id, "manual");
+  assert.deepEqual(failed.model.models, []);
+  assert.equal(failed.model.status, "error");
+  assert.equal(failed.model.message, "鉴权失败（401/403），请检查 API Key");
+  assert.equal(failed.model.loading, false);
+  const ok = applyModelFetch(
+    view,
+    { models: ["m1", "m2"], selected: "m1", status: "ok", message: "已获取 2 个模型" },
+    { hasApiKey: true },
+  );
+  assert.equal(ok.values.model_id, "m1");
+  assert.deepEqual(ok.model.models, ["m1", "m2"]);
+  assert.equal(ok.model.status, "ok");
+  assert.equal(ok.model.message, "已获取 2 个模型");
+  assert.equal(ok.model.hasApiKey, true);
+});
+
+test("result model reports the written provider and model, or the missing one", () => {
+  const configured = resultModel({
+    ...makeState(),
+    task: {
+      status: "succeeded",
+      exit_code: 0,
+      steps: [],
+      result: {
+        exit_code: 0,
+        model: {
+          configured: true,
+          provider: "custom-h",
+          preset: "m1",
+          model: "m1",
+          api_base: "http://h/v1",
+          config_path: "/srv/data/config.json",
+        },
+      },
+    },
+  });
+  assert.equal(configured.model.configured, true);
+  assert.equal(configured.model.text, "custom-h / m1");
+  assert.deepEqual(
+    configured.model.rows.map((row) => [row.label, row.value]),
+    [
+      ["provider", "custom-h"],
+      ["model", "m1"],
+      ["URL", "http://h/v1"],
+      ["配置文件", "/srv/data/config.json"],
+    ],
+  );
+  assert.deepEqual(configured.model.pill, { tone: "ok", text: "已配置" });
+  const missing = resultModel({
+    ...makeState(),
+    task: {
+      status: "succeeded",
+      exit_code: 0,
+      steps: [],
+      result: { exit_code: 0, model: { configured: false, provider: "", preset: "", model: "", api_base: "", config_path: "" } },
+    },
+  });
+  assert.equal(missing.model.configured, false);
+  assert.equal(missing.model.text, "未配置模型");
+  assert.deepEqual(missing.model.pill, { tone: "warn", text: "⚠ 未配置模型" });
+  assert.deepEqual(missing.model.rows, []);
+});
+
 test("directory picker model lists subdirectories, parent and current choice", () => {
   const model = dirListModel({
     path: "/home/installer",
@@ -406,7 +739,10 @@ test("errors are relevant to the selection and land under their field", () => {
   const model = paramsModel(asrState, makeView({ selected: ["main", "asr"] }));
   assert.equal(model.cards[0].fields.find((field) => field.name === "gw_port").error, "无效端口：0");
   assert.deepEqual(model.orphans, [{ field: "metax_image", reason: "未找到镜像" }]);
-  assert.equal(model.cards[1].fields.find((field) => field.name === "tts_dir").full, true);
+  assert.equal(
+    model.cards.find((card) => card.id === "voice").fields.find((field) => field.name === "tts_dir").full,
+    true,
+  );
 });
 
 test("a field is disabled while its component is not selected", () => {
@@ -1692,11 +2028,278 @@ test("params screen prefills defaults and the directory picker lists and fills a
             dirs: [],
           });
         }
+        if (record.path === "/api/model-config/detect") {
+          return jsonResponse(200, {
+            found: false,
+            source: "",
+            api_base: "",
+            model: "",
+            models: [],
+            selected: "",
+            status: "not_found",
+            message: "未检测到已有模型配置",
+          });
+        }
         if (record.path === "/api/validate") return jsonResponse(200, { fields: [] });
         throw new Error(`unexpected request: ${record.path}`);
       },
     },
   );
+});
+
+// ---------------------------------------------------------------- model card wiring
+
+test("params renders the model card, fetches the list and keeps the key out of the page", async () => {
+  const secret = "sk-secret-123";
+  const state = makeState({
+    items: DETECT_ITEMS,
+    screen: "params",
+    defaults: DEFAULTS,
+    form: { components: "main" },
+    model: makeModelState({ status: "idle" }),
+  });
+  await withApp(
+    state,
+    null,
+    async (app, requests) => {
+      const detect = () => requests.find((request) => request.path === "/api/model-config/detect");
+      assert.equal(await waitFor(() => Boolean(detect())), true, "entering params auto-detects the model config");
+      assert.deepEqual(detect().body, { data_dir: "/home/installer/dct-ai/data" });
+      assert.equal(
+        await waitFor(() => app.findById("in-model_api_base").value === "http://10.0.0.10:8000/v1"),
+        true,
+        "detect fills the URL",
+      );
+      assert.equal(findNode(app.screens(), (node) => node.tagName === "H2" && node.textContent === "模型配置") !== null, true);
+
+      const keyInput = app.findById("in-model_api_key");
+      assert.equal(keyInput.getAttribute("type"), "password");
+      assert.equal(keyInput.getAttribute("value"), null, "the key is never an attribute");
+      assert.equal(app.screens().textContent.includes("已配置，留空保留"), true);
+      keyInput.value = secret;
+      keyInput.dispatch("input");
+      keyInput.dispatch("blur");
+      assert.equal(
+        await waitFor(() => requests.some((request) => request.path === "/api/form" && request.body.model_api_key === secret)),
+        true,
+        "the key is handed to the server only",
+      );
+      assert.equal(await waitFor(() => app.findById("in-model_api_key").value === ""), true, "the key input is cleared");
+
+      const fetchButton = findButton(app.screens(), "获取模型列表");
+      assert.ok(fetchButton, "fetch button exists");
+      fetchButton.dispatch("click");
+      assert.equal(
+        await waitFor(() => requests.some((request) => request.path === "/api/model-config/fetch")),
+        true,
+        "the fetch endpoint is called",
+      );
+      const fetchRequest = requests.filter((request) => request.path === "/api/model-config/fetch").at(-1);
+      assert.equal(fetchRequest.body.api_base, "http://10.0.0.10:8000/v1");
+
+      const select = await waitFor(() => app.findById("in-model_id") && app.findById("in-model_id").tagName === "SELECT")
+        ? app.findById("in-model_id")
+        : null;
+      assert.ok(select, "a fetched list becomes a select");
+      assert.deepEqual(select.options.map((option) => option.value), ["qwen3-8b", "qwen3-32b"]);
+      select.value = "qwen3-32b";
+      select.dispatch("change");
+      assert.match(app.summaryRow("模型"), /qwen3-32b/);
+
+      assert.equal(app.screens().textContent.includes(secret), false, "no key in page text");
+      assert.equal(app.summary().textContent.includes(secret), false, "no key in the summary");
+      for (const node of findNodes(app.screens(), () => true)) {
+        for (const [, value] of node.attrs) {
+          assert.equal(value.includes(secret), false, `no key in the ${node.tagName} attributes`);
+        }
+      }
+    },
+    {
+      fetch(record) {
+        if (record.path === "/api/state") return jsonResponse(200, state);
+        if (record.path === "/api/model-config/detect") {
+          return jsonResponse(200, {
+            found: true,
+            source: "/home/installer/dct-ai/data/config.json",
+            api_base: "http://10.0.0.10:8000/v1",
+            provider: "custom-10-0-0-10",
+            preset: "qwen3-8b",
+            model: "qwen3-8b",
+            has_api_key: true,
+            models: ["qwen3-8b", "qwen3-32b"],
+            selected: "qwen3-8b",
+            status: "ok",
+            message: "已获取 2 个模型",
+          });
+        }
+        if (record.path === "/api/model-config/fetch") {
+          return jsonResponse(200, {
+            models: ["qwen3-8b", "qwen3-32b"],
+            selected: "qwen3-8b",
+            status: "ok",
+            message: "已获取 2 个模型",
+          });
+        }
+        if (record.path === "/api/form") return jsonResponse(200, { ok: true, form: {} });
+        if (record.path === "/api/validate") return jsonResponse(200, { fields: [] });
+        throw new Error(`unexpected request: ${record.path}`);
+      },
+    },
+  );
+});
+
+test("a fetch clicked while the API key is still saving waits for that save", async () => {
+  const secret = "sk-race-456";
+  const state = makeState({
+    items: DETECT_ITEMS,
+    screen: "params",
+    defaults: DEFAULTS,
+    form: { components: "main" },
+    model: makeModelState({ status: "idle" }),
+  });
+  await withApp(
+    state,
+    null,
+    async (app, requests) => {
+      assert.equal(
+        await waitFor(() => app.findById("in-model_api_base").value === "http://h/v1"),
+        true,
+        "the auto-detection settles first",
+      );
+      const keyInput = app.findById("in-model_api_key");
+      keyInput.value = secret;
+      keyInput.dispatch("input");
+      keyInput.dispatch("blur");
+      findButton(app.screens(), "获取模型列表").dispatch("click");
+      assert.equal(
+        await waitFor(() => requests.some((request) => request.path === "/api/model-config/fetch")),
+        true,
+        "the fetch still runs",
+      );
+      const formIndex = requests.findIndex((request) => request.path === "/api/form");
+      const fetchIndex = requests.findIndex((request) => request.path === "/api/model-config/fetch");
+      assert.ok(formIndex >= 0, "the key save was sent");
+      assert.equal(requests[formIndex].body.model_api_key, secret);
+      assert.equal(formIndex < fetchIndex, true, "the key reaches the server before the fetch runs");
+      assert.equal(app.screens().textContent.includes(secret), false, "the page never shows the key");
+    },
+    {
+      fetch(record) {
+        if (record.path === "/api/state") return jsonResponse(200, state);
+        if (record.path === "/api/model-config/detect") {
+          return jsonResponse(200, { found: true, api_base: "http://h/v1", models: ["m1"], selected: "m1", status: "ok", message: "已获取 1 个模型" });
+        }
+        if (record.path === "/api/model-config/fetch") {
+          return jsonResponse(200, { models: ["m1"], selected: "m1", status: "ok", message: "已获取 1 个模型" });
+        }
+        if (record.path === "/api/form") return jsonResponse(200, { ok: true, form: {} });
+        if (record.path === "/api/validate") return jsonResponse(200, { fields: [] });
+        throw new Error(`unexpected request: ${record.path}`);
+      },
+    },
+  );
+});
+
+test("changing the data directory re-detects the model config until the model fields are edited", async () => {
+  const state = makeState({
+    items: DETECT_ITEMS,
+    screen: "params",
+    defaults: DEFAULTS,
+    form: { components: "main" },
+    model: makeModelState({ status: "ok", models: ["m1"], selected: "m1", api_base: "http://old/v1" }),
+  });
+  await withApp(
+    state,
+    null,
+    async (app, requests) => {
+      assert.equal(requests.filter((request) => request.path === "/api/model-config/detect").length, 0);
+      assert.equal(app.findById("in-model_api_base").value, "http://old/v1", "a refresh restores the URL from the state");
+      const restoredPick = app.findById("in-model_id");
+      assert.equal(restoredPick.tagName, "SELECT", "a refresh restores the fetched list");
+      assert.deepEqual(restoredPick.options.map((option) => option.value), ["m1"]);
+      const dataDir = app.findById("in-data_dir");
+      dataDir.value = "/new/data";
+      dataDir.dispatch("input");
+      dataDir.dispatch("blur");
+      assert.equal(
+        await waitFor(() => requests.some((request) => request.path === "/api/model-config/detect" && request.body.data_dir === "/new/data")),
+        true,
+        "a new data directory re-detects",
+      );
+      assert.equal(
+        await waitFor(() => app.findById("in-model_api_base").value === "http://new/v1"),
+        true,
+        "the detection result fills the URL",
+      );
+      const url = app.findById("in-model_api_base");
+      url.value = "http://mine/v1";
+      url.dispatch("input");
+      dataDir.value = "/third/data";
+      dataDir.dispatch("input");
+      dataDir.dispatch("blur");
+      await sleep(50);
+      assert.equal(
+        requests.filter((request) => request.path === "/api/model-config/detect").length,
+        1,
+        "an edited model URL is never overwritten by a later detection",
+      );
+    },
+    {
+      fetch(record) {
+        if (record.path === "/api/state") return jsonResponse(200, state);
+        if (record.path === "/api/model-config/detect") {
+          return jsonResponse(200, {
+            found: true,
+            source: "/new/data/config.json",
+            api_base: "http://new/v1",
+            model: "m1",
+            models: ["m1", "m2"],
+            selected: "m1",
+            status: "ok",
+            message: "已获取 2 个模型",
+          });
+        }
+        if (record.path === "/api/validate") return jsonResponse(200, { fields: [] });
+        throw new Error(`unexpected request: ${record.path}`);
+      },
+    },
+  );
+});
+
+test("model text from the server is rendered as text, never as markup", async () => {
+  const message = '<img src=x onerror="alert(1)">';
+  const source = '"><script>alert(2)</script>';
+  const state = makeState({
+    items: DETECT_ITEMS,
+    screen: "params",
+    defaults: DEFAULTS,
+    form: { components: "main" },
+    model: makeModelState({ status: "error", message, source }),
+  });
+  await withApp(
+    state,
+    null,
+    async (app) => {
+      assert.equal(app.screens().textContent.includes(message), true, "the message is shown as literal text");
+      assert.equal(app.screens().textContent.includes(source), true, "the source is shown as literal text");
+      assert.equal(findNode(app.screens(), (node) => node.tagName === "IMG"), null, "no markup is created");
+      assert.equal(findNode(app.screens(), (node) => node.tagName === "SCRIPT"), null, "no script node is created");
+    },
+    {
+      fetch(record) {
+        if (record.path === "/api/state") return jsonResponse(200, state);
+        return jsonResponse(200, { fields: [] });
+      },
+    },
+  );
+});
+
+test("the password input reuses the text input styles without adding a design token", () => {
+  const css = readFileSync(join(APP_DIR, "styles.css"), "utf8");
+  const rule = css.split("}").find((block) => block.includes("input[type=text]"));
+  assert.ok(rule, "the shared input rule exists");
+  assert.match(rule, /input\[type=password\]/);
+  assert.equal((css.match(/--[a-z-]+\s*:/g) || []).length, 15, "no new design token");
 });
 
 // ---------------------------------------------------------------- offline resources
