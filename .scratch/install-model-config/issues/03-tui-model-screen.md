@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-tui-model-screen
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/23 head `8c15be295`（base `sync/v0.4.2`）
@@ -42,14 +42,22 @@
 
 ## 交接
 
-- 阶段：dev → 待 review（review / QA 接手；本票未 merge）
-- 结论：worker 交付 PR #23，票面 7 项验收自检 7/7；`bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0（提交后连续两次全量通过）
-- 证据：head `8c15be295`（已推 origin `feat/03-tui-model-screen`，base `sync/v0.4.2`）；九行回报原样见下 `## Worker Report`
-- 结构偏差（已裁定）：`install-stack.sh` 已 1999/2000 行，模型屏放在同目录 sourced 文件 `packaging/install-stack-model-ui.sh`；spec 行数护栏允许，dev 已答复 worker 无需塞回单文件。ticket 06 已补该文件的交付清单要求（commit `332c72ff5`，build-delivery 源文件检查/required_files/复制 + delivery.test 断言）
-- 风险点：whiptail 交互仅以桩验证（text 回退与桩 argv 均覆盖）；新配置 provider 名由共享模块写入时才确定，摘要对新配置显示 model+URL；TUI 不读取已有 apiKey（detect 只回 `has_api_key`），鉴权服务的列表拉取需用户输入 key，留空保留已有 key
-- 建议先测：`bash packaging/tests/install-stack.test.sh`；TUI 交互路径按票面桩用例覆盖，真实模型服务端到端归 07
+- 阶段：review → qa（review 建议 APPROVE；本票未 merge）
+- 结论：PR #23 head `8c15be295` 首评 **APPROVE（建议）**，7/7 验收逐条核对通过，无 Blocker；REST review `6454097899` COMMENTED、0 未解决线程、无 CI
+- 证据：隔离 worktree 复测 `bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0；反证 ×3 均承重（去 `build_steps` 双非空→恰 2 红、去 `screen_model || return 1`→14 红、`read -rs` 去 `-s`→结构断言恰 1 红，恢复复绿）；`bash -n` / `git diff --check` 干净
+- 结构偏差（已裁定）：`install-stack.sh` 1999 ≤ 2000 行，模型屏在 sourced 文件 `packaging/install-stack-model-ui.sh`（spec:95 允许「移入独立文件」，缺失时降级提示）；ticket 06 已补交付清单要求（commit `332c72ff5`）
+- 风险点：whiptail 交互仅以桩验证（text 回退与桩 argv 均覆盖）；新配置 provider 名由共享模块写入时才确定，摘要对新配置显示 model+URL；TUI 不读取已有 apiKey，鉴权服务拉取需用户输入 key，留空保留已有 key
+- 建议先测：text/桩 whiptail 下的 URL 预填与改选、密码不回显与留空保留已有 key、HTTP 500/空列表重试与手填/跳过、无 python3 跳过、非 TTY/`--yes` 优先级；真机 TTY 不回显与交付包含 `install-stack-model-ui.sh` 一并核对；真实模型服务端到端归 07
 - 链接：https://github.com/ftlgithub/nanobot/pull/23 / spec `.scratch/install-model-config/spec.md`
-- Review threads：PR 刚开、评审未开始，无未 resolve 的代码类 thread；本轮收口未派生返工
+- QA: full
+
+## Review Digest
+- 改动面：install-stack.sh +22/−18、install-stack-model-ui.sh +122、install-stack.test.sh +226/−2（3 文件 +370/−20）
+- 风险点：API Key 不回显/不入日志与 argv、TUI 失败回退与非 TTY 门控、sourced 模块在交付包中的存在性
+- 建议先测：桩 whiptail `--passwordbox` + text `read -rs`；已有配置 URL/默认模型预填；500/空列表→重试/手填/暂不配置；无 python3 与 `--yes`/无 TTY 非交互
+- 已知未覆盖：真机 TTY 密码不回显（当前为结构断言 + 桩用例）；交付包含 `install-stack-model-ui.sh`（归 06）
+- 不阻塞项：`model_fetch` 用 `eval` 承接 shlex.quote 后的赋值；`default_model` 在 URL 输入前固定导致改 URL 后旧默认模型仍标「已有默认」
+- QA 建议：full（非测试 2 文件 162 行 > T0，涉及 TUI 交互、密码输入、非 TTY 与交付 sourced 文件）
 
 ## Worker Report
 
