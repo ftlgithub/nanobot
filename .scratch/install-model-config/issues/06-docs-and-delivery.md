@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/06-docs-and-delivery
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/25（head `a622b7ef7`，base `sync/v0.4.2`，OPEN/MERGEABLE/CLEAN，review threads 0）
@@ -71,7 +71,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - MR：https://github.com/ftlgithub/nanobot/pull/25（head `a622b7ef7`，base `sync/v0.4.2`）；OPEN，review threads 0，无 CI
 - QA：**PASS_WITH_RISK（full）5/5**；六份文档关键词矩阵通过、独立重建交付目录 `--check` OK（34/3/3）、delivery 33/0（head 与合并树）、install-stack 344/0（重跑与合并树）、tar sha 与自校验 OK 且内容与 head 源码一致、交付 detect/模型模块/TUI 装载冒烟通过
 - 反证：删复制行 → 3 红；文档关键词替换 → 1 红；均恢复复绿
@@ -89,3 +89,7 @@
 - questions: 无（请评审确认文档措辞与交付清单；如需补真机交付包端到端安装由 07 覆盖）
 - tdd: 入口 packaging/tests/delivery.test.sh（交付包 seam）+ packaging/tests/install-stack.test.sh（安装脚本 seam）；先加 3 条断言 -> FAIL=3（交付目录缺 webui/model_config.py 与 install-stack-model-ui.sh、顶层清单未覆盖、文档无模型配置）；改 build-delivery.sh 复制/清单/权限后 FAIL=1（仅文档），补齐六份文档后 PASS=33 FAIL=0；install-stack 全量 PASS=344 FAIL=0
 - design-delta: n/a（票面 Design 为 n/a）
+
+## Outcome
+
+MR !25 merged by merge-butler at 009b76d; tests: bash packaging/tests/install-stack.test.sh PASS
