@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/05-webui-params-model-card
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/22 head `e1e4187e0`（base `sync/v0.4.2`）
@@ -43,7 +43,7 @@
 
 ## 交接
 
-- 阶段：qa → merge（QA PASS_WITH_RISK，可合并；`QA: full` 不变）
+- 阶段：merge → done
 - 结论：head `e1e4187e0` full 7/7 通过；dev `test_state.mjs` 62/62、`install-stack.test.sh` 304/0；独立纯模型探针 60/60 + 反证 6 组、独立真实 UI 探针（head 源码 + QA 自带驱动桩/假模型服务 + headless Chrome）28/28；MR OPEN/MERGEABLE/CLEAN、reviewThreads 0、与 `origin/sync/v0.4.2` merge-tree rc=0
 - 证据：`## QA Evidence` + `evidence/qa-nb-imc05-e1e4187e0/`（SUMMARY、探针、截图、日志）
 - 遗留风险（P3）：手改/输入 key 置 `modelTouched` 后切 `data_dir` 不再自动重检；一次 fetch 失败清空服务端模型列表（刷新回落手填）；900/640 仅 headless 几何+截图，仓库无 CI
@@ -101,3 +101,7 @@ design-delta: 通过 — §1.1 复用映射 9 行（.card/.grid/.full/label.f/.p
 - P3 一次 fetch 失败会清空服务端模型快照的列表/URL（`record_model_error`），刷新回落手填（表单 URL/模型仍从 draft 恢复），需再点获取列表
 - P3 `modelCard` 仅按表单值在列表中选默认项；只有 `state.model.selected` 而表单值缺失时选首个（正常 detect/刷新都会先写表单，未复现）
 - 900/640 为 headless Chrome 几何断言+截图，未真机浏览器；仓库无 CI
+
+## Outcome
+
+MR !22 merged by merge-butler at ba6d9df; tests: bash packaging/tests/install-stack.test.sh PASS
