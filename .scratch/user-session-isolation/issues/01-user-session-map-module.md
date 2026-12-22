@@ -18,7 +18,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/17（head `7fbe63be3`，base `sync/v0.4.2`）
 
 - [ ] `associate` / `dissociate` / `get_owner` 行为正确：非空 `user_id` 与 `session_key` 才写入；空值忽略；重复关联覆盖 owner；解除不存在的键无副作用。
 - [ ] `filter_sessions(sessions, user_id)` 遵循规则：无映射（legacy）保留、映射到本人保留、映射到他人隐藏；`user_id` 为空或列表为空时原样返回。
@@ -41,3 +41,24 @@
 - 迁移是一次性的：新文件一旦存在就不再读旧文件，避免把用户已删除的归属复活；旧文件保留便于回滚。
 - 映射只有列表级语义，`user_id` 可伪造（非安全边界）；模块不得把它当鉴权依据。
 - 旧文件路径来自 v0.3.5 硬编码的 `~/.nanobot/workspace/`，与 v0.4.2 data_dir 不同；测试需覆盖两者路径独立与合并场景。
+
+## 交接
+
+- 阶段：worker done → in-review（MONITOR 收口）
+- 结论：用户↔会话映射模块已推送 `feat/01-user-session-map-module`；`pytest tests/fork/test_user_session.py -q` 20 passed、`pytest tests/fork -q` 54 passed、ruff/basedpyright 通过；全量失败项为既有环境基线
+- head：`7fbe63be3`（PR #17，base `sync/v0.4.2`）
+- MR：https://github.com/ftlgithub/nanobot/pull/17
+- 给 review-butler：新模块 `nanobot/fork/user_session.py`（data_dir 0600 JSON、原子写/并发、旧映射一次性导入且保留旧文件、损坏告警不覆盖、GC 持久化）；风险见 Worker Report `risks:`
+- 链接：https://github.com/ftlgithub/nanobot/pull/17 / spec `.scratch/user-session-isolation/spec.md`
+
+## Worker Report
+
+status: done
+branch: feat/01-user-session-map-module (head 7fbe63be3)
+mr: https://github.com/ftlgithub/nanobot/pull/17
+tests: pytest tests/fork/test_user_session.py -q -> 20 passed; pytest tests/fork -q -> 54 passed; ruff check -> All checks passed; basedpyright nanobot/fork/user_session.py -> 0 errors; full pytest -q -n 4 --dist loadfile -> 11384 passed, 116 skipped, 7 failed, 8 errors (pre-existing env baseline: codex timeout 45 vs 90, missing optional channel deps telegram/slack_sdk/matrix/feishu, tui_wheels .gitkeep)
+acceptance: associate/dissociate/get_owner 正确（空值忽略、重复覆盖、解除不存在键无副作用）; filter_sessions 遵循 legacy/本人可见/他人隐藏与空值透传; 存储为 <data_dir>/webui/user_session_map.json 合法 JSON 且 0600，同 data_dir 缓存同一实例、不同 data_dir 隔离; 原子写同目录临时文件+os.replace 无残留，并发一致，写失败告警并保留内存; 旧映射一次性导入且旧文件保留，新文件存在不复活; 损坏新文件空映射告警不主动覆盖且后续可恢复; gc 清理陈旧键持久化且无陈旧不重写; 仅标准库无新依赖
+risks: 迁移一次性（新文件存在后不再读旧文件），旧文件保留便于回滚; 模块不依赖 WebUI/会话管理器内部实现，默认 get_instance(None) 懒加载当前 config.json 父目录; user_id 仅列表级语义非安全边界; 全量测试失败项均为既有环境基线，未发现本次改动引入失败
+questions: none
+tdd: pytest tests/fork/test_user_session.py；红：先写核心 API 用例因 nanobot.fork.user_session 不存在而 ModuleNotFoundError，原子/并发切片因 inode 未替换、并发读取 JSONDecodeError 及写失败抛 FileExistsError 失败，迁移/损坏/GC 切片分别因未导入旧文件、损坏新文件抛 JSONDecodeError/未告警、gc NotImplementedError 失败；绿：分五片最小实现后 pytest tests/fork/test_user_session.py -q -> 20 passed
+design-delta: n/a（票面 Design: n/a）
