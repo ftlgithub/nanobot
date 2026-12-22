@@ -18,16 +18,16 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/24 (head 936ca3339, base sync/v0.4.2；7 文件 +472/−8)
 
-- [ ] 文档不再出现“fork does not keep a parallel user↔session map / user_session_map no longer exists”之类过期表述；行为契约写明 legacy 可见规则、query/envelope `user_id` 非安全边界、`new_temporary_chat` 瞬态会话不进列表/不建映射、过滤仅在 `/api/sessions` 列表构造单一路径生效（无分页/automation 旁路）、旧映射一次性迁移与旧文件保留、启动 GC 在归档导入与 recovery 扫描之后以导入后持久会话键集为准。
-- [ ] hook 清单包含新增挂点且计数断言与实际 `git grep "FORK-HOOK:" -- nanobot` 数量一致（修复当前 13 与 12 不一致）；文档断言测试在数量不符时给出可行动失败信息。
-- [ ] 网关 e2e：两个不同 `user_id` 的 WS 客户端连同一网关各自 `new_chat` 后，`/api/sessions?user_id=A` 只见 A 的会话与 legacy、不见 B 的；B 对称。
-- [ ] 网关 e2e：`fork_chat` 从 A 的会话派生的新会话只对 A 可见；从无映射会话派生的会话双方都可见（legacy）。
-- [ ] 网关 e2e：A 删除自己的会话后映射清理（列表与映射文件无该键）；不带 `user_id` 的 WebUI 请求仍返回全部会话。
-- [ ] 网关 e2e：带 `user_id` 的客户端 `new_temporary_chat` 后收到 `temporary=true`，映射文件无该临时键，带/不带 `user_id` 的 `/api/sessions` 均不返回该临时会话。
-- [ ] 网关 e2e 交叉核验列表过滤单一路径：`/api/sessions`（带/不带 `user_id`）过滤结果一致来自 `_sessions_list_payload`，无分页/automation 等路径返回未过滤会话列表。
-- [ ] e2e 全部在临时 data_dir/HOME 运行，不读写真实 `~/.nanobot`；相关 pytest（新 e2e + `tests/webui/` 既有）全绿。
+- [x] 文档不再出现“fork does not keep a parallel user↔session map / user_session_map no longer exists”之类过期表述；行为契约写明 legacy 可见规则、query/envelope `user_id` 非安全边界、`new_temporary_chat` 瞬态会话不进列表/不建映射、过滤仅在 `/api/sessions` 列表构造单一路径生效（无分页/automation 旁路）、旧映射一次性迁移与旧文件保留、启动 GC 在归档导入与 recovery 扫描之后以导入后持久会话键集为准。
+- [x] hook 清单包含新增挂点且计数断言与实际 `git grep "FORK-HOOK:" -- nanobot` 数量一致（修复当前 13 与 12 不一致）；文档断言测试在数量不符时给出可行动失败信息。
+- [x] 网关 e2e：两个不同 `user_id` 的 WS 客户端连同一网关各自 `new_chat` 后，`/api/sessions?user_id=A` 只见 A 的会话与 legacy、不见 B 的；B 对称。
+- [x] 网关 e2e：`fork_chat` 从 A 的会话派生的新会话只对 A 可见；从无映射会话派生的会话双方都可见（legacy）。
+- [x] 网关 e2e：A 删除自己的会话后映射清理（列表与映射文件无该键）；不带 `user_id` 的 WebUI 请求仍返回全部会话。
+- [x] 网关 e2e：带 `user_id` 的客户端 `new_temporary_chat` 后收到 `temporary=true`，映射文件无该临时键，带/不带 `user_id` 的 `/api/sessions` 均不返回该临时会话。
+- [x] 网关 e2e 交叉核验列表过滤单一路径：`/api/sessions`（带/不带 `user_id`）过滤结果一致来自 `_sessions_list_payload`，无分页/automation 等路径返回未过滤会话列表。
+- [x] e2e 全部在临时 data_dir/HOME 运行，不读写真实 `~/.nanobot`；相关 pytest（新 e2e + `tests/webui/` 既有）全绿。
 
 **Part of:** `.scratch/user-session-isolation/spec.md`
 
@@ -41,3 +41,24 @@
 
 - 文档计数断言要基于仓库 `FORK-HOOK:` 实际出现次数，避免把说明文字中的字样算进去；修复时同步主列表与 Rebase checklist 两处数字。
 - e2e 必须隔离临时数据目录，防止测试把映射写进开发者真实的 `~/.nanobot/webui/user_session_map.json`。
+
+## 交接
+- MR：https://github.com/ftlgithub/nanobot/pull/24（head `936ca3339`，base `sync/v0.4.2` @ `04199021f`）；OPEN / MERGEABLE / CLEAN，review threads 0
+- 改动面：`docs/fork-integration.md`（映射模块、5 个新挂点、隔离契约、hook 清单与计数）、`GLOSSARY.md`（会话归属术语）、`tests/webui/test_user_session_isolation.py`（真实网关跨用户 e2e + hook 计数断言，+434）；7 文件 +472/−8
+- 越界说明（review 关注）：为让 `git grep "FORK-HOOK:"` 计数真实，在 `nanobot/webui/{inbound_commands,ws_http,forking}.py` 与 `nanobot/cli/gateway_runtime.py` 各加 1 行 `FORK-HOOK:` 标记注释（共 +6 行，无逻辑改动），超出票面 `**模块:**` 的 doc/test 清单，属 hook 清单可见性所需
+- 验收：8/8 逐条自检通过（见 Worker Report acceptance）
+- 测试：聚焦 45 passed/1 skipped；`tests/webui`+`tests/fork` 1150 passed/1 skipped；全量 11413 passed / 8 failed / 8 errors，失败集在 base `04199021f` 同样复现（缺 telegram/slack/matrix 依赖、TUI wheel `.gitkeep` 产物、时序/顺序敏感用例），非本票引入
+- 已知未覆盖：doc 断言靠 shell 调 `git grep`，需在 git checkout 内运行；生产侧 6 行标记注释无独立断言（由 hook 计数断言间接覆盖）
+- 依赖：本票依赖 02、03 均已 done（03 的 PR #21 已合并）
+
+## Worker Report
+
+status: done — docs contract/inventory updated, real-gateway cross-user e2e + hook-count assertion added; PR #24 open against sync/v0.4.2
+branch: feat/04-docs-and-gateway-e2e (head 936ca3339)
+mr: https://github.com/ftlgithub/nanobot/pull/24
+tests: focused 45 passed/1 skipped (isolation+forking+gateway webui smoke); tests/webui+tests/fork 1150 passed/1 skipped; full pytest 11413 passed/8 failed/8 errors, all pre-existing/environmental (same sets reproduce on base 04199021f: missing telegram/slack/matrix deps, tui wheel .gitkeep artifact, timing/order-sensitive tests)
+acceptance: all 8 checklist items met — doc contract and stale text removed, 18-hook inventory/count assertion, two-user WS isolation with legacy, fork inheritance, delete cleanup plus unfiltered WebUI list, transient chat, single filter path, temporary data_dir/HOME
+risks: five one-line FORK-HOOK marker comments were added in nanobot/webui/{inbound_commands,ws_http,forking}.py and nanobot/cli/gateway_runtime.py (outside the doc/test module list) so the hook inventory is true; the doc assertion shells out to git grep, so it needs a git checkout
+questions: none
+tdd: doc test failed first with "declares [13, 12] hooks ... counts 13" then passed at 18; every new real-gateway e2e failed with its wiring temporarily disabled (new_chat associate, list filter, delete dissociate, fork inherit, startup GC) and passed after restore; fork-inherit and startup-GC cases are the ticket-03 dependency
+design-delta: Design is n/a; ticket checklist passes 8/8
