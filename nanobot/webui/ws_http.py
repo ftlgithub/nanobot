@@ -216,6 +216,7 @@ if TYPE_CHECKING:
     from nanobot.agent.subagent import SubagentManager
     from nanobot.bus.queue import MessageBus
     from nanobot.channels.websocket.runtime import WebSocketConfig
+    from nanobot.fork.user_session import UserSessionMap
     from nanobot.webui.settings_services import WebUISettingsServices
 
 _API_KEY_RE = re.compile(r"^[A-Za-z0-9_:.-]{1,128}$")
@@ -339,6 +340,7 @@ class GatewayHTTPHandler:
         runtime_capabilities_overrides: dict[str, Any] | None,
         bus: MessageBus,
         tokens: GatewayTokenStore,
+        user_sessions: UserSessionMap,
         media: WebUIMediaGateway,
         ingress: WebUIIngressPolicy,
         workspaces: WebUIWorkspaceController,
@@ -366,6 +368,7 @@ class GatewayHTTPHandler:
         self.runtime_model_name = runtime_model_name
         self.bus = bus
         self.tokens = tokens
+        self.user_sessions = user_sessions
         self.media = media
         self.ingress = ingress
         self.workspaces = workspaces
@@ -921,9 +924,10 @@ class GatewayHTTPHandler:
         if self.session_manager is None:
             return _http_error(503, "session manager unavailable")
         accept_encoding = _combined_list_header(request.headers, "Accept-Encoding")
+        user_id = _query_first(_parse_query(request.path), "user_id") or ""
 
         def render(stored: list[dict[str, Any]]) -> Response | None:
-            payload = self._sessions_list_from_snapshot(stored)
+            payload = self._sessions_list_from_snapshot(stored, user_id=user_id)
             if payload is None:
                 return None
             return _http_json_response(payload, accept_encoding=accept_encoding)
@@ -934,30 +938,38 @@ class GatewayHTTPHandler:
 
             def render_allocated(stored: list[dict[str, Any]]) -> Response:
                 return _http_json_response(
-                    self._sessions_list_payload(handles, stored), accept_encoding=accept_encoding,
+                    self._sessions_list_payload(handles, stored, user_id=user_id),
+                    accept_encoding=accept_encoding,
                 )
 
             response = await self.session_manager.state.query_metadata(render_allocated)
         return response
 
     def _sessions_list_from_snapshot(
-        self, stored_sessions: list[dict[str, Any]],
+        self,
+        stored_sessions: list[dict[str, Any]],
+        *,
+        user_id: str = "",
     ) -> dict[str, Any] | None:
         assert self.session_manager is not None
         handles = SessionHandleResolver(self.session_manager).handles_from_metadata(stored_sessions)
         if handles is None:
             return None
-        return self._sessions_list_payload(handles, stored_sessions)
+        return self._sessions_list_payload(handles, stored_sessions, user_id=user_id)
 
     def _sessions_list_payload(
         self,
         handles: dict[str, SessionHandle],
         stored_sessions: list[dict[str, Any]],
+        *,
+        user_id: str = "",
     ) -> dict[str, Any]:
         assert self.session_manager is not None
         from nanobot.session.webui_turns import latest_live_websocket_turn
 
         sessions = list_webui_sessions(self.session_manager, stored_sessions)
+        if user_id:
+            sessions = self.user_sessions.filter_sessions(sessions, user_id)
         cleaned: list[dict[str, Any]] = []
         default_scope: WorkspaceScope | None = None
         scopes: dict[str, WorkspaceScope] = {}
@@ -1298,7 +1310,10 @@ class GatewayHTTPHandler:
         elif self.subagent_manager is not None:
             await self.subagent_manager.cancel_by_session(decoded_key)
         session_deleted = await self.session_manager.state.delete(decoded_key)
-        return MutationResult.success({"deleted": bool(draft_deleted or session_deleted)})
+        deleted = bool(draft_deleted or session_deleted)
+        if deleted:
+            self.user_sessions.dissociate(decoded_key)
+        return MutationResult.success({"deleted": deleted})
 
 
     async def _dispatch_media_routes(self, request: WsRequest, got: str) -> Response | None:
