@@ -8,6 +8,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$SCRIPT_DIR/install-stack-model-ui.sh" ]; then . "$SCRIPT_DIR/install-stack-model-ui.sh"
+else screen_model() { selected main && ui_msgbox "模型配置不可用" "缺少 install-stack-model-ui.sh，已跳过模型配置。"; return 0; }; model_plan_item() { printf '%s' '模型：未配置模型'; }; fi
 
 WIZARD_VERSION="0.1.0"
 EXIT_OK=0
@@ -52,8 +54,7 @@ SELECTED=""
 PLAN_ITEMS=()
 CFG=""
 WS_DIR=""
-MODEL_API_BASE=""; MODEL_ID=""; MODEL_SOURCE=""; MODEL_NOTE=""; MODEL_CONFIGURED=0; MODEL_PROVIDER=""; MODEL_PRESET=""; MODEL_MODEL=""; MODEL_RESOLVED_BASE=""; MODEL_CONFIG_PATH=""
-MD_FOUND=0; MD_SOURCE=""; MD_API_BASE=""; MD_PROVIDER=""; MD_PRESET=""; MD_MODEL=""; MD_HAS_KEY=0; MD_CHANGED=0; MD_CONFIG_PATH=""
+MODEL_API_BASE=""; MODEL_ID=""; MODEL_SOURCE=""; MODEL_NOTE=""; MODEL_CONFIGURED=0; MODEL_PROVIDER=""; MODEL_PRESET=""; MODEL_MODEL=""; MODEL_RESOLVED_BASE=""; MODEL_CONFIG_PATH=""; MD_FOUND=0; MD_SOURCE=""; MD_API_BASE=""; MD_PROVIDER=""; MD_PRESET=""; MD_MODEL=""; MD_HAS_KEY=0; MD_CHANGED=0; MD_CONFIG_PATH=""
 
 LOG_FILE=""
 UI_MODE="text"          # text | whiptail
@@ -98,7 +99,7 @@ has_whiptail() {
 
 init_ui() {
   detect_term
-  if has_whiptail && [ -t 0 ] && [ -t 1 ] && [ "${UI_FORCE_TEXT:-0}" != "1" ]; then
+  if has_whiptail && { [ "${UI_FORCE_WHIPTAIL:-0}" = 1 ] || { [ -t 0 ] && [ -t 1 ] && [ "${UI_FORCE_TEXT:-0}" != 1 ]; }; }; then
     UI_MODE="whiptail"
   else
     UI_MODE="text"
@@ -118,6 +119,8 @@ pause() {
   [ -t 0 ] || return 0
   read -r -p "按回车继续..." _ || true
 }
+
+ui_can_read() { [ -t 0 ] || [ "${UI_TEST_TTY:-0}" = 1 ]; }
 
 ui_msgbox() {
   local title="$1" text="$2"
@@ -145,7 +148,7 @@ ui_inputbox() {
   case "$UI_MODE" in
     whiptail) whiptail --title "$title" --inputbox "$prompt" "$(box_h)" "$(box_w)" "$default" 3>&1 1>&2 2>&3 ;;
     *)
-      if [ -t 0 ]; then
+      if ui_can_read; then
         read -r -p "$prompt [$default]: " value || true
       fi
       printf '%s' "${value:-$default}" ;;
@@ -166,16 +169,16 @@ ui_checklist() {
   case "$UI_MODE" in
     whiptail) whiptail --title "$title" --checklist "$text" "$(box_h)" "$(box_w)" 16 "${args[@]}" 3>&1 1>&2 2>&3 ;;
     *)
-      say "── $title ──"; say "$text"
+      printf '%s\n' "── $title ──" "$text" >&2
       local i=1 t selected="" ans=""
       local tags=() items=()
       set -- "${args[@]}"
       while [ $# -ge 3 ]; do
-        tags+=("$1"); items+=("$2"); printf '  %d) [%s] %s\n' "$i" "$([ "$3" = ON ] && echo x || echo ' ')" "$2"
+        tags+=("$1"); items+=("$2"); printf '  %d) [%s] %s\n' "$i" "$([ "$3" = ON ] && echo x || echo ' ')" "$2" >&2
         i=$((i + 1)); shift 3
       done
-      say "输入编号（空格或逗号分隔，回车沿用默认）："
-      if [ -t 0 ]; then read -r ans || true; fi
+      printf '%s\n' "输入编号（空格或逗号分隔，回车沿用默认）：" >&2
+      if ui_can_read; then read -r ans || true; fi
       if [ -z "$ans" ]; then
         for t in $defaults; do selected+="$t "; done
       else
@@ -198,10 +201,10 @@ ui_menu() {
   case "$UI_MODE" in
     whiptail) whiptail --title "$title" --menu "$text" "$(box_h)" "$(box_w)" 10 "${args[@]}" 3>&1 1>&2 2>&3 ;;
     *)
-      say "── $title ──"; say "$text"
+      printf '%s\n' "── $title ──" "$text" >&2
       local n=1 ans=""
-      for item in "${items[@]}"; do printf '  %d) %s\n' "$n" "$item"; n=$((n + 1)); done
-      if [ -t 0 ]; then read -r -p "选择 [1]: " ans || true; fi
+      for item in "${items[@]}"; do printf '  %d) %s\n' "$n" "$item" >&2; n=$((n + 1)); done
+      if ui_can_read; then read -r -p "选择 [1]: " ans || true; fi
       ans="${ans:-1}"
       if [ "$ans" -ge 1 ] 2>/dev/null && [ "$ans" -le "${#tags[@]}" ]; then
         printf '%s' "${tags[$((ans - 1))]}"
@@ -802,8 +805,7 @@ for k in ("found","changed","source","config_path","api_base","provider","preset
     v=d.get(k); v=("1" if v else "0") if isinstance(v,bool) else ("" if v is None else str(v)); print("MD_%s=%s"%(k.upper(),shlex.quote(v)))')"; }
 detect_model_config() {
   MD_FOUND=0; MD_SOURCE=""; MD_API_BASE=""; MD_MODEL=""; MD_PROVIDER=""; MD_PRESET=""; command -v python3 >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/webui/model_config.py" ] || return 0
-  local out="$(python3 -B "$SCRIPT_DIR/webui/model_config.py" detect --data-dir "$DATA_DIR" 2>/dev/null || true)"
-  [ -z "$out" ] || model_parse <<<"$out" || true
+  local out="$(python3 -B "$SCRIPT_DIR/webui/model_config.py" detect --data-dir "$DATA_DIR" 2>/dev/null || true)"; [ -z "$out" ] || model_parse <<<"$out" || true
 }
 
 init_defaults() {
@@ -830,7 +832,7 @@ selected() {
 }
 
 noninteractive_or_no_tty() {
-  [ "$NONINTERACTIVE" = 1 ] || [ ! -t 0 ]
+  [ "$NONINTERACTIVE" = 1 ] || { [ ! -t 0 ] && [ "${UI_TEST_TTY:-0}" != 1 ]; }
 }
 
 FIELD_REASON=""
@@ -1062,6 +1064,7 @@ build_plan() {
   if selected main; then
     PLAN_ITEMS+=("安装主程序 → ${PREFIX}（端口 ${GW_PORT}/${WS_PORT}）")
     PLAN_ITEMS+=("初始化配置 → ${DATA_DIR}/config.json（缺失才创建，修改前备份）")
+    PLAN_ITEMS+=("$(model_plan_item)")
   fi
   selected extras && PLAN_ITEMS+=("安装 extras → ${PREFIX}/workspace")
   if selected tts; then
@@ -1444,7 +1447,7 @@ build_steps() {
     STEPS+=(main config)
     if ! command -v python3 >/dev/null 2>&1; then MODEL_NOTE="未配置模型（缺少 python3，已跳过模型配置）"
     elif [ ! -f "$SCRIPT_DIR/webui/model_config.py" ]; then MODEL_NOTE="未配置模型（缺少模型配置模块，已跳过）"
-    elif [ -n "$MODEL_API_BASE$MODEL_ID" ]; then STEPS+=(model)
+    elif [ -n "$MODEL_API_BASE" ] && [ -n "$MODEL_ID" ]; then STEPS+=(model)
     else MODEL_NOTE="未配置模型"; fi
     STEPS+=(gateway)
     [ "$LAN_MODE" = "on" ] && STEPS+=(lan)
@@ -1867,7 +1870,7 @@ screen_select() {
   component_supported tts && defaults+=",tts"
   component_supported asr && defaults+=",asr"
 
-  if [ "$NONINTERACTIVE" = 1 ]; then
+  if noninteractive_or_no_tty; then
     sel="$(printf '%s' "$COMPONENTS" | tr ',' ' ')"
   else
     sel="$(ui_checklist "组件选择" "空格勾选，方向键移动；不可用的组件会被忽略并说明原因。" \
@@ -1881,7 +1884,7 @@ screen_select() {
     case "$c" in
       main|extras|tts|asr)
         if component_blocked "$c"; then
-          if [ "$NONINTERACTIVE" = 1 ]; then
+          if noninteractive_or_no_tty; then
             say "非交互模式请求了不可安装的组件：$c"
             return "$EXIT_FAIL"
           fi
@@ -1921,7 +1924,7 @@ prepare_install() {
 }
 
 screen_install() {
-  if [ "$NONINTERACTIVE" = 1 ]; then
+  if noninteractive_or_no_tty; then
     prepare_install || return $?
     build_plan
     say "$(summary_text)"
@@ -1939,6 +1942,7 @@ screen_install() {
   while :; do
     screen_paths || return 1
     screen_voice || return 1
+    screen_model || return 1
     screen_summary
     rc=$?
     case "$rc" in

@@ -15,7 +15,7 @@ FIXTURE="$REPO/packaging/webui/tests/fixtures/protocol-v1.jsonl"
 [ -f "$FIXTURE" ] || { echo "missing $FIXTURE"; exit 1; }
 
 T="$(mktemp -d /tmp/istack-test-XXXXXX)"
-trap '[ -n "${KEEP:-}" ] && echo "kept: $T" || rm -rf "$T"' EXIT
+trap '[ -n "${MODEL_SERVER_PID:-}" ] && { kill "$MODEL_SERVER_PID" 2>/dev/null; wait "$MODEL_SERVER_PID" 2>/dev/null; }; [ -n "${KEEP:-}" ] && echo "kept: $T" || rm -rf "$T"' EXIT
 BIN="$T/bin"; HOME_T="$T/home"; DLV="$T/delivery"
 mkdir -p "$BIN" "$HOME_T" "$DLV" "$T/tmp"
 export TMPDIR="$T/tmp"
@@ -243,6 +243,7 @@ EOF
 }
 
 reset_case() {
+  stop_model_server
   CASE="$T/case-$1"
   mkdir -p "$CASE/home"
   export HOME="$CASE/home"
@@ -260,6 +261,7 @@ reset_case() {
   unset FAKE_MAC_IP FAKE_FORBIDDEN_TOOLS_LOG
   unset TTS_DIR STT_DIR ASR_DIR ASR_MODEL_DIR
   unset NANOBOT_MODEL_API_KEY INSTALL_STACK_LOG
+  unset UI_TEST_TTY UI_FORCE_TEXT UI_FORCE_WHIPTAIL WHIPTAIL_LOG WHIPTAIL_QUEUE
   rm -f "$FAKE_GW_RUNNING" "$T/fail_once"
   OUT="$CASE/out.txt"
 }
@@ -306,6 +308,78 @@ sys.exit(0 if hits and eval(sys.argv[3],{"e":hits[-1]}) else 1)' "$2" "$3" "$4";
   else
     bad "$1 :: $4"
   fi
+}
+
+stop_model_server() {
+  [ -n "${MODEL_SERVER_PID:-}" ] && { kill "$MODEL_SERVER_PID" 2>/dev/null; wait "$MODEL_SERVER_PID" 2>/dev/null; }
+  MODEL_SERVER_PID=""
+}
+
+# start_model_server <dir> <status> <json body> [fail-first-status]
+# A stdlib /v1/models stub; writes the chosen port and a requests log.
+start_model_server() {
+  local dir="$1" status="$2" body="$3" fail="${4:-}"
+  mkdir -p "$dir"
+  printf '%s' "$status" > "$dir/status"
+  printf '%s' "$body" > "$dir/body"
+  [ -n "$fail" ] && printf '%s' "$fail" > "$dir/fail_first"
+  python3 - "$dir" > "$dir/server.log" 2>&1 <<'PY' &
+import http.server, os, sys
+root = sys.argv[1]
+
+def read(name, default=""):
+    try:
+        with open(os.path.join(root, name), encoding="utf-8") as handle:
+            return handle.read()
+    except OSError:
+        return default
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        with open(os.path.join(root, "requests.log"), "a", encoding="utf-8") as log:
+            log.write(self.path + "\t" + (self.headers.get("Authorization") or "") + "\n")
+        status = int(read("status", "200"))
+        body = read("body", "{}")
+        fail_file = os.path.join(root, "fail_first")
+        if os.path.exists(fail_file):
+            status = int(read("fail_first", "500"))
+            body = '{"error": "stub failure"}'
+            os.unlink(fail_file)
+        data = body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        pass
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+with open(os.path.join(root, "port"), "w", encoding="utf-8") as handle:
+    handle.write(str(server.server_address[1]))
+server.serve_forever()
+PY
+  MODEL_SERVER_PID=$!
+  local i
+  for i in $(seq 1 100); do [ -s "$dir/port" ] && break; sleep 0.05; done
+  MODEL_URL="http://127.0.0.1:$(cat "$dir/port")/v1"
+}
+
+write_input() { # write_input <answer line>...
+  if [ $# -eq 0 ]; then : > "$CASE/in.txt"; else printf '%s\n' "$@" > "$CASE/in.txt"; fi
+}
+
+run_wiz_ui() { # run_wiz_ui <text|whiptail> <input file> <args...>
+  local mode="$1" input="$2"; shift 2
+  local force_text=0 force_whiptail=0
+  [ "$mode" = text ] && force_text=1
+  [ "$mode" = whiptail ] && force_whiptail=1
+  ( cd "$DLV" && UI_TEST_TTY=1 UI_FORCE_TEXT="$force_text" UI_FORCE_WHIPTAIL="$force_whiptail" \
+      bash "$WIZ" "$@" < "$input" > "$OUT" 2>&1 )
+  local rc=$?
+  echo "$rc" > "$CASE/rc"
+  echo "$rc"
 }
 
 purge_detail() { # purge_detail <driver stdout>: plan 里 purge 步骤的 detail
@@ -1452,7 +1526,154 @@ check_json "driver model wrote config and key" "$CASE/data/config.json" 'd["prov
 check "driver model key not echoed" '! grep -qF "$MODEL_SECRET" "$OUT" && ! grep -qF "$MODEL_SECRET" "$CASE/err" && ! grep -qF "$MODEL_SECRET" "$CASE/install.log" && ! grep -qF "$MODEL_SECRET" "$(report_of)"'
 check "driver model report section" 'grep -q "## 模型配置" "$(report_of)" && grep -q "provider：custom-127-0-0-1" "$(report_of)" && grep -q "model：qwen3-8b" "$(report_of)" && grep -q "配置文件：$CASE/data/config.json" "$(report_of)" && grep -q -- "- model：done" "$(report_of)"'
 
-# 9. structural guards: line count and single shared implementation
+# ---------------------------------------------------------------- model TUI (03)
+MODEL_UI="$REPO/packaging/install-stack-model-ui.sh"
+
+# Stubbed whiptail: logs argv and answers interactive dialogs from a queue file
+# (one line per --inputbox/--passwordbox/--menu/--checklist call).
+cat > "$BIN/whiptail" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >> "${WHIPTAIL_LOG:-/dev/null}"
+kind=""
+for a in "$@"; do
+  case "$a" in --inputbox|--passwordbox|--menu|--checklist|--msgbox|--yesno|--textbox|--gauge) kind="$a" ;; esac
+done
+[ "$kind" = "--gauge" ] && { cat >/dev/null; exit 0; }
+case "$kind" in
+  --inputbox|--passwordbox|--menu|--checklist)
+    q="${WHIPTAIL_QUEUE:-}"; ans=""
+    if [ -n "$q" ] && [ -s "$q" ]; then
+      IFS= read -r ans < "$q"
+      tail -n +2 "$q" > "$q.next" 2>/dev/null || : > "$q.next"
+      mv "$q.next" "$q"
+    fi
+    printf '%s\n' "$ans" >&2 ;;
+esac
+exit 0
+EOF
+chmod +x "$BIN/whiptail"
+
+# 10. text TUI: detected config prefills, existing default is first, change
+# selection + key, and the key never reaches output/log/report.
+reset_case tui-model-text
+export FAKE_HEALTH_ALWAYS=1
+export INSTALL_STACK_LOG="$CASE/install.log"
+mkdir -p "$CASE/data"
+start_model_server "$CASE/model-server" 200 '{"data":[{"id":"qwen3-8b"},{"id":"qwen3-32b"}]}'
+cat > "$CASE/data/config.json" <<JSON
+{"providers":{"local":{"displayName":"Local","apiBase":"$MODEL_URL","apiKey":"existing-key"}},"modelPresets":{"qwen3-32b":{"model":"qwen3-32b","provider":"local"}},"agents":{"defaults":{"modelPreset":"qwen3-32b","model":"qwen3-32b","provider":"local"}}}
+JSON
+TUI_SECRET="sk-tui-secret-31c7"
+write_input "" "1" "$CASE/prefix" "$CASE/data" 18901 18902 "" "$TUI_SECRET" "2"
+check "tui model text install exits 0" '[ "$(run_wiz_ui text "$CASE/in.txt" --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18901 --ws-port 18902 --report-dir "$CASE/report")" = 0 ]'
+check "tui model shows detected source and default" 'grep -q "检测到已有模型配置：$CASE/data/config.json" "$OUT" && grep -q "模型服务 URL：$MODEL_URL" "$OUT" && grep -q "默认模型：qwen3-32b" "$OUT"'
+check "tui model menu puts existing default first" 'grep -q "1) qwen3-32b（已有默认）" "$OUT" && [ "$(grep -n "qwen3-32b（已有默认）" "$OUT" | cut -d: -f1)" -lt "$(grep -n "2) qwen3-8b" "$OUT" | cut -d: -f1)" ]'
+check "tui model fetch used the typed key" 'grep -qF "Bearer $TUI_SECRET" "$CASE/model-server/requests.log"'
+check_json "tui model changed selection and key" "$CASE/data/config.json" 'd["agents"]["defaults"]["model"]=="qwen3-8b" and d["agents"]["defaults"]["provider"]=="local" and d["providers"]["local"]["apiKey"]=="'"$TUI_SECRET"'"'
+check "tui model step ran and report shows model" 'grep -q "执行：model" "$OUT" && grep -q "配置模型 → local / qwen3-8b" "$OUT" && grep -q -- "- model：done" "$(report_of)" && grep -q "provider：local" "$(report_of)" && grep -q "model：qwen3-8b" "$(report_of)"'
+check "tui model key not echoed" '! grep -qF "$TUI_SECRET" "$OUT" && ! grep -qF "$TUI_SECRET" "$CASE/install.log" && ! grep -qF "$TUI_SECRET" "$(report_of)"'
+stop_model_server
+
+# 11. fetch error (HTTP 500) shows a Chinese error and the retry menu; retry succeeds.
+reset_case tui-model-retry
+export FAKE_HEALTH_ALWAYS=1
+start_model_server "$CASE/model-server" 200 '{"data":[{"id":"qwen3-8b"},{"id":"qwen3-32b"}]}' 500
+write_input "" "1" "$CASE/prefix" "$CASE/data" 18911 18912 "$MODEL_URL" "" "1" "1"
+check "tui model retry install exits 0" '[ "$(run_wiz_ui text "$CASE/in.txt" --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18911 --ws-port 18912 --report-dir "$CASE/report")" = 0 ]'
+check "tui model shows Chinese fetch error and choices" 'grep -q "获取模型列表失败" "$OUT" && grep -q "模型服务返回错误（HTTP 500）" "$OUT" && grep -q "重试" "$OUT" && grep -q "手动输入模型名（非必填）" "$OUT" && grep -q "暂不配置" "$OUT"'
+check_json "tui model retry wrote selection" "$CASE/data/config.json" 'd["agents"]["defaults"]["model"]=="qwen3-8b" and d["agents"]["defaults"]["provider"]=="custom-127-0-0-1" and "apiKey" not in d["providers"]["custom-127-0-0-1"]'
+stop_model_server
+
+# 12. empty model list falls back to a manually typed model name.
+reset_case tui-model-manual
+export FAKE_HEALTH_ALWAYS=1
+start_model_server "$CASE/model-server" 200 '{"data":[]}'
+write_input "" "1" "$CASE/prefix" "$CASE/data" 18921 18922 "$MODEL_URL" "" "2" "manual-model"
+check "tui model manual install exits 0" '[ "$(run_wiz_ui text "$CASE/in.txt" --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18921 --ws-port 18922 --report-dir "$CASE/report")" = 0 ]'
+check "tui model empty list is reported in Chinese" 'grep -q "模型列表为空" "$OUT" && grep -q "手动输入模型名（非必填）" "$OUT"'
+check_json "tui model manual name written" "$CASE/data/config.json" 'd["agents"]["defaults"]["model"]=="manual-model" and d["agents"]["defaults"]["provider"]=="custom-127-0-0-1"'
+stop_model_server
+
+# 13. no python3: tell the user and skip the model screen without blocking.
+reset_case tui-model-no-python
+export FAKE_HEALTH_ALWAYS=1
+write_input "" "1" "$CASE/prefix" "$CASE/data" 18931 18932
+check "tui model without python3 exits 0" '(
+  PATH="$NO_PY"
+  [ "$(run_wiz_ui text "$CASE/in.txt" --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18931 --ws-port 18932 --report-dir "$CASE/report")" = 0 ]
+)'
+check "tui model without python3 says so and skips" 'grep -q "未检测到 python3" "$OUT" && grep -q "已跳过模型配置" "$OUT" && ! grep -q "执行：model" "$OUT"'
+check_json "tui model without python3 wrote no model" "$CASE/data/config.json" '"modelPresets" not in d and "providers" not in d'
+
+# 14. stubbed whiptail: --passwordbox is used, the menu args list models and
+# fallbacks, the detected URL is the inputbox default, and a blank key is kept.
+reset_case tui-model-whiptail
+export FAKE_HEALTH_ALWAYS=1
+mkdir -p "$CASE/data"
+start_model_server "$CASE/model-server" 200 '{"data":[{"id":"qwen3-8b"},{"id":"qwen3-32b"}]}'
+cat > "$CASE/data/config.json" <<JSON
+{"providers":{"local":{"displayName":"Local","apiBase":"$MODEL_URL","apiKey":"existing-key"}},"modelPresets":{"qwen3-32b":{"model":"qwen3-32b","provider":"local"}},"agents":{"defaults":{"modelPreset":"qwen3-32b","model":"qwen3-32b","provider":"local"}}}
+JSON
+write_input
+export WHIPTAIL_LOG="$CASE/whiptail.log" WHIPTAIL_QUEUE="$CASE/whiptail.queue"
+printf '%s\n' continue main "$CASE/prefix" "$CASE/data" 18941 18942 "" "" m1 > "$WHIPTAIL_QUEUE"
+check "tui whiptail install exits 0" '[ "$(run_wiz_ui whiptail "$CASE/in.txt" --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18941 --ws-port 18942 --report-dir "$CASE/report")" = 0 ]'
+check "tui whiptail uses --passwordbox" 'grep -q -- "--passwordbox" "$WHIPTAIL_LOG" && grep -q "API Key（可选）" "$WHIPTAIL_LOG"'
+check "tui whiptail menu lists models and fallbacks" 'grep -q -- "--menu" "$WHIPTAIL_LOG" && grep -q "qwen3-32b（已有默认）" "$WHIPTAIL_LOG" && grep -q "qwen3-8b" "$WHIPTAIL_LOG" && grep -q "手动输入模型名" "$WHIPTAIL_LOG" && grep -q "暂不配置" "$WHIPTAIL_LOG"'
+check "tui whiptail inputbox prefills detected url" 'grep -q -- "--inputbox" "$WHIPTAIL_LOG" && grep -qF "$MODEL_URL" "$WHIPTAIL_LOG"'
+check_json "tui whiptail keeps existing key and choice" "$CASE/data/config.json" 'd["providers"]["local"]["apiKey"]=="existing-key" and d["agents"]["defaults"]["model"]=="qwen3-32b"'
+check "tui whiptail no key echoed" '! grep -qF "existing-key" "$WHIPTAIL_LOG" && ! grep -qF "existing-key" "$OUT"'
+stop_model_server
+
+# 15. not installing the main component: no model screen at all.
+reset_case tui-model-not-main
+export FAKE_HEALTH_ALWAYS=1
+mkdir -p "$CASE/tts"; : > "$CASE/tts/ecosystem.tts.config.js"
+write_input
+export WHIPTAIL_LOG="$CASE/whiptail.log" WHIPTAIL_QUEUE="$CASE/whiptail.queue"
+printf '%s\n' continue tts "$CASE/prefix" "$CASE/tts" 18091 > "$WHIPTAIL_QUEUE"
+check "tui tts-only install exits 0" '[ "$(run_wiz_ui whiptail "$CASE/in.txt" --prefix "$CASE/prefix" --report-dir "$CASE/report")" = 0 ]'
+check "tui tts-only has no model screen" '! grep -q -- "--passwordbox" "$WHIPTAIL_LOG" && ! grep -q "模型服务 URL" "$OUT" && ! grep -q "配置模型" "$OUT"'
+
+# 16. no TTY without --yes: non-interactive model defaults, no prompts.
+reset_case tui-model-no-tty
+export FAKE_HEALTH_ALWAYS=1
+mkdir -p "$CASE/data"
+cat > "$CASE/data/config.json" <<'JSON'
+{"providers":{"local":{"displayName":"Local","apiBase":"http://127.0.0.1:19000/v1","apiKey":"existing-key"}},"modelPresets":{"qwen3-32b":{"model":"qwen3-32b","provider":"local"}},"agents":{"defaults":{"modelPreset":"qwen3-32b","model":"qwen3-32b","provider":"local"}}}
+JSON
+check "no-tty model install exits 0" '[ "$(run_wiz --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18951 --ws-port 18952 --report-dir "$CASE/report")" = 0 ]'
+check "no-tty plan shows detected model and no prompts" 'grep -q "配置模型 → local / qwen3-32b" "$OUT" && ! grep -q "模型服务 URL" "$OUT" && ! grep -q "API Key（可选）" "$OUT"'
+check_json "no-tty kept detected model and key" "$CASE/data/config.json" 'd["providers"]["local"]["apiKey"]=="existing-key" and d["agents"]["defaults"]["model"]=="qwen3-32b"'
+check "no-tty report shows model" 'grep -q "provider：local" "$(report_of)" && grep -q "model：qwen3-32b" "$(report_of)"'
+
+# 17. --yes with only a URL is treated as unconfigured and does not fail.
+reset_case model-url-only
+export FAKE_HEALTH_ALWAYS=1
+check "url-only install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18961 --ws-port 18962 --model-api-base "http://127.0.0.1:18000/v1" --report-dir "$CASE/report")" = 0 ]'
+check "url-only plan says unconfigured and skips model" 'grep -q "模型：未配置模型" "$OUT" && ! grep -q "执行：model" "$OUT" && grep -q "未配置模型" "$(report_of)"'
+check_json "url-only wrote no model fields" "$CASE/data/config.json" '"modelPresets" not in d and "providers" not in d'
+
+# 18. blank URL means "do not configure" and still installs.
+reset_case tui-model-url-blank
+export FAKE_HEALTH_ALWAYS=1
+write_input "" "1" "$CASE/prefix" "$CASE/data" 18971 18972 ""
+check "tui blank url install exits 0" '[ "$(run_wiz_ui text "$CASE/in.txt" --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18971 --ws-port 18972 --report-dir "$CASE/report")" = 0 ]'
+check "tui blank url skips model" 'grep -q "模型：未配置模型" "$OUT" && ! grep -q "执行：model" "$OUT" && grep -q "未配置模型" "$(report_of)"'
+check_json "tui blank url wrote no model" "$CASE/data/config.json" '"modelPresets" not in d and "providers" not in d'
+
+# 19. empty list + "暂不配置" continues without a model step.
+reset_case tui-model-skip
+export FAKE_HEALTH_ALWAYS=1
+start_model_server "$CASE/model-server" 200 '{"data":[]}'
+write_input "" "1" "$CASE/prefix" "$CASE/data" 18981 18982 "$MODEL_URL" "" "3"
+check "tui empty list skip exits 0" '[ "$(run_wiz_ui text "$CASE/in.txt" --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18981 --ws-port 18982 --report-dir "$CASE/report")" = 0 ]'
+check "tui empty list skip continues without model" 'grep -q "模型列表为空" "$OUT" && grep -q "暂不配置" "$OUT" && ! grep -q "执行：model" "$OUT" && grep -q "未配置模型" "$(report_of)"'
+check_json "tui empty list skip wrote no model" "$CASE/data/config.json" '"modelPresets" not in d and "providers" not in d'
+stop_model_server
+
+
+# 20. structural guards: line count and single shared implementation
 WIZ_LINES="$(wc -l < "$WIZ" | tr -d ' ')"
 if [ "$WIZ_LINES" -le 2000 ]; then
   ok "install-stack.sh line guard ($WIZ_LINES <= 2000)"
@@ -1465,6 +1686,9 @@ check "scripts never read or echo the model API key" '! grep -qF "NANOBOT_MODEL_
 check "driver stays protocol v1" 'grep -q "^DRIVER_PROTOCOL_VERSION=1$" "$REPO/packaging/install-stack-driver.sh"'
 check "protocol fixture covers model fields" 'grep -Fq "\"model_api_base\"" "$FIXTURE" && grep -Fq "\"model_id\"" "$FIXTURE" && grep -Fq "\"model_source\"" "$FIXTURE" && grep -Fq "\"id\":\"model\"" "$FIXTURE" && grep -Fq "\"model\":{\"configured\":true" "$FIXTURE"'
 check "protocol fixture keeps v1 and known event types" 'python3 -c "import json,sys; rows=[json.loads(l) for l in open(sys.argv[1], encoding=\"utf-8\") if l.strip()]; known={\"hello\",\"items\",\"components\",\"defaults\",\"field\",\"plan\",\"step\",\"log\",\"result\",\"end\"}; sys.exit(0 if rows and all(r.get(\"v\")==1 and r.get(\"type\") in known for r in rows) else 1)" "$FIXTURE"'
+check "model TUI screen is a sourced module" '[ -f "$MODEL_UI" ] && grep -qF "install-stack-model-ui.sh" "$WIZ"'
+check "model TUI never echoes the key" 'grep -q -- "--passwordbox" "$MODEL_UI" && grep -q "read -rs" "$MODEL_UI" && ! grep -qE "(say|log).*NANOBOT_MODEL_API_KEY" "$MODEL_UI"'
+check "model TUI delegates fetch to the shared module" 'grep -qF "model_config.py\" fetch" "$MODEL_UI" && ! grep -nE "urllib|http\.client|requests\.|json\.dump" "$MODEL_UI"'
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"
