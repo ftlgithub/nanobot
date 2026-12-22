@@ -370,6 +370,9 @@ class WebUICommandRouter:
                 return
             await self._workspaces.stage_scope(new_id, scope)
             self._transport.webui_attach(connection, new_id)
+            user_id = envelope.get("user_id")
+            if isinstance(user_id, str) and user_id:
+                self.gateway.user_sessions.associate(user_id, webui_session_key(new_id))
             await self._transport.webui_send_event(
                 connection,
                 "attached",

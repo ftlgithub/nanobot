@@ -11,6 +11,7 @@ from nanobot.channels.websocket.attachment_http import AttachmentHTTP
 from nanobot.channels.websocket.attachment_store import AttachmentStore
 from nanobot.config.loader import get_config_path
 from nanobot.config.paths import get_media_dir
+from nanobot.fork.user_session import get_instance as get_user_session_map
 from nanobot.webui.automation_routes import WebUIAutomationRoutes
 from nanobot.webui.gateway_endpoint import WebUIGatewayEndpoint
 from nanobot.webui.gateway_tokens import GatewayTokenStore
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
     from nanobot.bus.queue import MessageBus
     from nanobot.channels.websocket.runtime import WebSocketConfig
     from nanobot.cron.service import CronService
+    from nanobot.fork.user_session import UserSessionMap
     from nanobot.session.manager import SessionManager
     from nanobot.triggers.local_store import LocalTriggerStore
 
@@ -40,6 +42,7 @@ class GatewayServices:
     endpoint: WebUIGatewayEndpoint
     settings: WebUISettingsServices
     tokens: GatewayTokenStore
+    user_sessions: UserSessionMap
     media: WebUIMediaGateway
     uploads: AttachmentHTTP
     ingress: WebUIIngressPolicy
@@ -93,6 +96,7 @@ def build_gateway_services(
         refresh_runtime_config=refresh_runtime_config,
     )
     tokens = GatewayTokenStore()
+    user_sessions = get_user_session_map(settings.config.path.parent)
     ingress = DEFAULT_WEBUI_INGRESS_POLICY
     minimum_frame_bytes = ingress.minimum_full_policy_frame_bytes()
     if config.max_message_bytes < minimum_frame_bytes:
@@ -131,6 +135,7 @@ def build_gateway_services(
         runtime_capabilities_overrides=runtime_capabilities_overrides,
         bus=bus,
         tokens=tokens,
+        user_sessions=user_sessions,
         media=media,
         ingress=ingress,
         workspaces=workspaces,
@@ -164,6 +169,7 @@ def build_gateway_services(
         endpoint=endpoint,
         settings=settings,
         tokens=tokens,
+        user_sessions=user_sessions,
         media=media,
         uploads=uploads,
         ingress=ingress,
