@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/02-gateway-isolation-hooks
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/20（head `03fdd1144`，base `sync/v0.4.2`）
@@ -85,7 +85,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done
 - 结论：PASS（full）9/9；独立探针 37/37（head 与试并同绿）、反证 ×3 承重（过滤 8 红 / associate 10 红 / dissociate 1 红）、focused 15/15、`tests/webui` 1081 passed / 1 skipped
 - 证据：head `03fdd1144`；详见上方 `## QA Evidence` 与 `evidence/qa-nb-usi02-03fdd1144/SUMMARY.md`
 - 风险点：`user_id` 非安全边界 + legacy 可见；陈旧映射键待 03 GC；草稿删除解映射（Nit）；无 CI；本机无 ruff
@@ -103,3 +103,7 @@ risks: tests that build gateways without config_path now instantiate UserSession
 questions: none
 tdd: red→green per behavior via public gateway HTTP/WS seams — new_chat map test failed with missing map file then passed after assembly injection + associate; filter tests failed returning all three sessions then passed after _sessions_list_payload filter; delete cleanup failed retaining key then passed after dissociate; unpersisted mapped draft delete failed retaining key then passed after deleted-flag dissociate; temporary-chat and data_dir-isolation tests added as regression guards
 design-delta: Design is n/a per ticket; implemented only listed modules (gateway_services.py, ws_http.py, inbound_commands.py, new tests/webui/test_user_session_isolation.py), no new dependencies, no fork_chat/GC/docs changes
+
+## Outcome
+
+MR !20 merged by merge-butler at e083326; tests: bash packaging/tests/install-stack.test.sh PASS
