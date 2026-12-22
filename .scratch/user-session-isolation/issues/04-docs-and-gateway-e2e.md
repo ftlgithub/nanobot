@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/04-docs-and-gateway-e2e
 
-> ✅
-**Status:** review-approved
+> 🚀
+**Status:** ready-to-merge
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/24 (head 936ca3339, base sync/v0.4.2；7 文件 +472/−8)
@@ -51,16 +51,37 @@
 - 复测：独立 worktree `pytest tests/webui/test_user_session_isolation.py -q` → 27 passed / 12.37s；反证 ×2 承重（去 hook 标记→计数恰 1 红；去过滤→隔离+单路径恰 2 红，恢复复绿）
 - QA 建议：full（非测试 6 文件，文档契约与真实网关 e2e）
 
+## QA Evidence
+
+- run 1797924316 · head `936ca3339` · 2026-12-22 15:45 · PR #24
+
+**结论：** PASS_WITH_RISK
+**范围：** full（`qa-tier.sh suggest` → T1（review_suggest=full、非测试 6 文件 46 行超阈值）；交接 `- QA: full` 只升不降取 full；3600s 预算 elapsed 376s，未升档）
+
+| # | 验收标准 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 文档清过期表述；行为契约写明 legacy 可见、`user_id` 非安全边界、瞬态会话、单一过滤路径、迁移/GC 语义 | ✅ | 探针 G3 无过期表述；`docs/fork-integration.md:116-140` 逐条 vs 代码（new_chat 仅非空 str、fork 取源 owner、delete 仅 `deleted`、filter 单路、temp 不映射、GC 顺序、边界声明）；`GLOSSARY.md` 新增「会话归属（网关）」 |
+| 2 | hook 清单含新挂点且计数与实际一致（修复 13/12），失败信息可行动 | ✅ | G1/G2：文档两处 18 = 实际 `git grep FORK-HOOK:` 18；5 个新 hook 逐一对上文件/锚点；CP-A 删 1 行标记 → 文档断言恰 1 红，信息含 `declares [18, 18] ... counts 17` 与修正指引 |
+| 3 | 两用户 WS `new_chat` 后互不可见、各见 legacy | ✅ | 独立探针 A1–A7（真实网关、真 WS/HTTP）；仓内 `test_real_gateway_isolates_two_users_and_lists_everything_without_user_id` |
+| 4 | `fork_chat` 继承源 owner；无映射源 fork 仍 legacy | ✅ | 探针 B1–B3：B 从 A 的会话 fork → 归 A、B 不可见；legacy 源 fork 双方可见且无映射；`test_real_gateway_fork_inherits_source_owner_not_requester` |
+| 5 | 删除后映射清理，不带 `user_id` 的 WebUI 仍返回全部 | ✅ | 探针 C1–C4：`deleted=true`、映射无该键、owner 列表消失、全量列表仍完整；`test_real_gateway_delete_clears_mapping_and_keeps_webui_list_complete` |
+| 6 | 带 `user_id` 的瞬态会话 `temporary=true`、不建映射、两种列表均不返回 | ✅ | 探针 D1–D4；`test_real_gateway_temporary_chat_is_unlisted_and_unmapped` |
+| 7 | 过滤只在 `/api/sessions` 列表构造单一路径，无分页/automation 旁路 | ✅ | F1–F3：`ws_http.py` 的 `list_webui_sessions(`/`filter_sessions(` 各 1 处且后者在 `_sessions_list_payload` 内，snapshot/allocated 两分支共用；A5 `limit` 同集；`test_session_list_filter_has_a_single_wired_path` |
+| 8 | e2e 全在临时 data_dir/HOME，不碰真实 `~/.nanobot`；相关 pytest 全绿 | ✅ | 探针与仓内 e2e 均临时 HOME/config/sessions；真实 `~/.nanobot/webui/user_session_map.json` mtime 12:13 未变、无新文件；聚焦 27 passed、`tests/webui`+`tests/fork` 1150 passed/1 skipped；合并树 `f3dd61101` 27 passed |
+
+**补充核验：** 启动 GC 实测保留现存+归档映射、清陈旧键（探针 E1–E4）；旧映射一次性迁移、旧文件字节不变、已有新文件不再回灌（H1–H3）；`git merge-tree origin/sync/v0.4.2 pr/24` 无冲突（tree `c700e9142`），真实合并 `f3dd61101` 后聚焦全绿、hook 仍 18。CP-B 短路 `if user_id:` → 本票测试 12 failed/15 passed、独立探针 27/31（A1/A2/A5/B2），恢复后全绿。
+
+**证据：** `~/.orca/bots/qa-butler/evidence/nanobot-usi04-936ca3339/`（`SUMMARY.md`、`probe_usi04.py`、`probe-head.log` 31/31、`probe-cpB.log`、`focused-head.log`、`webui-fork-head.log`、`focused-merge.log`、`cpA-hookcount.log`、`tier-suggest.txt`、`budget-*.txt`、`pr24-docs-prod.diff`）。
+
+**遗留风险（非阻塞 P3）：** ① 迁移源文档写作 `~/.nanobot/workspace/...`，实现用当前实例 home（`get_home_path()`），自定义 `--home` 实例实际读 `<home>/workspace/...`；② `_e2e_free_port()` 理论 TOCTOU（测试侧）；③ 文档断言 shell 调 `git grep`，需 git checkout 内运行；④ 生产侧 6 行 `FORK-HOOK:` 标记注释超出票面模块清单（仅注释、无行为）；⑤ 仓库无 CI（checks 0），mergeable 以 merge-tree + 真实合并替代。
+
 ## 交接
-- 阶段：review → qa
-- MR：https://github.com/ftlgithub/nanobot/pull/24（head `936ca3339`，base `sync/v0.4.2` @ `04199021f`）；OPEN / MERGEABLE / CLEAN，review threads 0
-- 改动面：`docs/fork-integration.md`（映射模块、5 个新挂点、隔离契约、hook 清单与计数）、`GLOSSARY.md`（会话归属术语）、`tests/webui/test_user_session_isolation.py`（真实网关跨用户 e2e + hook 计数断言，+434）；7 文件 +472/−8
-- 越界说明（review 关注）：为让 `git grep "FORK-HOOK:"` 计数真实，在 `nanobot/webui/{inbound_commands,ws_http,forking}.py` 与 `nanobot/cli/gateway_runtime.py` 各加 1 行 `FORK-HOOK:` 标记注释（共 +6 行，无逻辑改动），超出票面 `**模块:**` 的 doc/test 清单，属 hook 清单可见性所需
-- 验收：8/8 逐条自检通过（见 Worker Report acceptance）
-- 测试：聚焦 45 passed/1 skipped；`tests/webui`+`tests/fork` 1150 passed/1 skipped；全量 11413 passed / 8 failed / 8 errors，失败集在 base `04199021f` 同样复现（缺 telegram/slack/matrix 依赖、TUI wheel `.gitkeep` 产物、时序/顺序敏感用例），非本票引入
-- 已知未覆盖：doc 断言靠 shell 调 `git grep`，需在 git checkout 内运行；生产侧 6 行标记注释无独立断言（由 hook 计数断言间接覆盖）
-- 依赖：本票依赖 02、03 均已 done（03 的 PR #21 已合并）
-- QA: full
+- 阶段：qa → merge
+- MR：https://github.com/ftlgithub/nanobot/pull/24（head `936ca3339`，base `sync/v0.4.2`）；OPEN / MERGEABLE / CLEAN，review threads 0，checks 0（无 CI）
+- QA：**PASS_WITH_RISK（full）8/8**；独立探针 31/31（真实网关两用户/ fork /删除/瞬态/GC/迁移/单路径/hook 计数）、聚焦 27 passed、`tests/webui`+`tests/fork` 1150 passed/1 skipped、合并树 27 passed
+- 反证：删 1 行 `FORK-HOOK:` → 计数断言恰 1 红；短路列表过滤 → 本票测试 12 红 + 探针 4 红；均恢复复绿
+- 遗留风险：见 `## QA Evidence` 的 P3 五条（文档迁移路径措辞、测试端口 TOCTOU、doc 断言依赖 git、6 行标记注释越界、无 CI）
+- 证据：`~/.orca/bots/qa-butler/evidence/nanobot-usi04-936ca3339/SUMMARY.md`
 
 ## Worker Report
 
