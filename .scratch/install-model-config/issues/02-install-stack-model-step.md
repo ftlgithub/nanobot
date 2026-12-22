@@ -16,16 +16,16 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/18 head `742e938b7`（base `sync/v0.4.2`）
 
-- [ ] `--model-api-base` / `--model-id` 与 `NANOBOT_MODEL_API_KEY` 驱动安装写入：生成/更新目标 `config.json` 的 `providers`/`modelPresets`/`agents.defaults`；留空 key 保留已有 `apiKey`，非空 key 写入；写入先备份、内容相同不写（重复安装幂等）。
-- [ ] 已有配置自动复用：未显式传参时按 `data_dir/config.json` 优先、其次 `~/.nanobot/config.json` 取活跃 provider + model 与 URL；`defaults` 事件体现 `model_api_base`、`model_id`、`model_source`。
-- [ ] `build_steps` 在 `main config` 后、`gateway` 前加入 `model` 步；未配置模型时不加入且不阻塞后续步骤，报告标注「未配置模型」；模型写入失败时该步为 failed 并遵循现有重试/跳过/中止；无 python3 时跳过并标注。
-- [ ] `write_report` 新增「模型配置」段（provider/preset/model/apiBase/配置文件或未配置提示），报告与日志不出现 API Key 明文。
-- [ ] 驱动 `validate` 对 `model_api_base` 非法 URL 返回 `ok=false` 与中文原因，空值合法；`plan`/`step` 含 `model` 步；`result.model` 字段齐全且 `configured=false` 时不含假值。
-- [ ] 协议 v1 兼容：不新增事件类型、不升版本；`packaging/webui/tests/fixtures/protocol-v1.jsonl` 覆盖新增字段；旧字段与既有驱动测试不回归。
-- [ ] 结构/行数断言：`packaging/install-stack.sh` 总行数 ≤ 2000 行（超限时把逻辑移入共享模块或独立文件）；`model` 步只通过 `webui/model_config.py` 子命令完成检测/拉取/合并写入，脚本内无内联 HTTP 拉取或 config 合并逻辑（测试/静态扫描断言，失败信息写清如何改）。
-- [ ] `packaging/tests/install-stack.test.sh` 覆盖：显式参数写入、环境变量 key 不入 argv/日志/stderr、已有配置复用、合并保留既有字段、备份与幂等、非法 URL 校验、未配置不阻塞、报告段、无 python3 降级、TUI/`--yes` 既有非模型输出不回归；全套测试绿，无新依赖。
+- [x] `--model-api-base` / `--model-id` 与 `NANOBOT_MODEL_API_KEY` 驱动安装写入：生成/更新目标 `config.json` 的 `providers`/`modelPresets`/`agents.defaults`；留空 key 保留已有 `apiKey`，非空 key 写入；写入先备份、内容相同不写（重复安装幂等）。
+- [x] 已有配置自动复用：未显式传参时按 `data_dir/config.json` 优先、其次 `~/.nanobot/config.json` 取活跃 provider + model 与 URL；`defaults` 事件体现 `model_api_base`、`model_id`、`model_source`。
+- [x] `build_steps` 在 `main config` 后、`gateway` 前加入 `model` 步；未配置模型时不加入且不阻塞后续步骤，报告标注「未配置模型」；模型写入失败时该步为 failed 并遵循现有重试/跳过/中止；无 python3 时跳过并标注。
+- [x] `write_report` 新增「模型配置」段（provider/preset/model/apiBase/配置文件或未配置提示），报告与日志不出现 API Key 明文。
+- [x] 驱动 `validate` 对 `model_api_base` 非法 URL 返回 `ok=false` 与中文原因，空值合法；`plan`/`step` 含 `model` 步；`result.model` 字段齐全且 `configured=false` 时不含假值。
+- [x] 协议 v1 兼容：不新增事件类型、不升版本；`packaging/webui/tests/fixtures/protocol-v1.jsonl` 覆盖新增字段；旧字段与既有驱动测试不回归。
+- [x] 结构/行数断言：`packaging/install-stack.sh` 总行数 ≤ 2000 行（超限时把逻辑移入共享模块或独立文件）；`model` 步只通过 `webui/model_config.py` 子命令完成检测/拉取/合并写入，脚本内无内联 HTTP 拉取或 config 合并逻辑（测试/静态扫描断言，失败信息写清如何改）。
+- [x] `packaging/tests/install-stack.test.sh` 覆盖：显式参数写入、环境变量 key 不入 argv/日志/stderr、已有配置复用、合并保留既有字段、备份与幂等、非法 URL 校验、未配置不阻塞、报告段、无 python3 降级、TUI/`--yes` 既有非模型输出不回归；全套测试绿，无新依赖。
 
 **Part of:** `.scratch/install-model-config/spec.md`
 
@@ -44,4 +44,21 @@
 
 ## 交接
 
-（由接手 Bot 填写）
+- 阶段：worker done → in-review（MONITOR 收口）
+- 结论：安装编排/驱动模型配置已推送 `feat/02-install-stack-model-step`；`bash packaging/tests/install-stack.test.sh` PASS=304 FAIL=0、webui `test_*.py` 84 OK、`node --test packaging/webui/tests/test_state.mjs` 44 pass 44 fail 0；票面 8 项验收全部覆盖
+- head：`742e938b7`（PR #18，base `sync/v0.4.2`）
+- MR：https://github.com/ftlgithub/nanobot/pull/18
+- 给 review-butler：`install-stack.sh` 现 1995 行（≤2000 护栏，测试含行数/无内联 fetch-merge 静态断言）；模型检测/拉取/合并委托 `webui/model_config.py`；key 仅经 `NANOBOT_MODEL_API_KEY` 环境变量由共享模块读取
+- 链接：https://github.com/ftlgithub/nanobot/pull/18 / spec `.scratch/install-model-config/spec.md`
+
+## Worker Report
+
+status: done
+branch: feat/02-install-stack-model-step @ 742e938b7
+mr: https://github.com/ftlgithub/nanobot/pull/18
+tests: bash packaging/tests/install-stack.test.sh -> PASS=304 FAIL=0; python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py' -> Ran 84 tests OK; node --test packaging/webui/tests/test_state.mjs -> tests 44 pass 44 fail 0
+acceptance: 票面勾选项全部覆盖并通过（显式参数/环境变量 key 写入与留空保留、已有配置 data_dir 优先/home 回退复用与 defaults 字段、main config 后 gateway 前 model 步、write_report 模型配置段、validate/plan/step/result.model 与协议 v1 兼容、≤2000 行与无内联 fetch/merge 静态断言、install-stack.test.sh 全场景覆盖）
+risks: 无新增依赖；install-stack.sh 为 1995 行贴近 2000 行上限，后续票新增逻辑应继续放共享模块或独立文件；检测/写入用 python3 -B 避免 HOME 缓存写入保持 driver detect/validate 只读；API Key 仅经环境变量由共享模块读取（脚本/驱动不引用该变量名，测试静态+运行时断言无明文）
+questions: 无
+tdd: 测试入口 bash packaging/tests/install-stack.test.sh + packaging/webui/tests/fixtures/protocol-v1.jsonl；扩展测试后首次运行 8 FAIL（model_parse 布尔值解析崩溃导致 defaults/result.model 为空、显式首跑受既有 fail_once 泄漏影响、abort 竞态、无 python3 断言方式），修复后连续两次 PASS=304 FAIL=0；webui test_*.py 84 OK、node test_state.mjs 44 pass 不回归
+design-delta: n/a（票面 Design: n/a）
