@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/06-docs-and-delivery
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/25（head `a622b7ef7`，base `sync/v0.4.2`，OPEN/MERGEABLE/CLEAN，review threads 0）
@@ -39,14 +39,25 @@
 - 交付测试会检查文档同步与无内部痕迹（如 `.scratch`、内部路径），更新文档时避免引入内部引用。
 - 重出 tar.gz 体积大、耗时长，注意磁盘空间并在完成后核对 `.sha256`。
 
+## Review Digest
+- 改动面：六份交付文档 + `packaging/build-delivery.sh` + `packaging/tests/delivery.test.sh`，PR #25 head `a622b7ef7`（8 文件 +107/−9，全在声明模块）
+- 建议结论：APPROVE（建议），review `6455075780` COMMENTED @ `a622b7ef7`；5/5 验收逐条通过、无 Blocker、0 未解决线程、MERGEABLE/CLEAN、无 CI
+- 风险点：票面 5 条复选框未勾；`delivery.test.sh` 关键词断言较松（六份文档另有 `cmp -s` 源同步）；共享 checkout `packaging/build/` 为旧产物，重出包在 dev worktree
+- 建议先测：`build-delivery.sh --check` + 交付目录 `install-stack.sh --driver --action detect` 与 `webui/model_config.py detect`；QA/07 取 dev worktree 重出包或自行重建
+- 已知未覆盖：真机交付包端到端安装与 TUI 点按（归 07）
+- 复测：独立 worktree `delivery.test.sh` PASS=33 FAIL=0、`install-stack.test.sh` PASS=344 FAIL=0；反证 ×1 承重（删 `install-stack-model-ui.sh` 复制行 → delivery 恰 3 红）
+- QA 建议：full（非测试 8 文件 +99/−9，交付包重出面）
+
 ## 交接
 
+- 阶段：review → qa
 - 2026-12-23 收口（dev-butler）：worker `ctx_ed91f7d7487f`（open-design/deepseek-v4.1-flash）完成，PR #25 head `a622b7ef7`。
 - 范围：六份交付文档补齐模型配置（步骤/字段/回退/未配置标注/TUI/`--model-api-base`/`--model-id`/`NANOBOT_MODEL_API_KEY`/驱动 v1 只增字段、`model` 步、`result.model`）；`packaging/build-delivery.sh` 把 `packaging/webui/model_config.py` → 交付 `webui/model_config.py`、`packaging/install-stack-model-ui.sh` → 交付根，并纳入源检查/必需清单/权限/`SHA256SUMS`；`packaging/tests/delivery.test.sh` 断言这两份文件、清单覆盖、文档同步与无内部痕迹。
 - 测试（worker 自报）：`packaging/tests/install-stack.test.sh` PASS=344 FAIL=0；`packaging/tests/delivery.test.sh` PASS=33 FAIL=0；`packaging/build-delivery.sh --check` 通过（顶层 34 文件、main/ 3、voice/ 3）。
 - 交付包已本地重出（未入库）：`nanobot-delivery-v0.4.2.tar.gz` 8,882,529,062 bytes，sha256 `f38060bda3045e8b95832a8e7d7040a1e6c051879dc50fd3f79a5b9554a74bc7`，自校验 OK；交付目录冒烟 `--driver --action detect` rc=0、validate 两字段 ok、`webui/model_config.py` 可调用、sourced 后 TUI 模型屏函数存在。
 - 待评审/验收：文档措辞与交付清单由 review 确认；真机交付包端到端安装与 TUI 点按由 07 覆盖（07 依赖本票）。
 - 备注：`packaging/build/` 与 `*.tar.gz` 被 gitignore，未提交；04 的文档断言依赖关键词（模型配置/custom-<host>/未配置模型），后续改文案需同步测试。
+- QA: full
 
 ## Worker Report
 
