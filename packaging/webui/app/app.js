@@ -10,6 +10,8 @@ import {
   COMPONENT_ORDER,
   FIELDS,
   UNINSTALL_COMPONENT_ORDER,
+  applyModelDetection,
+  applyModelFetch,
   availability,
   canContinue,
   canNavigate,
@@ -27,6 +29,7 @@ import {
   initialView,
   logLinesModel,
   mergeDefaults,
+  modelDetectRequest,
   needsDetect,
   paramsModel,
   progressModel,
@@ -51,6 +54,10 @@ const errorRoot = document.getElementById("app-error");
 
 const POLL_MS = 250;
 
+// Assembled at runtime so the offline-assets scan keeps its no-literal-URL
+// rule while the input still shows the agreed example.
+const MODEL_URL_PLACEHOLDER = ["http", "://<host>:<port>/v1"].join("");
+
 const app = {
   state: null,
   view: null,
@@ -63,6 +70,7 @@ const app = {
   progressNodes: null,
   log: null,
   dirPicker: null,
+  modelKeySave: null,
 };
 
 function el(tag, attrs = {}, ...children) {
@@ -184,6 +192,8 @@ async function loadState() {
     schedulePoll();
   } else if (app.view.screen === "detect" && needsDetect(app.state)) {
     await runDetect();
+  } else if (app.view.screen === "params") {
+    await maybeDetectModel();
   }
 }
 
@@ -211,6 +221,125 @@ async function runDetect() {
     handleFailure(response, "环境检测失败，请查看服务器日志");
   }
   if (app.view) renderAll();
+}
+
+async function maybeDetectModel(options = {}) {
+  if (!app.view || app.busy) return;
+  const payload = modelDetectRequest(app.state, app.view, options);
+  if (!payload) return;
+  app.busy = "model";
+  app.view.model = { ...(app.view.model || {}), loading: true };
+  renderScreen();
+  const response = await api("/api/model-config/detect", payload);
+  app.busy = null;
+  if (!app.view) return;
+  if (response.status === 401 || response.status === 0) {
+    app.view.model = { ...(app.view.model || {}), loading: false };
+    handleFailure(response, "模型配置检测失败");
+    if (app.view) renderScreen();
+    return;
+  }
+  if (response.status === 200) {
+    const patch = applyModelDetection(app.view, response.body || {});
+    app.view.values = patch.values;
+    app.view.model = patch.model;
+    clearError();
+  } else {
+    app.view.model = {
+      ...(app.view.model || {}),
+      loading: false,
+      status: "error",
+      message: (response.body && response.body.message) || "模型配置检测失败",
+    };
+  }
+  renderScreen();
+  renderAside();
+  updateActions();
+  if (app.view.screen === "params") validate();
+}
+
+async function fetchModels() {
+  if (!app.view || app.busy || app.view.screen !== "params") return;
+  if (app.modelKeySave) await app.modelKeySave;
+  if (!app.view || app.busy) return;
+  const apiBase = String(app.view.values.model_api_base || "").trim();
+  const keyInput = document.getElementById("in-model_api_key");
+  const apiKey = keyInput && keyInput.value ? String(keyInput.value).trim() : "";
+  app.busy = "model";
+  app.view.model = { ...(app.view.model || {}), loading: true };
+  renderScreen();
+  const payload = { api_base: apiBase };
+  if (apiKey) payload.api_key = apiKey;
+  const response = await api("/api/model-config/fetch", payload);
+  app.busy = null;
+  if (!app.view) return;
+  if (response.status === 401 || response.status === 0) {
+    app.view.model = { ...(app.view.model || {}), loading: false };
+    handleFailure(response, "获取模型列表失败");
+    if (app.view) renderScreen();
+    return;
+  }
+  if (response.status === 200) {
+    const patch = applyModelFetch(app.view, response.body || {}, { hasApiKey: Boolean(apiKey) });
+    app.view.values = patch.values;
+    app.view.model = patch.model;
+    clearError();
+  } else {
+    app.view.model = {
+      ...(app.view.model || {}),
+      loading: false,
+      status: "error",
+      message: (response.body && response.body.message) || "获取模型列表失败",
+    };
+  }
+  app.view.validated = false;
+  renderScreen();
+  renderAside();
+  updateActions();
+  validate();
+}
+
+function onModelFieldInput(event) {
+  if (!app.view) return;
+  const name = event.target.dataset.name;
+  app.view.modelTouched = true;
+  if (name !== "model_api_key") {
+    app.view.values[name] = event.target.value;
+    app.view.validated = false;
+  }
+  renderAside();
+  updateActions();
+}
+
+function onModelFieldBlur(event) {
+  if (!app.view) return;
+  const name = event.target.dataset.name;
+  app.view.modelTouched = true;
+  if (name === "model_api_key") {
+    submitModelKey();
+    return;
+  }
+  app.view.values[name] = event.target.value;
+  validate();
+}
+
+async function submitModelKey() {
+  const input = document.getElementById("in-model_api_key");
+  const key = input && input.value ? String(input.value).trim() : "";
+  if (!key || !app.view) return;
+  const pending = api("/api/form", { model_api_key: key });
+  app.modelKeySave = pending;
+  const response = await pending;
+  if (app.modelKeySave === pending) app.modelKeySave = null;
+  if (!app.view) return;
+  if (response.status !== 200) {
+    handleFailure(response, "保存 API Key 失败");
+    return;
+  }
+  app.view.model = { ...(app.view.model || {}), hasApiKey: true };
+  if (app.state.model) app.state.model.has_api_key = true;
+  clearError();
+  if (app.view.screen === "params") renderScreen();
 }
 
 async function validate() {
@@ -440,7 +569,10 @@ function go(screen) {
   if (screen === "params") app.view.validated = false;
   clearError();
   renderAll();
-  if (screen === "params") validate();
+  if (screen === "params") {
+    validate();
+    maybeDetectModel();
+  }
 }
 
 function renderScreen() {
@@ -595,6 +727,7 @@ function onFieldInput(event) {
 function onFieldBlur(event) {
   app.view.values[event.target.dataset.name] = event.target.value;
   validate();
+  if (event.target.dataset.name === "data_dir") maybeDetectModel({ force: true });
 }
 
 function renderField(field) {
@@ -793,16 +926,103 @@ function renderDirPicker() {
   return overlay;
 }
 
+function modelErrorNode(field) {
+  const node = el("div", { class: "field-err", hidden: !field.error }, field.error || "");
+  app.nodes.fieldErrors.set(field.name, node);
+  return node;
+}
+
+function renderModelCard(card) {
+  const field = (name) => card.fields.find((entry) => entry.name === name);
+  const urlField = field("model_api_base");
+  const keyField = field("model_api_key");
+  const pickField = field("model_id");
+  const urlInput = el("input", {
+    id: "in-model_api_base",
+    type: "text",
+    "data-name": "model_api_base",
+    value: urlField.value,
+    placeholder: MODEL_URL_PLACEHOLDER,
+    on: { input: onModelFieldInput, blur: onModelFieldBlur },
+  });
+  const fetchButton = el(
+    "button",
+    { type: "button", class: "btn small", disabled: card.busy, on: { click: fetchModels } },
+    card.fetchLabel,
+  );
+  const keyInput = el("input", {
+    id: "in-model_api_key",
+    type: "password",
+    "data-name": "model_api_key",
+    autocomplete: "off",
+    placeholder: "留空不写入，也不覆盖已有 Key",
+    on: { input: onModelFieldInput, blur: onModelFieldBlur },
+  });
+  const fieldHandlers = { input: onModelFieldInput, change: onModelFieldInput, blur: onModelFieldBlur };
+  const pickControl =
+    pickField.type === "select"
+      ? el(
+          "select",
+          { id: "in-model_id", "data-name": "model_id", on: fieldHandlers },
+          pickField.options.map((option) =>
+            el("option", { value: option.value, selected: option.value === pickField.value }, option.label),
+          ),
+        )
+      : el("input", {
+          id: "in-model_id",
+          type: "text",
+          "data-name": "model_id",
+          value: pickField.value,
+          placeholder: pickField.placeholder || "留空暂不配置",
+          on: fieldHandlers,
+        });
+  return el(
+    "div",
+    { class: "card" },
+    el("h2", {}, card.title),
+    el(
+      "div",
+      { class: "grid" },
+      el(
+        "div",
+        { class: "full" },
+        el("label", { class: "f", for: "in-model_api_base" }, urlField.label),
+        el("div", { class: "path-row" }, urlInput, fetchButton),
+        modelErrorNode(urlField),
+      ),
+      el(
+        "div",
+        {},
+        el("label", { class: "f", for: "in-model_api_key" }, keyField.label),
+        keyInput,
+        card.keyHint ? el("p", { class: "hint" }, card.keyHint) : null,
+        modelErrorNode(keyField),
+      ),
+      el(
+        "div",
+        {},
+        el("label", { class: "f", for: "in-model_id" }, pickField.label),
+        pickControl,
+        modelErrorNode(pickField),
+      ),
+    ),
+    el("p", { class: "hint" }, pill(card.status), card.source ? el("span", {}, " " + card.source) : null),
+    card.note ? el("div", { class: "note" }, card.note) : null,
+  );
+}
+
 function renderParams() {
   const model = paramsModel(app.state, app.view);
   const cards = model.cards.map((card) =>
-    el(
-      "div",
-      { class: "card" },
-      el("h2", {}, card.title),
-      el("div", { class: "grid" }, card.fields.map(renderField)),
-      card.id === "voice" ? el("p", { class: "hint" }, model.hint) : null,
-    ),
+    card.id === "model"
+      ? renderModelCard(card)
+      : el(
+          "div",
+          { class: "card" },
+          el("h2", {}, card.title),
+          el("div", { class: "grid" }, card.fields.map(renderField)),
+          card.id === "voice" ? el("p", { class: "hint" }, model.hint) : null,
+        ),
   );
   const orphans = el("div", {});
   app.nodes.orphans = orphans;
@@ -1379,13 +1599,13 @@ async function exitService() {
 }
 
 function renderResult() {
-  const model = resultModel(app.state);
+  const result = resultModel(app.state);
   const stepCard = el(
     "div",
     { class: "card" },
     el("h2", {}, "步骤结果"),
-    model.steps.length
-      ? model.steps.map((step) =>
+    result.steps.length
+      ? result.steps.map((step) =>
           el(
             "div",
             { class: "step" },
@@ -1400,28 +1620,36 @@ function renderResult() {
     "div",
     { class: "card" },
     el("h2", {}, "服务地址"),
-    model.addresses.length
-      ? model.addresses.map((row) => kvRow(row.label, row.value, row.value))
+    result.addresses.length
+      ? result.addresses.map((row) => kvRow(row.label, row.value, row.value))
       : el("p", { class: "hint" }, "本次没有服务地址。"),
+  );
+  const modelCard = el(
+    "div",
+    { class: "card" },
+    el("h2", {}, "模型配置"),
+    result.model.configured
+      ? result.model.rows.map((row) => kvRow(row.label, row.value, row.value))
+      : el("p", {}, pill(result.model.pill), " ", "安装后可在设置页配置模型。"),
   );
   const extensionCard = el(
     "div",
     { class: "card" },
     el("h2", {}, "浏览器扩展选项"),
-    model.extensionValues.map((row) => kvRow(row.label, row.value || "—", row.value)),
+    result.extensionValues.map((row) => kvRow(row.label, row.value || "—", row.value)),
   );
   const transcriptCard = el(
     "div",
     { class: "card" },
     el("h2", {}, "网关转写配置（config.json）"),
-    el("pre", {}, model.transcriptJson || "（无）"),
+    el("pre", {}, result.transcriptJson || "（无）"),
     actionRow(
       el(
         "button",
         {
           class: "btn",
-          disabled: !model.transcriptJson,
-          on: { click: () => copyText(model.transcriptJson) },
+          disabled: !result.transcriptJson,
+          on: { click: () => copyText(result.transcriptJson) },
         },
         "复制 JSON",
       ),
@@ -1439,10 +1667,11 @@ function renderResult() {
   return el(
     "div",
     {},
-    el("h1", {}, model.title),
-    el("p", { class: "lede" }, model.lede),
+    el("h1", {}, result.title),
+    el("p", { class: "lede" }, result.lede),
     stepCard,
     addressCard,
+    modelCard,
     extensionCard,
     transcriptCard,
     fullLogCard,

@@ -64,6 +64,9 @@ export const FIELDS = [
   { name: "data_dir", label: "数据目录", type: "text", card: "main" },
   { name: "gw_port", label: "网关端口", type: "number", card: "main" },
   { name: "ws_port", label: "WS 端口", type: "number", card: "main" },
+  { name: "model_api_base", label: "模型服务 URL", type: "text", card: "model", full: true, needs: "main" },
+  { name: "model_api_key", label: "API Key（可选）", type: "password", card: "model", needs: "main" },
+  { name: "model_id", label: "默认模型", type: "text", card: "model", needs: "main" },
   { name: "tts_dir", label: "TTS 目录", type: "text", card: "voice", full: true, needs: "tts" },
   {
     name: "tts_host",
@@ -121,6 +124,9 @@ export function stateDefaults(state = {}) {
   const raw = (state && state.defaults) || (state && state.detect && state.detect.defaults) || {};
   const out = {};
   for (const field of FIELDS) {
+    // The API key is a secret: only a boolean may ever come back from the
+    // server, so it can never enter the local view through defaults.
+    if (field.name === "model_api_key") continue;
     const value = normalizeDefaultValue(raw[field.name]);
     if (value !== "") out[field.name] = value;
   }
@@ -189,7 +195,7 @@ export function dirChoicePath(model = {}) {
 }
 
 const FIELDS_BY_COMPONENT = {
-  main: ["data_dir", "gw_port", "ws_port"],
+  main: ["data_dir", "gw_port", "ws_port", "model_api_base", "model_id"],
   tts: ["tts_dir", "tts_port", "tts_host"],
   asr: ["asr_dir", "asr_model_dir", "asr_gpu", "asr_port", "metax_image"],
 };
@@ -275,6 +281,32 @@ export function effectiveSelection(selected, available) {
   return COMPONENT_ORDER.filter((id) => selected.includes(id) && available[id] && available[id].ok);
 }
 
+// The model block of GET /api/state, normalized into what the card shows. The
+// server never sends the key itself, only has_api_key.
+function modelView(state = {}) {
+  const raw = (state && state.model) || {};
+  return {
+    status: typeof raw.status === "string" && raw.status ? raw.status : "idle",
+    message: String(raw.message || ""),
+    models: Array.isArray(raw.models) ? raw.models.map(String) : [],
+    selected: String(raw.selected || ""),
+    provider: String(raw.provider || ""),
+    preset: String(raw.preset || ""),
+    model: String(raw.model || ""),
+    apiBase: String(raw.api_base || ""),
+    source: String(raw.source || ""),
+    hasApiKey: Boolean(raw.has_api_key),
+    loading: false,
+  };
+}
+
+// The live model block on the view wins; without one (a freshly built view)
+// the server snapshot is what the card should show.
+function viewModelInfo(state = {}, view = {}) {
+  const info = view && view.model;
+  return info && Object.keys(info).length ? info : modelView(state);
+}
+
 export function initialView(state = {}) {
   if (isUninstallMode(state)) return initialUninstallView(state);
   const form = state.form || {};
@@ -288,12 +320,20 @@ export function initialView(state = {}) {
       values[field.name] = defaults[field.name];
     }
   }
+  const model = modelView(state);
+  if (!values.model_api_base && model.apiBase) values.model_api_base = model.apiBase;
+  if (!values.model_id) {
+    const pick = model.selected || model.model;
+    if (pick) values.model_id = pick;
+  }
   return {
     screen: screenOf(state),
     selected: form.components ? parseComponents(form.components) : DEFAULT_SELECTION.slice(),
     values,
     pending: null,
     validated: Object.keys(state.validation || {}).length > 0,
+    model,
+    modelTouched: false,
   };
 }
 
@@ -384,6 +424,50 @@ export function fieldModel(view) {
   }));
 }
 
+const UNCONFIGURED_MODEL = "未配置模型";
+
+// The model card's own data: which control the model name needs, what the
+// status line says, and whether a key already exists (never the key itself).
+function modelCard(state = {}, view = {}, fields = []) {
+  const info = viewModelInfo(state, view);
+  const values = view.values || {};
+  const loading = Boolean(info.loading);
+  const models = Array.isArray(info.models) ? info.models.map(String) : [];
+  const current = String(values.model_id || "");
+  const hasApiKey = Boolean(info.hasApiKey || (state.model && state.model.has_api_key));
+  const field = (name) => fields.find((entry) => entry.name === name) || { name, label: "", type: "text", value: "", options: [], error: "", disabled: false };
+  const pickSource = field("model_id");
+  const pick = models.length
+    ? {
+        ...pickSource,
+        type: "select",
+        options: models.map((model) => ({ value: model, label: model })),
+        value: models.includes(current) ? current : models[0],
+      }
+    : { ...pickSource, type: "text", placeholder: "可手填模型名，或留空暂不配置" };
+  let status;
+  if (loading) status = { tone: "info", text: "获取中…" };
+  else if (info.status === "error") status = { tone: "err", text: String(info.message || "获取模型列表失败") };
+  else if (models.length) status = { tone: "ok", text: `已获取 ${models.length} 个模型` };
+  else if (info.status === "ok") status = { tone: "plain", text: "服务未返回模型" };
+  else if (info.status === "not_found") status = { tone: "plain", text: String(info.message || "未检测到已有模型配置") };
+  else status = { tone: "plain", text: UNCONFIGURED_MODEL };
+  let note = "";
+  if (info.status === "error") note = "未能获取模型列表：可手动填写模型名，或留空暂不配置，不影响继续安装。";
+  else if (info.status === "ok" && !models.length) note = "服务未返回模型：可手动填写模型名，或留空暂不配置。";
+  return {
+    id: "model",
+    title: "模型配置",
+    fields: [field("model_api_base"), { ...field("model_api_key"), type: "password" }, pick],
+    status,
+    source: info.source ? `来自已有配置：${info.source}` : "",
+    keyHint: hasApiKey ? "已配置，留空保留" : "",
+    fetchLabel: loading ? "获取中…" : "获取模型列表",
+    busy: loading,
+    note,
+  };
+}
+
 export function paramsModel(state = {}, view) {
   const errors = fieldErrors(state, view.selected);
   const selected = effectiveSelection(view.selected, availability(state));
@@ -391,13 +475,88 @@ export function paramsModel(state = {}, view) {
   const orphans = Object.entries(errors)
     .filter(([name]) => !FIELD_NAMES.has(name))
     .map(([field, reason]) => ({ field, reason }));
+  const cards = [{ id: "main", title: "主程序", fields: fields.filter((field) => field.card === "main") }];
+  if (selected.includes("main")) {
+    cards.push(modelCard(state, view, fields.filter((field) => field.card === "model")));
+  }
+  cards.push({ id: "voice", title: "语音", fields: fields.filter((field) => field.card === "voice") });
   return {
-    cards: [
-      { id: "main", title: "主程序", fields: fields.filter((field) => field.card === "main") },
-      { id: "voice", title: "语音", fields: fields.filter((field) => field.card === "voice") },
-    ],
+    cards,
     orphans,
     hint: "提示：局域网开放后接口无鉴权，仅建议在可信内网并配合防火墙白名单使用。",
+  };
+}
+
+// Body for POST /api/model-config/detect, or null when this page view must
+// not re-detect: no main component, no data directory yet, the user already
+// edited a model field, or the server already restored a result (unless a new
+// data directory explicitly forces it).
+export function modelDetectRequest(state = {}, view = {}, options = {}) {
+  if (!view || view.screen !== "params") return null;
+  const selected = effectiveSelection(view.selected || [], availability(state));
+  if (!selected.includes("main")) return null;
+  if (view.modelTouched) return null;
+  const info = view.model || {};
+  if (!options.force && info.status && info.status !== "idle") return null;
+  const dataDir = String((view.values && view.values.data_dir) || "").trim();
+  if (!dataDir.startsWith("/")) return null;
+  return { data_dir: dataDir };
+}
+
+// Apply a detect response: fill the URL and model only while the user has not
+// typed a model field, and always record the list, status and provenance.
+export function applyModelDetection(view = {}, data = {}) {
+  const raw = data && typeof data === "object" ? data : {};
+  const models = Array.isArray(raw.models) ? raw.models.map(String) : [];
+  const selected = String(raw.selected || models[0] || "");
+  const status = String(raw.status || (raw.found ? "ok" : "not_found"));
+  const values = { ...(view.values || {}) };
+  if (!view.modelTouched) {
+    const apiBase = String(raw.api_base || "");
+    if (apiBase) values.model_api_base = apiBase;
+    const model = selected || String(raw.model || "");
+    if (model) values.model_id = model;
+  }
+  return {
+    values,
+    model: {
+      ...(view.model || {}),
+      status,
+      message: String(raw.message || ""),
+      models,
+      selected,
+      provider: String(raw.provider || ""),
+      preset: String(raw.preset || ""),
+      model: String(raw.model || ""),
+      apiBase: String(raw.api_base || (view.model && view.model.apiBase) || ""),
+      source: String(raw.source || ""),
+      hasApiKey: Boolean(raw.has_api_key || (view.model && view.model.hasApiKey)),
+      loading: false,
+    },
+  };
+}
+
+// Apply a fetch response: success replaces the selected model with the
+// server's pick, failure clears the list so the card falls back to manual
+// entry while keeping whatever the user already typed.
+export function applyModelFetch(view = {}, data = {}, options = {}) {
+  const raw = data && typeof data === "object" ? data : {};
+  const models = Array.isArray(raw.models) ? raw.models.map(String) : [];
+  const selected = String(raw.selected || "");
+  const status = String(raw.status || "error");
+  const values = { ...(view.values || {}) };
+  if (status === "ok" && selected) values.model_id = selected;
+  return {
+    values,
+    model: {
+      ...(view.model || {}),
+      status,
+      message: String(raw.message || ""),
+      models: status === "ok" ? models : [],
+      selected: status === "ok" ? selected : "",
+      hasApiKey: Boolean(options.hasApiKey || (view.model && view.model.hasApiKey)),
+      loading: false,
+    },
   };
 }
 
@@ -411,6 +570,19 @@ function residentText(value) {
   if (value === "pm2") return "PM2（隔离）";
   if (value === "manual") return "手工";
   return "默认";
+}
+
+// One row either way: provider/model plus the URL when known, or the explicit
+// "not configured" wording the summary and confirm page both show.
+function modelFact(state = {}, view = {}) {
+  const info = viewModelInfo(state, view);
+  const values = view.values || {};
+  const provider = String(info.provider || "");
+  const model = String(values.model_id || info.selected || info.model || "");
+  const apiBase = String(values.model_api_base || info.apiBase || "");
+  if (!provider && !model) return { label: "模型", value: UNCONFIGURED_MODEL };
+  const name = [provider, model].filter(Boolean).join(" / ");
+  return { label: "模型", value: apiBase ? `${name} · ${apiBase}` : name, mono: true };
 }
 
 // All facts the wizard knows how to show; the aside and the confirm card pick
@@ -428,17 +600,21 @@ export function facts(state = {}, view) {
   const lanParts = [];
   if (selected.includes("tts")) lanParts.push(ttsHostText(values.tts_host));
   lanParts.push(values.lan_mode === "on" ? "网关开放" : values.lan_mode === "off" ? "网关关闭并还原" : "网关保持现状");
-  return [
+  const rows = [
     {
       label: "组件",
       value: selected.length ? selected.map((id) => COMPONENT_SHORT[id]).join("、") : "未选择",
     },
     { label: "安装目录", value: values.prefix || "默认", mono: true },
     { label: "数据目录", value: values.data_dir || "默认", mono: true },
+  ];
+  if (selected.includes("main")) rows.push(modelFact(state, view));
+  rows.push(
     { label: "端口", value: portText, mono: true },
     { label: "常驻", value: residentText(values.resident_mode) },
     { label: "局域网", value: lanParts.join(" · ") },
-  ];
+  );
+  return rows;
 }
 
 export function summaryModel(state = {}, view) {
@@ -919,6 +1095,38 @@ const EXTENSION_LABELS = [
   ["client_id", "客户端标识"],
 ];
 
+// Driver result.model (ticket 04's v1 field): what the model step wrote, or
+// the explicit "not configured" note when the install skipped it.
+function modelResultModel(result) {
+  const raw = result && result.model ? result.model : null;
+  const configured = Boolean(raw && raw.configured);
+  const provider = String((raw && raw.provider) || "");
+  const preset = String((raw && raw.preset) || "");
+  const model = String((raw && raw.model) || "");
+  const apiBase = String((raw && raw.api_base) || "");
+  const configPath = String((raw && raw.config_path) || "");
+  const rows = configured
+    ? [
+        { key: "provider", label: "provider", value: provider || "—" },
+        { key: "model", label: "model", value: model || "—" },
+        { key: "api_base", label: "URL", value: apiBase || "—" },
+        { key: "config_path", label: "配置文件", value: configPath || "—" },
+      ]
+    : [];
+  return {
+    present: Boolean(raw),
+    configured,
+    provider,
+    preset,
+    model,
+    apiBase,
+    configPath,
+    rows,
+    text: configured ? [provider, model].filter(Boolean).join(" / ") || "已配置" : "未配置模型",
+    pill: configured ? { tone: "ok", text: "已配置" } : { tone: "warn", text: "⚠ 未配置模型" },
+  };
+}
+
 export function resultModel(state = {}) {
   if (isUninstallMode(state)) return uninstallResultModel(state);
   const task = state.task || {};
@@ -959,6 +1167,7 @@ export function resultModel(state = {}) {
     transcriptJson: result ? String(result.transcript_json || "") : "",
     failed,
     kept,
+    model: modelResultModel(result),
   };
 }
 
