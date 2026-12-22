@@ -20,7 +20,11 @@ from nanobot.cron.service import CronService
 from nanobot.cron.types import CronSchedule
 from nanobot.fork.user_session import get_instance
 from nanobot.session.manager import SessionManager
-from nanobot.webui.gateway_services import GatewayServices, build_gateway_services
+from nanobot.webui.gateway_services import (
+    GatewayServices,
+    build_gateway_services,
+    prune_user_session_map,
+)
 
 _MISSING = object()
 
@@ -420,3 +424,142 @@ async def test_delete_unpersisted_mapped_chat_clears_mapping(
     assert result.status_code == 200
     assert result.result == {"deleted": True}
     assert gateway.read_map() == {}
+
+
+async def _fork_chat(
+    gateway: SessionGateway,
+    source_chat_id: str,
+    user_id: Any = _MISSING,
+) -> str:
+    before = len(_events(gateway.connection))
+    envelope: dict[str, Any] = {
+        "type": "fork_chat",
+        "source_chat_id": source_chat_id,
+        "before_user_index": 1,
+    }
+    if user_id is not _MISSING:
+        envelope["user_id"] = user_id
+    await gateway.channel._dispatch_envelope(gateway.connection, "webui-client", envelope)
+    attached = await _wait_event(gateway.connection, "attached", since=before)
+    return f"websocket:{attached['chat_id']}"
+
+
+async def _seed_forkable_source(
+    gateway: SessionGateway,
+    user_id: Any = _MISSING,
+) -> str:
+    key = await _persist_session(
+        gateway, await _new_chat(gateway, user_id), title="fork source",
+    )
+    await gateway.sessions.state.import_messages(
+        key,
+        [
+            {"role": "user", "content": "question"},
+            {"role": "assistant", "content": "answer"},
+        ],
+    )
+    return key
+
+
+def _chat_id(key: str) -> str:
+    assert key.startswith("websocket:")
+    return key.removeprefix("websocket:")
+
+
+@pytest.mark.asyncio
+async def test_fork_chat_inherits_source_owner_not_requester(
+    gateway: SessionGateway,
+) -> None:
+    source_key = await _seed_forkable_source(gateway, "user-a")
+
+    fork_key = await _fork_chat(gateway, _chat_id(source_key), user_id="user-b")
+
+    assert gateway.read_map() == {source_key: "user-a", fork_key: "user-a"}
+    owner_list = await _get_json(gateway, _list_path("?user_id=user-a"))
+    other_list = await _get_json(gateway, _list_path("?user_id=user-b"))
+    assert {row["key"] for row in owner_list["sessions"]} == {source_key, fork_key}
+    assert other_list["sessions"] == []
+
+
+@pytest.mark.asyncio
+async def test_fork_chat_from_unmapped_source_stays_legacy(
+    gateway: SessionGateway,
+) -> None:
+    source_key = await _seed_forkable_source(gateway)
+
+    fork_key = await _fork_chat(gateway, _chat_id(source_key), user_id="user-a")
+
+    assert not gateway.map_path.exists()
+    for owner in ("user-a", "user-b"):
+        body = await _get_json(gateway, _list_path(f"?user_id={owner}"))
+        assert {row["key"] for row in body["sessions"]} == {source_key, fork_key}
+
+
+@pytest.mark.asyncio
+async def test_delete_forked_chat_clears_only_fork_mapping(
+    gateway: SessionGateway,
+) -> None:
+    source_key = await _seed_forkable_source(gateway, "user-a")
+    fork_key = await _fork_chat(gateway, _chat_id(source_key))
+
+    result = await _mutate(gateway, "session.delete", {"key": fork_key})
+
+    assert result.result == {"deleted": True}
+    assert gateway.read_map() == {source_key: "user-a"}
+    owner_list = await _get_json(gateway, _list_path("?user_id=user-a"))
+    other_list = await _get_json(gateway, _list_path("?user_id=user-b"))
+    assert [row["key"] for row in owner_list["sessions"]] == [source_key]
+    assert other_list["sessions"] == []
+
+
+@pytest.mark.asyncio
+async def test_startup_gc_prunes_stale_mappings_after_archive_import(
+    gateway: SessionGateway,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("nanobot.config.paths.get_data_dir", lambda: gateway.data_dir)
+    archived_key = await _persist_session(
+        gateway, await _new_chat(gateway, "user-a"), title="archived",
+    )
+    live_key = await _persist_session(
+        gateway, await _new_chat(gateway, "user-a"), title="live",
+    )
+    stale_key = "websocket:gone"
+    get_instance(gateway.data_dir).associate("user-a", stale_key)
+    sidebar = gateway.data_dir / "webui" / "sidebar-state.json"
+    sidebar.parent.mkdir(parents=True, exist_ok=True)
+    sidebar.write_text(json.dumps({"archived_keys": [archived_key]}), encoding="utf-8")
+
+    await prune_user_session_map(gateway.sessions, data_dir=gateway.data_dir)
+
+    assert await gateway.sessions.state.archived_keys() == [archived_key]
+    assert gateway.read_map() == {archived_key: "user-a", live_key: "user-a"}
+
+
+@pytest.mark.asyncio
+async def test_startup_gc_failure_keeps_map_and_does_not_block(
+    gateway: SessionGateway,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("nanobot.config.paths.get_data_dir", lambda: gateway.data_dir)
+    live_key = await _persist_session(
+        gateway, await _new_chat(gateway, "user-a"), title="live",
+    )
+    stale_key = "websocket:gone"
+    get_instance(gateway.data_dir).associate("user-a", stale_key)
+    sidebar = gateway.data_dir / "webui" / "sidebar-state.json"
+    sidebar.parent.mkdir(parents=True, exist_ok=True)
+    sidebar.write_text("{not json", encoding="utf-8")
+    warning = MagicMock()
+
+    await prune_user_session_map(
+        gateway.sessions,
+        data_dir=gateway.data_dir,
+        logger=SimpleNamespace(warning=warning),
+    )
+
+    warning.assert_called_once()
+    assert gateway.read_map() == {live_key: "user-a", stale_key: "user-a"}
+    assert {row["key"] for row in await gateway.sessions.state.list_sessions()} == {
+        live_key,
+    }

@@ -52,6 +52,7 @@ from nanobot.utils.token_encoding import warmup_token_encoding
 from nanobot.webui.build import BuildMode
 from nanobot.webui.context_source_hook import create_context_source_hook
 from nanobot.webui.dev import WebUIDevError, WebUIDevServer
+from nanobot.webui.gateway_services import prune_user_session_map
 from nanobot.webui.sidebar_state import ensure_webui_session_archives
 
 if TYPE_CHECKING:
@@ -925,6 +926,11 @@ def _run_claimed_gateway(
             # accepting new input.  That makes a new user message reliably
             # supersede an old recoverable turn instead of racing its queue.
             await recovery.scan()
+            # Import WebUI archives before pruning: restored sessions stay owned.
+            await prune_user_session_map(
+                session_manager,
+                data_dir=Path(config_path).parent,
+            )
             if update_startup is not None:
                 # Recovery may reconstruct queued work, but no consumer or
                 # external listener has started. Keep that work parked too.
