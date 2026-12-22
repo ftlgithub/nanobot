@@ -54,7 +54,7 @@
 
 ## QA Evidence
 
-- run 1797913205 · head `742e938b7` · 2026-12-22 12:57
+- run 1797913205 · head `742e938b7` · 2026-12-22 12:52
 
 **结论：** PASS_WITH_RISK
 **范围：** full（`qa-tier.sh suggest` → T1，交接 `- QA: full` 只升不降取 full；3600s 预算，用时约 1700s）
