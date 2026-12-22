@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-fork-inherit-and-startup-gc
 
-> ✅
-**Status:** review-approved
+> 🚀
+**Status:** ready-to-merge
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/21 (head 2f4c9b8e6, base sync/v0.4.2 @ 874896220；返工已把 base 合入本分支，解掉 `test_user_session_isolation.py` add/add 冲突)
@@ -54,38 +54,39 @@
 
 ## QA Evidence
 
-- run 1797916642 · head `9ca7d8a37` · 2026-12-22 13:14
+- run 1797922051 · head `2f4c9b8e6`（返工解冲突后）· 2026-12-22 14:48 · 上轮 run 1797916642 @ `9ca7d8a37`
 
-**结论：** PASS
-**范围：** full（`qa-tier.sh suggest` → T1；交接 `- QA: full`、review 建议 full（网关启动/会话归属敏感面）、非测试 5 文件 66 行 > T0 阈值、iid 20 抽样、无 CI；只升不降取 full。3600s 预算，elapsed 539s，未升档）
+**结论：** PASS_WITH_RISK（delta 复验；上轮 full 7/7 PASS）
+**范围：** full（`qa-tier.sh suggest` → T1（review_suggest=full、非测试 3 文件 32 行、ci_unknown）；交接 `- QA: full` + review 建议 full → 只升不降取 full；3600s 预算 elapsed 308s，未升档）
 
 | # | 验收标准 | 结果 | 证据 |
 |---|---|---|---|
-| 1 | 源会话属 `user-a`，`user-a`/`user-b` 发起 fork → 新会话映射 `user-a`；`user-a` 可见、`user-b` 不可见 | ✅ | probe A3/A4/A5/A6：请求者 `user-b` 时 fork owner=`user-a`，映射文件 `{src:user-a, fork:user-a}`，`filter_sessions`（`/api/sessions?user_id=` 同一路径）`user-a` 见 2 条、`user-b` 见 0 条；仓内 `test_fork_chat_inherits_source_owner_not_requester` |
-| 2 | 源无映射时 fork 保持无映射，不按请求者绑定 | ✅ | probe B1/B2：`user_id=user-a` 请求、fork owner=None、双方均可见；`test_fork_chat_from_unmapped_source_ignores_requester` |
-| 3 | fork 后源归属不变；删 fork 只清新会话映射 | ✅ | probe A4 + C1；仓内 `test_delete_forked_chat_clears_only_fork_mapping`（真实 `session.delete` 派发后映射只剩源） |
-| 4 | GC 落在 `run()` 的 `await recovery.scan()` 之后，先 `ensure_webui_session_archives(session_manager.state)` 再取当前 state 键；不用启动前快照 | ✅ | AST：`recovery.scan()` L928 → `prune_user_session_map` L930（同在 run() 的 try 内）；prune 体 L202 `ensure_webui_session_archives` → L203 `list_sessions` → L204 `gc`；probe D1 实测调用顺序 `[ensure_archives, list_sessions]`，D4 启动后再加会话仍被保留（键取自当前 state） |
-| 5 | 预置归档会话映射 + 现存会话映射 + 陈旧键 → 归档/现存保留、只清陈旧键并落盘 | ✅ | probe D2/D3：映射文件变为 `{archived:user-a, live:user-a}`，`archived_keys==[archived]`；仓内 `test_startup_gc_prunes_stale_mappings_after_archive_import` |
-| 6 | GC 失败只告警、不阻断启动 | ✅ | probe E1/E2/E3（`list_sessions` 抛错：不抛出、告警一次、映射不变）、E4/E4b（归档 JSON 损坏：不抛出、映射不变）、E5/E6（映射目录只读：不抛出、落盘失败、文件原样）；仓内 `test_startup_gc_failure_keeps_map_and_does_not_block` |
-| 7 | 新增/更新两个测试文件，既有 fork/WebUI 测试全绿 | ✅ | focused 31 passed（head 与试并均 31）；`pytest tests/webui tests/fork -q` → 1141 passed / 1 skipped / 2 failed（`test_mcp_presets` 两条 `ModuleNotFoundError: hatchling`，在未含 03 的 02 worktree @ `03fdd1144` 同样复现 → 环境缺依赖，非本票引入）；`tests/cli/test_commands.py` + `test_gateway_runtime.py` 173 passed / 1 skipped；ruff clean |
+| 1 | 源属 `user-a`，`user-a`/`user-b` fork → 新会话映射 `user-a`；`user-a` 可见、`user-b` 不可见 | ✅ | probe A1–A6（head）：请求者 `user-b` 时 fork owner=`user-a`，映射 `{src:user-a,fork:user-a}`，`filter_sessions` `user-a`=2 / `user-b`=0；仓内 `test_fork_chat_inherits_source_owner_not_requester` |
+| 2 | 源无映射时 fork 保持无映射，不按请求者绑定 | ✅ | probe B1/B2：`user_id=user-a` 请求、fork owner=None、双方可见；`test_fork_chat_from_unmapped_source_ignores_requester` |
+| 3 | fork 后源归属不变；删 fork 只清新会话映射 | ✅ | probe A4；仓内 `test_delete_forked_chat_clears_only_fork_mapping`；fork 失败不写映射（probe C，`test_fork_chat_failure_writes_no_mapping`） |
+| 4 | GC 在 `run()` 的 `await recovery.scan()` 之后，先 `ensure_webui_session_archives(session_manager.state)` 再取当前 state 键；不用启动前快照 | ✅ | AST F1–F8：`recovery.scan()` L928 → `prune_user_session_map` L930（同在 run() try 内）；prune 体 L202 `ensure_webui_session_archives` → L203 `list_sessions` → L204 `gc`；probe D1 实测调用顺序，D4 启动后再加会话仍保留 |
+| 5 | 预置归档+现存+陈旧键 → 归档/现存保留、只清陈旧并落盘 | ✅ | probe D2/D3：映射变 `{archived, live}→user-a`、`archived_keys==[archived]`；`test_startup_gc_prunes_stale_mappings_after_archive_import` |
+| 6 | GC 失败只告警、不阻断启动 | ✅ | probe E1–E6（`list_sessions` 抛错 / 归档损坏 / 映射目录只读：不抛出、告警一次、映射不变）；`test_startup_gc_failure_keeps_map_and_does_not_block` |
+| 7 | 新增/更新两个测试文件，既有 fork 与 WebUI 测试全绿 | ✅ | 聚焦 31 passed（head 与合并树）；`pytest tests/webui tests/fork -q` 1143 passed / 1 skipped（head 与合并树）；`tests/cli/test_commands.py`+`test_gateway_runtime.py` 173 passed / 1 skipped；ruff 全过 |
 
-**补充核验：** 启动 GC 的映射实例与 WebUI API 使用同一实例（`settings.config.path.parent` 与 `gateway_instance.config_path.parent` 解析到同一 data_dir，probe G1）→ 清理结果对刚启动的 API 立即可见，不会出现「磁盘已清、内存仍陈旧」。瞬态临时会话（`register_transient`，`persist=False`）不进 `list_sessions()`，不参与有效集。
+**返工 delta 核验（本轮重点）：** `git diff 9ca7d8a37..pr/21 -- nanobot/ tests/webui` **为空** —— 生产 3 文件与两个测试文件逐字节等同已 PASS 的头；PR vs base 仍 5 文件 `+290/−1`。add/add 冲突按「两侧全留」解：`test_user_session_isolation.py` 10→15（+5，0 丢失）、`test_forking.py` 5→8（+3，0 丢失）。`git merge-tree origin/sync/v0.4.2 pr/21` 无冲突；真实合并 `3be2b0d29`（tree `a3a441c8e` 与 merge-tree 一致）后全量套件 + probe 全绿 → 当前 base `146a79aeb` 下可直接单并、不再 stacked。
 
-**证据**（`~/.orca/bots/qa-butler/evidence/nanobot-03/`）：`SUMMARY.md`、`probe03.py`（自建 fixture，不复用票面测试）、`probe-head.log`（30/30）、`probe-merge.log`（30/30）。
+**补充核验：** GC 与 WebUI API 用同一映射实例（probe G1）；瞬态会话不进有效集，指向它的映射会被清（X2）；空映射启动不创建映射文件（X1）。
 
-**试并：** `origin/sync/v0.4.2 43e6db8a7` + head `9ca7d8a37` → 无冲突文件，试并树 `35b5d4a24`；试并后 focused 31 passed、`tests/webui tests/fork` 1141 passed / 1 skipped（同上 2 条环境红）、probe 30/30。base 已从交接时的 `70e4a6ec4` 前进到 `43e6db8a7`（#19 已合并），本票仍可直接叠加。
+**证据**（`~/.orca/bots/qa-butler/evidence/nanobot-03-2f4c9b8e6/`）：`SUMMARY.md`、`focused-head.log`、`webui-fork-head.log`、`webui-fork-merge.log`、`cli-head.log`、`probe-head.log`、`probe-merge.log`（各 30/30）、`probe-exploratory.log`（2/2）、`probe-exploratory.py`、`pr-delta.txt`、`testcase-preservation.txt`；上轮 full 证据 `../nanobot-03/`。
 
-**PR 核对：** `git ls-remote` 的 `refs/pull/21/head` 与分支头均为 `9ca7d8a375a6…`，与票面一致；本机 `gh` 未登录，`mergeable` 用本地试并替代；stacked on #20（必须先 #20 后 #21）。
+**PR 核对：** `git ls-remote` 的 `refs/pull/21/head` 与分支头均为 `2f4c9b8e61…`，与票面一致；本机 `gh` 未登录、仓库无 CI，`mergeable` 以 merge-tree + 真实合并 + 合并树全绿替代；未独立回读 review thread（上轮 review `6454165147` 无未解决线程，本轮 delta 无代码改动）。
 
-**遗留风险（非阻塞）：** fork 的 `associate` 未包 try/except（01 已知 Nit，`_save_locked` 已吞 OSError，极端编码异常会在 fork 提交后外抛）；启动 GC 调用点仍无仓内集成断言（本次以 AST + probe 覆盖，建议补 `tests/cli` 顺序用例）；归档导入早于取键的顺序未被仓内用例钉住（probe D1 已钉住）；无 CI（merge-butler 在 head/合并后复测）。
+**遗留风险（非阻塞，沿用上轮）：** fork 的 `associate` 未包 try/except（01 已知 Nit，`_save_locked` 已吞 OSError，极端编码异常会在 fork 提交后外抛）；启动 GC 调用点无仓内集成断言（本次以 AST + probe 覆盖）；归档导入早于取键的顺序未由仓内用例钉住（probe D1 已钉住）；无 CI。
 
 ## 交接
-- 返工（2026-12-22 13:58）：GATE FAIL `mr-mergeable`（add/add 冲突）→ 把 `origin/sync/v0.4.2 @ 874896220` 合入分支，冲突仅 `tests/webui/test_user_session_isolation.py` 两侧追加用例，按两侧全留解；合并后聚焦 31/31 绿；head `2f4c9b8e6`，base 已是祖先，diff 收敛为 5 文件 +290/−1，不再 stacked（#20 已并入 base）
-- 证据：head `2f4c9b8e6`；QA PASS full 7/7（QA 当时 head `9ca7d8a37`），详见上方 `## QA Evidence` 与 `evidence/nanobot-03/SUMMARY.md`
-- 阶段：qa（PR #21 head `2f4c9b8e6`，增量复评 review `6454165147` COMMENTED；0 未解决线程、MERGEABLE CLEAN、无 CI，由 merge-butler 在 head 复测）
-- 测试：隔离 worktree @ `2f4c9b8e6` 聚焦 `test_forking.py` + `test_user_session_isolation.py` 31/31、`pytest tests/webui tests/fork -q` 1143 passed / 1 skipped；QA 在 `9ca7d8a37` 跑过 full（反证 ×2 承重）
-- 合并顺序：独立 PR，base `874896220` 为 head 祖先，可直接单并
-- 关注点：7/7 验收通过；不阻塞项见 Review Digest（启动 GC 调用点无集成断言、fork associate 异常未包裹、归档导入顺序未钉住）
+- 返工（2026-12-22 13:58）：GATE FAIL `mr-mergeable`（add/add 冲突）→ 把 `origin/sync/v0.4.2 @ 874896220` 合入分支，冲突仅 `tests/webui/test_user_session_isolation.py` 两侧追加用例，按两侧全留解；head `2f4c9b8e6`
+- QA 复验（2026-12-22 14:48，run 1797922051）：返工 delta `git diff 9ca7d8a37..pr/21 -- nanobot/ tests/webui` 为空（行为未变）；聚焦 31/31、`pytest tests/webui tests/fork -q` 1143 passed / 1 skipped、cli 173 passed / 1 skipped、独立 probe 30/30（head 与合并树）、探索性 2/2、ruff 全过 → **PASS_WITH_RISK full 7/7**
+- 阶段：merge（qa 已放行；PR #21 head `2f4c9b8e6`，0 未解决线程、无 CI，请 merge-butler 在 head/合并后复测）
+- 测试：隔离 worktree `/Users/ftl/.qa-nanobot-usi03-2f4c9b8e6` @ `2f4c9b8e6`；合并验证 `git merge-tree origin/sync/v0.4.2 pr/21` 无冲突，真实合并 `3be2b0d29`（tree `a3a441c8e`）全量套件 + probe 全绿
+- 合并顺序：独立 PR；base 已前进到 `origin/sync/v0.4.2 146a79aeb`（head 不是 base 祖先，但合并无冲突、合并树全绿），可直接单并
+- 关注点：7/7 验收通过；不阻塞项见 Review Digest / QA Evidence 遗留风险（启动 GC 调用点无仓内集成断言、fork associate 异常未包裹、归档导入顺序未钉住）
+- 证据：`~/.orca/bots/qa-butler/evidence/nanobot-03-2f4c9b8e6/SUMMARY.md`（本轮）、`evidence/nanobot-03/SUMMARY.md`（上轮 full）
 - QA: full
 
 ## Worker Report
