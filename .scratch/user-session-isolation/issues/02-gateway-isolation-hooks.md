@@ -18,7 +18,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/20（head `03fdd1144`，base `sync/v0.4.2`）
 
 - [ ] `new_chat` envelope 带 `user_id=user-a` 成功 `attached` 后，该新会话映射到 `user-a`：`/api/sessions?user_id=user-a` 可见，`/api/sessions?user_id=user-b` 不可见。
 - [ ] `new_chat` envelope 缺 `user_id`、空串或非字符串时不建立映射：新会话按 legacy 对所有带 `user_id` 的请求可见，`/api/sessions?user_id=user-a` 能看到它。
@@ -44,3 +44,26 @@
 - `new_temporary_chat` 只注册瞬态非持久会话（`register_transient`，`policy.persist=false`）：不得为它写映射，也不得把它带进持久会话库或列表；测试要钉住临时会话在带/不带 `user_id` 列表都不可见。
 - 映射写入与删除需与 01 模块同实例，避免出现「WS 写了内存、HTTP 读另一个实例」的假阳性。
 - `user_id` 是客户端提供、非安全边界；保留 v0.3.5 的 legacy 可见规则，不为收紧可见性隐式过滤未映射会话。
+
+
+## 交接
+
+- 阶段：worker done → in-review（MONITOR 收口）
+- 结论：网关会话隔离挂点已推送 `feat/02-gateway-isolation-hooks`；新增 `tests/webui/test_user_session_isolation.py` 15 passed、`tests/webui/` 1081 passed 1 skipped、ruff/basedpyright 通过；全量失败项均为既有环境基线
+- head：`03fdd1144`（PR #20，base `sync/v0.4.2`）
+- MR：https://github.com/ftlgithub/nanobot/pull/20
+- 线程：PR #20 OPEN / MERGEABLE，review threads 0
+- 给 review-butler：网关 `new_chat` 关联、共享 `_sessions_list_payload` 过滤（snapshot/allocated 两分支）、`session.delete` 成功解除/阻塞保留、`new_temporary_chat` 不映射不可见、按实例 data_dir 注入同一 `UserSessionMap` 实例；风险见 Worker Report `risks:`
+- 链接：https://github.com/ftlgithub/nanobot/pull/20 / spec `.scratch/user-session-isolation/spec.md`
+
+## Worker Report
+
+status: done — implemented ticket 02 gateway hooks; PR open awaiting review
+branch: feat/02-gateway-isolation-hooks (pushed to origin at 03fdd1144)
+mr: https://github.com/ftlgithub/nanobot/pull/20 (base sync/v0.4.2)
+tests: tests/webui/ 1081 passed, 1 skipped; new tests/webui/test_user_session_isolation.py 15 passed; full pytest -n4 --dist loadfile 11398 passed, 116 skipped, 8 failed, 8 errors (all pre-existing/environmental: missing telegram/slack_sdk/matrix deps, codex timing assertion, uv.lock absent for benchmark, tracked tui .gitkeep wheel check, feishu test passes in isolation); ruff and basedpyright clean on touched files
+acceptance: all ticket checklist items covered in tests/webui/test_user_session_isolation.py — WS new_chat maps only non-empty string user_id to current instance data_dir and filters list visibility; missing/empty/non-string user_id stays legacy; S_a/S_b/S_legacy filtering with unchanged response shape and no/empty user_id full list; successful session.delete clears mapping and lists, automation-blocked delete retains mapping; new_temporary_chat stays transient/unmapped/unlisted; allocated and snapshot render branches both filter; different data_dirs isolate mappings
+risks: tests that build gateways without config_path now instantiate UserSessionMap for the default ~/.nanobot data_dir (no writes unless a string user_id new_chat or mapped delete occurs); draft-only mapped chat delete (deleted=true) also clears its mapping
+questions: none
+tdd: red→green per behavior via public gateway HTTP/WS seams — new_chat map test failed with missing map file then passed after assembly injection + associate; filter tests failed returning all three sessions then passed after _sessions_list_payload filter; delete cleanup failed retaining key then passed after dissociate; unpersisted mapped draft delete failed retaining key then passed after deleted-flag dissociate; temporary-chat and data_dir-isolation tests added as regression guards
+design-delta: Design is n/a per ticket; implemented only listed modules (gateway_services.py, ws_http.py, inbound_commands.py, new tests/webui/test_user_session_isolation.py), no new dependencies, no fork_chat/GC/docs changes
