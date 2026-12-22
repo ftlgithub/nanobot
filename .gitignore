@@ -104,3 +104,7 @@ nanobot/tui/bin/*
 # internal CLI wheels) must not reach the GitHub remote. Stage locally instead:
 #   packaging/extras/stage-assets.sh
 packaging/extras/assets/
+
+# Local scratch artifacts
+.omo/
+*.docx
