@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/04-webui-server-model-api
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/19 head `d075a0f0f`（base `sync/v0.4.2`）
@@ -41,14 +41,27 @@
 - `/api/model-config/detect` 与 `/fetch` 会发起对外 HTTP 请求：必须有超时、响应字节上限与重定向硬化（共享模块负责，API 层透传中文错误），避免阻塞单线程服务；不把响应体原样回传。
 - 会话状态结构扩展需保持刷新恢复与既有卸载/安装状态不回归。
 
+## Review Digest
+
+- 改动面：http.py +284/−3、state.py +160、task.py +51/−4、test_http.py +961/−2（4 文件 +1456/−9，全落声明模块内，无票面文件，仅新增 os/sys 标准库）
+- 结论：APPROVE（建议），无 Blocker；GitHub PR #19 review `6453066720` COMMENTED @ `d075a0f0f`，0 inline / 0 未解决线程，无 CI
+- 风险点：密钥隔离信任边界（内存 secret 与快照分离、检测 key 按 host 门控、错误日志只留类别）；对外 fetch 走共享模块重定向/字节/超时硬化；模式切换清空 secret
+- 建议先测：detect/fetch 成功与刷新恢复；请求体脱敏（响应/state/请求日志/服务端日志/stderr/报告/argv 无 key）；失败矩阵中文状态；表单透传与安装 env
+- 已知未覆盖：用户显式提供的会话 key 不绑定目标 host、fetch 在校验 api_base 前写会话 key（Nit，不阻塞）；真实模型服务/网关端到端留待 07
+- 复测：隔离 worktree @ head webui 103 OK、node state 44/44、py_compile OK；反证 ×3 承重（去检测 key 跨 host 守卫→1 红；放行 `model_api_key` 进 `clean_fields`→4 红；去 `start_install` env key→2 红）
+- QA 建议：full（非测试 495 行/3 文件 > T0 ≤30 行，安全敏感）
+
 ## 交接
 
-- 阶段：worker done → in-review（MONITOR 收口）
-- 结论：WebUI 服务端模型配置 API 已推送 `feat/04-webui-server-model-api`；`python3 -m unittest discover -s packaging/webui/tests -p 'test_*.py'` Ran 103 tests OK、`node --test packaging/webui/tests/test_state.mjs` 44 pass / 0 fail、py_compile 3 个 server 文件 OK；票面 7 项验收全部覆盖
+- 阶段：review → qa
+- 结论：APPROVE（建议）；7/7 验收逐条证据核对，0 Blocker、0 未解决线程（review-gate pass），PR #19 head `d075a0f0f` 与票面一致
+- 证据：PR #19 review `6453066720` COMMENTED；隔离 worktree webui 103 OK、node state 44/44；反证 ×3 承重（跨 host 守卫 1 红 / 表单 key 隔离 4 红 / 安装 env 2 红）
+- 风险点：密钥隔离信任边界；对外 fetch 重定向硬化；无 CI（merge-butler head 复测）
+- 建议先测：detect/fetch 成功与刷新恢复、请求体脱敏、失败矩阵中文状态、表单透传与安装 argv/env、result.model 解码与模式切换清空
+- 已知未覆盖：会话 key 不绑定目标 host / 非法 api_base 仍替换会话 key（Nit，不阻塞）；真实模型服务留待 07
 - head：`d075a0f0f`（PR #19，base `sync/v0.4.2`）
-- MR：https://github.com/ftlgithub/nanobot/pull/19
-- 给 review-butler：服务端读取已解析 provider 的已有 key 仅用于拉取模型与同 api_base 安装 env（内存保存，不回显；不同 api_base 不复用检测 key）；未改 `model_config.py` 与 install-stack 脚本；真实模型服务/网关端到端留待 07
 - 链接：https://github.com/ftlgithub/nanobot/pull/19 / spec `.scratch/install-model-config/spec.md`
+- QA: full
 
 ## Worker Report
 
