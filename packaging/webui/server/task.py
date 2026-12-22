@@ -41,8 +41,13 @@ FIELD_FLAGS = (
     ("resident_mode", "--resident"),
     ("lan_mode", "--lan"),
     ("components", "--components"),
+    ("model_api_base", "--model-api-base"),
+    ("model_id", "--model-id"),
 )
 FIELD_NAMES = frozenset(name for name, _ in FIELD_FLAGS)
+MODEL_API_KEY_FIELD = "model_api_key"
+ALLOWED_FIELD_NAMES = FIELD_NAMES | frozenset({MODEL_API_KEY_FIELD})
+MODEL_API_KEY_ENV = "NANOBOT_MODEL_API_KEY"
 PORT_FIELDS = frozenset({"gw_port", "ws_port", "tts_port", "asr_port", "asr_gpu"})
 COMPONENT_VALUES = ("main", "extras", "tts", "asr")
 UNINSTALL_COMPONENT_VALUES = ("gateway", "tts", "stt", "asr")
@@ -56,6 +61,7 @@ STEP_STATES = frozenset({"pending", "running", "done", "already_ready", "failed"
 TERMINAL_STEP_STATES = frozenset({"done", "already_ready", "skipped", "aborted"})
 EXTENSION_KEYS = ("gateway", "tts", "client_id")
 ADDRESS_KEYS = ("gateway", "health", "tts", "asr")
+MODEL_RESULT_STR_KEYS = ("provider", "preset", "model", "api_base", "config_path")
 
 
 class FieldError(ValueError):
@@ -82,16 +88,40 @@ class ReportNotFound(LookupError):
     """The current task has not produced a readable report."""
 
 
+def clean_model_api_key(value, field=MODEL_API_KEY_FIELD):
+    """Validate a model API key without letting it enter argv or snapshots."""
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        raise FieldError("字段 %s 的值必须是字符串或整数" % field)
+    text = str(value)
+    if not text:
+        return ""
+    if len(text) > MAX_FIELD_LENGTH:
+        raise FieldError("字段 %s 过长" % field)
+    if any(ord(char) < 32 or ord(char) == 127 for char in text):
+        raise FieldError("字段 %s 含有控制字符" % field)
+    return text.strip()
+
+
+def model_api_key_from(payload):
+    if not isinstance(payload, dict) or MODEL_API_KEY_FIELD not in payload:
+        return None
+    key = clean_model_api_key(payload[MODEL_API_KEY_FIELD])
+    return key or None
+
+
 def clean_fields(payload):
     """Validate client form values before they become argv elements."""
     if not isinstance(payload, dict):
         raise FieldError("字段必须是 JSON 对象")
     clean = {}
     for name, value in payload.items():
-        if name not in FIELD_NAMES:
+        if name not in ALLOWED_FIELD_NAMES:
             raise FieldError("未知字段：%s" % name)
         if isinstance(value, bool) or not isinstance(value, (str, int)):
             raise FieldError("字段 %s 的值必须是字符串或整数" % name)
+        if name == MODEL_API_KEY_FIELD:
+            clean_model_api_key(value)
+            continue
         text = str(value)
         if not text:
             continue
@@ -363,6 +393,15 @@ def _text(value):
     return "" if value is None else str(value)
 
 
+def _decode_model_result(raw):
+    if not isinstance(raw, dict):
+        return {"configured": False, **{key: "" for key in MODEL_RESULT_STR_KEYS}}
+    return {
+        "configured": raw.get("configured") is True,
+        **{key: _text(raw.get(key)) for key in MODEL_RESULT_STR_KEYS},
+    }
+
+
 def _string_list(value):
     if not isinstance(value, list):
         return []
@@ -438,14 +477,19 @@ class TaskRunner:
         self._sequence = 0
 
     # ------------------------------------------------------------ lifecycle
-    def start_install(self, fields=None):
-        return self._start("install", build_argv(self._binary, "install", fields))
+    def start_install(self, fields=None, model_api_key=None):
+        argv = build_argv(self._binary, "install", fields)
+        env = dict(os.environ)
+        env.pop(MODEL_API_KEY_ENV, None)
+        if isinstance(model_api_key, str) and model_api_key.strip():
+            env[MODEL_API_KEY_ENV] = model_api_key.strip()
+        return self._start("install", argv, env=env)
 
     def start_uninstall(self, keep=(), purge=False, purge_data=False):
         argv = build_uninstall_argv(self._binary, keep=keep, purge=purge, purge_data=purge_data)
         return self._start("uninstall", argv)
 
-    def _start(self, kind, argv):
+    def _start(self, kind, argv, env=None):
         with self._lock:
             if self._task is not None:
                 raise TaskConflict("已有任务在执行，请等待完成")
@@ -469,6 +513,7 @@ class TaskRunner:
                     errors="replace",
                     bufsize=1,
                     start_new_session=True,
+                    env=env,
                 )
             except OSError as exc:
                 raise DriverError("无法运行驱动脚本：%s" % exc) from exc
@@ -769,6 +814,7 @@ class TaskRunner:
             "transcript_json": _text(event.get("transcript_json")),
             "kept": _string_list(event.get("kept")),
             "failed": _string_list(event.get("failed")),
+            "model": _decode_model_result(event.get("model")),
         }
         with self._lock:
             task.result = result
@@ -924,6 +970,7 @@ class _TaskState:
                 "transcript_json": self.result.get("transcript_json", ""),
                 "kept": list(self.result.get("kept", [])),
                 "failed": list(self.result.get("failed", [])),
+                "model": _decode_model_result(self.result.get("model")),
             }
         return {
             "id": self.id,

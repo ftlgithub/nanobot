@@ -10,12 +10,13 @@
 
 **模块:** `packaging/webui/app/state.js`、`packaging/webui/app/app.js`、`packaging/webui/app/styles.css`、`packaging/webui/tests/test_state.mjs`
 
-**Worktree:**
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/05-webui-params-model-card
 
-> 🔵
-**Status:** ready-for-agent
+> ✅
+**Status:** review-approved
+**Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/22 head `e1e4187e0`（base `sync/v0.4.2`）
 
 - [ ] 参数页渲染第三张 `.card`「模型配置」（按 design-delta 复用既有 class，不新增 token、颜色或组件）；未选主程序时不显示。
 - [ ] URL 输入与「获取模型列表」调用 `/api/model-config/fetch`：加载中禁用按钮并显示进行中状态；成功列出模型并默认选中已有默认模型（在列表）否则首个，改选后表单与摘要同步；失败/空列表显示中文错误与手填输入，可留空继续。
@@ -42,4 +43,31 @@
 
 ## 交接
 
-（由接手 Bot 填写）
+- 阶段：review → qa（review 建议 APPROVE；本票未 merge）
+- 结论：PR #22 head `e1e4187e0` 首评 **APPROVE（建议）**，7/7 验收逐条核对通过，无 Blocker；REST review `6453856213` COMMENTED、0 未解决线程、无 CI
+- 证据：隔离 worktree 复测 `node --test packaging/webui/tests/test_state.mjs` 62/62、`bash packaging/tests/install-stack.test.sh` PASS=304 FAIL=0；反证 ×4 均承重（去 key 跳过→1 红、去 await key 保存→竞态崩溃、去 modelTouched 守卫→2 红、密码框改 text→1 红，恢复复绿）
+- 风险点：900px/640px 断点未做真机截图（视觉归 QA）；API Key 仅浏览器密码框内暂留，前端状态只存 hasApiKey 布尔；本仓无 CI，测试为本机结果
+- 建议先测：参数页模型卡自动检测/拉取/手填/失败回退、key 不回显与摘要/确认/结果无明文、切换 `data_dir` 重检与手改保留、未配置可继续安装、900px/640px 断点视觉；真实模型服务与网关端到端归 07
+- 链接：https://github.com/ftlgithub/nanobot/pull/22 / spec `.scratch/install-model-config/spec.md`
+- QA: full
+
+## Review Digest
+- 改动面：app.js +248/−19、state.js +216/−7、styles.css +1/−1、test_state.mjs +607/−4（4 文件 +1072/−31，全在声明模块）
+- 风险点：API Key 边界与保存竞态、detect/fetch 状态切换、data_dir 重检与手改冲突
+- 建议先测：进入参数页自动 detect 回填 + 拉取；key 保存与 fetch 竞态；失败/空列表手填；未配置继续安装
+- 已知未覆盖：900px/640px 真机视觉；切换至无配置目录时旧目录自动填充 URL/模型残留（Nit）
+- 不阻塞项：`data_dir` 每次 blur 无条件重检；`applyModelDetection` 不在 not_found 时清空旧回填；确认页模型行文案与 design-delta §1.2 略有出入
+- QA 建议：full（非测试 3 文件 465 行 > T0，且为参数页/摘要/结果页可见 UI 变更）
+
+## Worker Report
+
+status: done, ready for review (worktree clean, branch pushed, no out-of-scope changes)
+branch: feat/05-webui-params-model-card (HEAD e1e4187e0, pushed to origin)
+mr: https://github.com/ftlgithub/nanobot/pull/22 (base sync/v0.4.2, the remote default branch)
+tests: node --test packaging/webui/tests/test_state.mjs -> 62 tests / 62 pass / 0 fail; bash packaging/tests/install-stack.test.sh -> PASS=304 FAIL=0 (tail -3, includes install-stack.sh line guard and shared-module structure assertions)
+acceptance: 7/7 完成 — 参数页第三张「模型配置」卡（主程序后语音前，未选主程序不渲染，复用既有 class、0 新 token/颜色/组件）；获取列表加载中禁用按钮、成功用 select 默认选中已有模型（在列表）否则首个、失败/空列表切手填并给中文错误与 .note；API Key 为 password 不回显，key 不进摘要/确认/页面文本与属性/本地视图快照/错误文案（测试断言）；进入参数页与 data_dir 未手改时 detect 回填、已手改不覆盖、刷新从 /api/state 恢复；摘要/侧栏/确认显示 provider/model 或「未配置模型」，未配置时 canContinue/canStart 仍为真，结果页显示 result.model（未配置为 .pill.warn）；styles.css 仅把 input[type=password] 并入既有输入规则，前端无外部资源
+risks: 900px/640px 断点只按既有 grid/path-row 复用保证布局，未做真机截图（视觉由 QA 独立验）；API Key 在浏览器密码框内保留到提交为止，本地视图只存 hasApiKey 布尔，服务端只存布尔快照；fetch 若在 key 保存途中点击会先等待该保存完成再请求（有专门 DOM 用例）
+questions: 无
+tdd: seam = state.js 纯模型 + packaging/webui/tests/test_state.mjs 的 node --test（含极简 DOM 挂载）。先加模型卡单测（模块导出缺失即红），再实现 state.js 转绿；随后加 4 条 DOM 挂载/样式测试（无模型卡、无 detect 请求、无 password 选择器失败）→ 接 app.js + styles.css 转绿；key 保存竞态用例在移除 await 守卫时确定性失败、恢复后通过；最终 62/62，全量 install-stack PASS=304，无跳过场景
+design-delta: 通过 — §1.1 复用映射 9 行（.card/.grid/.full/label.f/.path-row/.btn.small/select/.hint+pills/.field-err/.note/data_dir 重检）全部用既有形态实现；§1.2 摘要 .row/.sum、确认编号行、结果 .card+.kv 与 .pill.warn 通过；§2 新增清单仅实现 styles 的 1 条选择器扩展（0 新 token，测试断言 token 数不变），TUI ui_passwordbox 未覆盖（属 07 票范围）；§3 视觉变更点 1–7 中 WebUI 部分通过且未改原型 index.html；§4 状态覆盖 empty/loading/partial/error/success 通过，long-running 的 model 步沿用既有步骤 UI（驱动侧 03/06）
+
