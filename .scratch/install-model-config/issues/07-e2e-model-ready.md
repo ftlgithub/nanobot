@@ -12,8 +12,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/07-e2e-model-ready
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/26
@@ -40,15 +40,23 @@
 - 网关启动方式（PM2/手工）与端口占用可能影响测试隔离：使用临时端口与临时数据目录，清理子进程。
 - 验收依赖 06 重出的交付包；若交付目录在本地不存在，需先按 06 重出或说明跳过交付路径仅跑仓库路径（不得静默跳过）。
 
+## Review Digest
+- 改动面：packaging/tests/model-e2e.test.sh（1 文件 +842，全在声明模块，无票面文件）
+- 风险点：E 场景真实网关进程未读配置选模型（桩 shim + 真实 loader 交叉验证）；`--delivery` 主包/extras 为桩 tarball
+- 建议先测：`NANOBOT_E2E_PYTHON=<py3.11+ 带依赖> bash packaging/tests/model-e2e.test.sh`；`--delivery <06 交付目录>`；`bash packaging/tests/install-stack.test.sh`
+- 已验：A–E 7/7 验收逐条核对；隔离 worktree repo 51/51、`--delivery` 51/51、install-stack 344/0；反证 ×3 承重（禁 model 步 19 红 / 泄露 key A/B 3 红 / 破幂等 C 1 红）
+- 已知未覆盖：真实网关进程对话、真实主包/extras 包体解压（按票面风险允许桩环境；06/`delivery.test.sh` 与真机 QA 兜底）
+- QA 建议：full（842 行端到端验收覆盖 WebUI/TUI/网关/交付目录与密钥泄漏面）
+
 ## 交接
 
-- 阶段：dev → review
-- MR：https://github.com/ftlgithub/nanobot/pull/26（head `877e72092`，base `sync/v0.4.2`）；OPEN / MERGEABLE / CLEAN，review threads 0，无 CI
-- 结论：`packaging/tests/model-e2e.test.sh` 新增完成，A–E 五场景全绿；仓库路径 51/51（带 3.11+ 依赖解释器）、06 交付目录 `--delivery` 51/51；无 3.11+ 依赖环境默认跑 49 PASS / 1 显式 SKIP（真实 loader 交叉验证），FAIL 仍决定退出码
-- 不回归：`bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0（连跑 3 次一致）
-- 风险点：本 worktree 无 06 交付目录，`--delivery` 用 06 worktree 的交付出目录 + 桩主包/extras 包，真实包体完整性仍依赖 06/`delivery.test.sh`；E 场景真实 loader 交叉验证需 `NANOBOT_E2E_PYTHON` 指向 3.11+ 带依赖解释器，缺失时显式 SKIP 并单列
-- 建议先测：`NANOBOT_E2E_PYTHON=<py3.11+> bash packaging/tests/model-e2e.test.sh`；`bash packaging/tests/model-e2e.test.sh --delivery <交付目录>`；`bash packaging/tests/install-stack.test.sh`
+- 阶段：review → qa
+- MR：https://github.com/ftlgithub/nanobot/pull/26（head `877e72092`，base `sync/v0.4.2`）；OPEN / MERGEABLE / CLEAN，0 未解决线程，无 CI
+- 结论：APPROVE（建议），REST review `6456177070` COMMENTED @ `877e72092`；0 阻塞，3 不阻塞小问题
+- 不回归：`bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0（隔离 worktree 复跑）
+- 建议先测：`NANOBOT_E2E_PYTHON=/Users/ftl/.qa-nanobot-usi01-venv/bin/python bash packaging/tests/model-e2e.test.sh`；同一脚本 `--delivery /Users/ftl/orca/workspaces/nanobot/06-docs-and-delivery/packaging/build/nanobot-delivery-v0.4.2`
 - 链接：https://github.com/ftlgithub/nanobot/pull/26
+- QA: full
 
 ## Worker Report
 
