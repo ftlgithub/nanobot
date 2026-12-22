@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/03-fork-inherit-and-startup-gc
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/21 (head 9ca7d8a37, base sync/v0.4.2, stacked on still-open PR #20)
@@ -42,13 +42,22 @@
 - 启动 GC 必须排在 `ensure_webui_session_archives(session_manager.state)`（归档导入）与 `recovery.scan()` 之后，有效键取导入/恢复后 `session_manager.state` 的全部持久会话键（含已归档会话）；若用启动前快照会误删已归档会话映射。GC 必须对异常 fail-open（保留映射、只告警），不阻止启动。
 - `new_temporary_chat` 的瞬态会话不在持久会话库中，不得被写入映射也不参与 GC 有效键集合（与 02 的临时会话测试协同）。
 
+## Review Digest
+- 改动面：forking.py:105-109 源 owner 继承、gateway_services.py:189-206 prune_user_session_map、gateway_runtime.py:929 启动调用；feature commit `9ca7d8a37`（5 文件 +290/−1，生产 3 文件 +32）
+- 建议结论：APPROVE（建议），PR #21 review `6453486401` COMMENTED；7/7 验收逐条通过，无 Blocker
+- 风险点：fork 映射写入在 try/except 外（01 已知 Nit，启动 GC 兜底）；启动 GC 调用点无测试钉住
+- 反证：去继承→2 红、去 gc→1 红，恢复复绿；归档导入先于取键顺序未由用例钉住（防御性写法）
+- 建议先测：跨用户 fork 可见性、归档/现存映射保留与陈旧键清理、映射不可写时启动不阻断
+- 已知未覆盖：gateway_runtime.py:929 调用点无集成断言
+- QA 建议：full（非测试 3 文件 +32 行 > T0，触及网关启动/会话归属敏感面；无 CI，merge-butler head 复测）
+
 ## 交接
 
-- MR: https://github.com/ftlgithub/nanobot/pull/21，分支 `feat/03-fork-inherit-and-startup-gc`，head `9ca7d8a37`，base `sync/v0.4.2`。
-- **stacked PR**：#21 叠在仍未合并的 #20（票 02）之上，diff 会带出 02 的四个文件；**合并顺序必须先 #20 后 #21**，否则 #21 无法干净落地。
-- 测试：`pytest tests/webui tests/fork -q` → 1143 passed / 1 skipped；聚焦 `test_forking.py` + `test_user_session_isolation.py` → 31 passed；`tests/cli/test_commands.py` + `test_gateway_runtime.py` + `test_update_profiles.py` → 189 passed / 1 skipped；全量 6 failed / 8 errors 已在未改动的 02 worktree 上复现（缺 telegram/slack/matrix 依赖、codex HTTP metadata 时序、benchmark 缺 uv.lock、TUI wheel fixture），非本票引入。
-- 遗留风险：GC 步骤对每个网关都会执行（映射文件为空时不新建文件）；fork 映射写入未包裹异常，`associate` 抛罕见 `UnicodeEncodeError` 时会在 fork 提交之后才报（01 的已知 Nit）。
-- 下一步：等 #20 review/merge → #21 review/merge；随后票 04（文档 + 网关 e2e），票 05 交付重出仍在 hold。
+- 阶段：review → qa（APPROVE 建议；PR #21 head `9ca7d8a37`，review `6453486401` COMMENTED；0 未解决线程、无 CI，由 merge-butler 在 head 复测）
+- 测试：隔离 worktree @ `9ca7d8a37` 聚焦 31/31、`pytest tests/webui tests/fork -q` 1143 passed / 1 skipped、ruff clean；反证 ×2 承重（去继承→2 红、去 gc→1 红，恢复复绿）
+- 合并顺序：stacked PR，必须先 #20 后 #21；PR diff 无票面文件
+- 关注点：7/7 验收通过；不阻塞项见 Review Digest（启动 GC 调用点无集成断言、fork associate 异常未包裹、归档导入顺序未钉住）
+- QA: full
 
 ## Worker Report
 
