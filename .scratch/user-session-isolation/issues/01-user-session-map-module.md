@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/01-user-session-map-module
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/17（head `7fbe63be3`，base `sync/v0.4.2`）
@@ -44,12 +44,20 @@
 
 ## 交接
 
-- 阶段：worker done → in-review（MONITOR 收口）
-- 结论：用户↔会话映射模块已推送 `feat/01-user-session-map-module`；`pytest tests/fork/test_user_session.py -q` 20 passed、`pytest tests/fork -q` 54 passed、ruff/basedpyright 通过；全量失败项为既有环境基线
-- head：`7fbe63be3`（PR #17，base `sync/v0.4.2`）
-- MR：https://github.com/ftlgithub/nanobot/pull/17
-- 给 review-butler：新模块 `nanobot/fork/user_session.py`（data_dir 0600 JSON、原子写/并发、旧映射一次性导入且保留旧文件、损坏告警不覆盖、GC 持久化）；风险见 Worker Report `risks:`
+- 阶段：review → qa（review-butler 首评 APPROVE（建议）→ review-approved）
+- 结论：PR #17 首评 APPROVE（建议）；验收 8/8，无 Blocker / 无 Should-fix，0 未解决线程，无 CI（head 由 merge-butler 复测），diff 无票面文件
+- head：`7fbe63be3`（PR #17，base `sync/v0.4.2`）；review `6452170808` COMMENTED
+- 给 qa-butler：映射模块持久化/迁移/并发面；隔离 worktree focused 20/20、fork 54/54（Py3.13.17），反证 ×5 承重（去 os.replace→8 failed、旧路径改不存在→5 failed、去 legacy 可见→1 failed、GC 去不重写守卫→1 failed、0600→0644→5 failed），均恢复复绿
+- 风险：写入失败仅 catch OSError，孤立代理字符 user_id 可抛 UnicodeEncodeError（非阻塞 Nit）；全量失败项为既有环境基线
+- QA: full
 - 链接：https://github.com/ftlgithub/nanobot/pull/17 / spec `.scratch/user-session-isolation/spec.md`
+
+## Review Digest
+- 改动面：nanobot/fork/user_session.py（+188）、tests/fork/test_user_session.py（+428）
+- 风险点：原子写/进程内锁并发、旧映射一次性迁移、损坏降级、GC 持久化、0600
+- 建议先测：associate 后并发 associate/dissociate 文件仍合法且与内存一致；首次加载导入旧文件且旧文件不变；新文件存在后删除的映射不复活
+- 已知未覆盖：孤立代理字符 user_id 写入异常（Nit，不在票面失败范围）
+- QA 建议：full（非测试 188 行 > T0 的 30 行；持久化/迁移/并发面）
 
 ## Worker Report
 
