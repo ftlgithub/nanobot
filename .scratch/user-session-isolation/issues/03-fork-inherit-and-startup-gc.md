@@ -12,20 +12,21 @@
 
 **测试 seam:** 现有 `fork_chat` 处理器测试（`tests/webui/test_forking.py`）与映射模块 GC 单测 + 网关启动流程调用点集成（临时 data_dir 预置陈旧映射与真实会话）
 
-**Worktree:**
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/03-fork-inherit-and-startup-gc
 
-> 🔵
-**Status:** ready-for-agent
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/21 (head 9ca7d8a37, base sync/v0.4.2, stacked on still-open PR #20)
 
-- [ ] 源会话映射到 `user-a` 时，由 `user-a` 或 `user-b` 发起 `fork_chat`：新会话映射到 `user-a`，`/api/sessions?user_id=user-a` 可见、`user-b` 不可见。
-- [ ] 源会话无映射时 `fork_chat` 的新会话保持无映射（legacy），不因请求者带 `user_id` 而绑定到请求者。
-- [ ] fork 后源会话归属不变；删除 fork 出的新会话只清理新会话映射，不影响源会话映射。
-- [ ] GC 落点正确：在 `nanobot/cli/gateway_runtime.py` `run()` 的 `await recovery.scan()` 之后调用 `ensure_webui_session_archives(session_manager.state)` 完成归档导入，再以此时 `session_manager.state` 全部持久会话键（有效集取自导入/恢复后的现存键，不含瞬态临时会话）调用映射 GC；不得使用启动前/归档前快照。
-- [ ] 预置一个已归档会话映射、一个普通现存会话映射、一个已不存在的陈旧键后启动：已归档会话与现存会话的映射都保留（未因启动前快照误删归档会话），只有陈旧键被清理并持久化到映射文件。
-- [ ] GC 失败（映射文件不可写/模块异常）只记录告警，不阻止网关启动与其它启动步骤。
-- [ ] 新增/更新 `tests/webui/test_forking.py` 与 `tests/webui/test_user_session_isolation.py` 用例，既有 fork 与 WebUI 测试全绿。
+- [x] 源会话映射到 `user-a` 时，由 `user-a` 或 `user-b` 发起 `fork_chat`：新会话映射到 `user-a`，`/api/sessions?user_id=user-a` 可见、`user-b` 不可见。
+- [x] 源会话无映射时 `fork_chat` 的新会话保持无映射（legacy），不因请求者带 `user_id` 而绑定到请求者。
+- [x] fork 后源会话归属不变；删除 fork 出的新会话只清理新会话映射，不影响源会话映射。
+- [x] GC 落点正确：在 `nanobot/cli/gateway_runtime.py` `run()` 的 `await recovery.scan()` 之后调用 `ensure_webui_session_archives(session_manager.state)` 完成归档导入，再以此时 `session_manager.state` 全部持久会话键（有效集取自导入/恢复后的现存键，不含瞬态临时会话）调用映射 GC；不得使用启动前/归档前快照。
+- [x] 预置一个已归档会话映射、一个普通现存会话映射、一个已不存在的陈旧键后启动：已归档会话与现存会话的映射都保留（未因启动前快照误删归档会话），只有陈旧键被清理并持久化到映射文件。
+- [x] GC 失败（映射文件不可写/模块异常）只记录告警，不阻止网关启动与其它启动步骤。
+- [x] 新增/更新 `tests/webui/test_forking.py` 与 `tests/webui/test_user_session_isolation.py` 用例，既有 fork 与 WebUI 测试全绿。
 
 **Part of:** `.scratch/user-session-isolation/spec.md`
 
@@ -40,3 +41,23 @@
 - fork 继承必须发生在会话创建成功之后、且不得改变现有 `attached`/`session_updated` 事件顺序与失败路径（源无效/fork 失败时不写映射）。
 - 启动 GC 必须排在 `ensure_webui_session_archives(session_manager.state)`（归档导入）与 `recovery.scan()` 之后，有效键取导入/恢复后 `session_manager.state` 的全部持久会话键（含已归档会话）；若用启动前快照会误删已归档会话映射。GC 必须对异常 fail-open（保留映射、只告警），不阻止启动。
 - `new_temporary_chat` 的瞬态会话不在持久会话库中，不得被写入映射也不参与 GC 有效键集合（与 02 的临时会话测试协同）。
+
+## 交接
+
+- MR: https://github.com/ftlgithub/nanobot/pull/21，分支 `feat/03-fork-inherit-and-startup-gc`，head `9ca7d8a37`，base `sync/v0.4.2`。
+- **stacked PR**：#21 叠在仍未合并的 #20（票 02）之上，diff 会带出 02 的四个文件；**合并顺序必须先 #20 后 #21**，否则 #21 无法干净落地。
+- 测试：`pytest tests/webui tests/fork -q` → 1143 passed / 1 skipped；聚焦 `test_forking.py` + `test_user_session_isolation.py` → 31 passed；`tests/cli/test_commands.py` + `test_gateway_runtime.py` + `test_update_profiles.py` → 189 passed / 1 skipped；全量 6 failed / 8 errors 已在未改动的 02 worktree 上复现（缺 telegram/slack/matrix 依赖、codex HTTP metadata 时序、benchmark 缺 uv.lock、TUI wheel fixture），非本票引入。
+- 遗留风险：GC 步骤对每个网关都会执行（映射文件为空时不新建文件）；fork 映射写入未包裹异常，`associate` 抛罕见 `UnicodeEncodeError` 时会在 fork 提交之后才报（01 的已知 Nit）。
+- 下一步：等 #20 review/merge → #21 review/merge；随后票 04（文档 + 网关 e2e），票 05 交付重出仍在 hold。
+
+## Worker Report
+
+status: done — implemented ticket 03 (fork ownership inheritance + startup stale-map GC); PR #21 open, awaiting review and merge
+branch: feat/03-fork-inherit-and-startup-gc (head 9ca7d8a37; stacked on ticket 02 branch / PR #20)
+mr: https://github.com/ftlgithub/nanobot/pull/21 (base sync/v0.4.2)
+tests: pytest tests/webui tests/fork -q -> 1143 passed, 1 skipped; focused test_forking.py + test_user_session_isolation.py -> 31 passed; tests/cli/test_commands.py + test_gateway_runtime.py + test_update_profiles.py -> 189 passed, 1 skipped; full pytest -q -n 4 --dist loadfile -> 11541 passed, 111 skipped, 6 failed, 8 errors, all reproducing on the untouched 02 worktree (missing telegram/slack/matrix deps, codex HTTP metadata timing, uv.lock absent for benchmark, tracked TUI wheel fixture errors); ruff clean on touched files
+acceptance: fork inherits source owner for user-a/user-b requesters and unmapped source stays legacy; source ownership unchanged; deleting only the fork clears only its mapping; GC is invoked after recovery.scan and runs ensure_webui_session_archives before taking session_manager.state.list_sessions keys, keeping archived and live sessions and pruning/persisting the stale key; GC failure logs a warning and raises nothing
+risks: PR #21 is stacked on unmerged PR #20, so its diff shows 02's four files until #20 merges; the GC step runs for every gateway (no map file is created when the map is empty); the fork mapping write is not wrapped, so an exotic UnicodeEncodeError from associate would surface after the fork commit (known 01 Nit)
+questions: none
+tdd: red->green per behavior — new test_forking.py cases failed because the fork key had no mapping (and initially imported the real legacy map, fixed with an isolated home fixture); isolation GC cases failed on missing prune_user_session_map import; after implementing inheritance in forking.handle_webui_fork_chat, the prune_user_session_map startup helper, and the run() call after recovery.scan, 31 focused tests passed and ruff was clean
+design-delta: n/a (ticket Design: n/a)
