@@ -18,7 +18,7 @@
 **Status:** review-approved
 **Assignee:** @me
 
-**MR:** https://github.com/ftlgithub/nanobot/pull/28（head `676816679`，base `sync/v0.4.2`）
+**MR:** https://github.com/ftlgithub/nanobot/pull/28（head `94fac7427`，base `sync/v0.4.2`）
 
 - [x] pip 型 CLI 的版本统一从实际 wheel 文件名解析：`installed.json` 的 `version` 等于包内 wheel 版本（当前 `cli-anything-asset-historical-data` `0.1.1`、`dct-north-cli` `0.1.0`），安装器里不再有写死的 pip CLI 版本常量；`chart` 仍为 `0.2.0`、版本来源不变（`local` 策略）。
 - [x] 新增测试：伪 wheels 目录放版本号与旧写死值不同的 wheel（例如 `9.9.9`），断言种子化后 `installed.json` 写 `9.9.9`；断言只需单轮 `bash packaging/tests/extras-installer.test.sh` 即可跑绿，且不依赖本机 pip 环境。
