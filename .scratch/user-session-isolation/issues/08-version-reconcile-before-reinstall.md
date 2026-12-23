@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-version-reconcile-before-reinstall
 
-> ✅
-**Status:** review-approved
+> 🚀
+**Status:** ready-to-merge
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/30
@@ -72,3 +72,28 @@
 tests: `bash packaging/tests/delivery.test.sh` PASS=40 FAIL=0；`bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0
 tdd: seam=`packaging/tests/delivery.test.sh`；先加 check → 红（4.2 标题未命中，PASS=36 FAIL=1），补 docs → 绿（PASS=37 FAIL=0），rebase 后全量 PASS=40 FAIL=0；4.2 对账命令另在临时 tarball 实跑：一致且含运行时日志改写时输出为空，篡改/删除/多余分别输出 hash_diff/missing/extra
 design-delta: n/a（票面 Design 为 n/a；逐项通过：4.2 紧接 4.1、交付说明指引 3 行内、语音说明四条关键文件齐全、三份文档无内部痕迹、新增一条同风格 check、全绿、只改文档与测试）
+
+## QA Evidence
+
+- run `1798000597` · head `b5795530c` · 2026-12-23（full，预算 3600s，elapsed ≈900s）
+- **结论：** PASS_WITH_RISK (full) **8/8** → ready-to-merge
+- **范围：** full（隔离 worktree `/Users/ftl/.qa-nanobot-usi08-b5795530c`；基线 `7ae32dd06`；真实合并 `e93bc16f6` / tree `df5065f1d`，与 merge-tree 一致）
+
+| # | 验收标准 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 验收指南 4.2 节（紧接 4.1）：触发条件 / 清单 / 逐文件+排除理由 / 三判据 / 两种结局 | ✅ | 4.2 位于 4.1 与 5 之间，5 子项齐备 |
+| 2 | 交付说明「校验」小节 ≤3 行指引 | ✅ | 1 段 +2 行，指向 4.2、点明别凭目录/进程时间 |
+| 3 | 语音说明补四条关键文件 + `install-voice.sh` 装回后按「验证」冒烟 | ✅ | 新增「重装前先对账」介于「安装顺序」与「验证」之间 |
+| 4 | 三份文档无内部痕迹 | ✅ | `no internal traces` ok；手工复核无 `/Users/`、内网 IP、票号、`.scratch/`、`packaging/` |
+| 5 | 新增一条同风格 `check`，6 个子断言 | ✅ | +2 行；6 个子断言逐个反证均恰 1 红 |
+| 6 | `delivery.test.sh` 全绿 + no-traces + docs 源同步 | ✅ | head 40/0、合并树 40/0、三份 docs 源同步各 ok |
+| 7 | 只改文档与测试，不碰安装脚本/产品代码/交付包 | ✅ | 4 文件 +72−0 |
+| 8 | 论证留在正文（为何不认目录时间/进程启动时间） | ✅ | 4.2 首段：`tar` 保留 mtime、不重启不刷新目录时间 |
+
+- 断言承重（`counter-evidence.sh` 7/7）：改标题 / `tar -xOzf` 占位 / 删 `shasum -a 256 -c` 行 / 去「运行时产物」/ 去「无需重装」各 **39/1**（唯一红=新 check）；调换「两种结局」顺序 **40/0**（钉内容不钉顺序）；植入 `/Users/…` **39/1**（红在 no-traces = 守卫罩住新增小节）
+- 文档可照做实测（`doc-procedure-probe.sh` 11/11）：4.2 命令块逐字跑合成包——同版本空输出、篡改 `hash_diff`、删文件 `missing`、多文件 `extra`、`logs/`+`cache/`+`__pycache__`+`*.pyc` 全排除、顶层目录名不同 → 全 missing、改 `BUILD-INFO.txt` → `hash_diff`；macOS `shasum -a 256` 版同样空输出
+- 真包实测：真 ASR 包（9 个非目录成员）对账空输出 → 篡改 `start-asr.sh` 现形 → 还原复空，`start-asr.sh`/`INSTALL.md` 哈希与包内一致；真实交付三级 `SHA256SUMS`（`voice` 3/3、`main` 3/3、顶层全 OK）用文档第一步命令原样通过；四个关键文件在真包顶层确实存在
+- 门禁：PR #30 REST open / mergeable / clean / head 一致 / 0 inline / 0 issue comment / statuses 0（无 CI）；base `7ae32dd06` 已含 07 的 sha 断言，无相邻冲突
+- 证据目录：`~/.orca/bots/qa-butler/evidence/qa-nb-usi08-b5795530c/`（`SUMMARY.md` 全文、`head|base|merge-delivery.log`、`counter-evidence.sh`+`cp-*.log`、`doc-procedure-probe.sh`、`real-package-probe.sh`、`tier-suggest.txt`、`tier-budget.log`、`pr30.diff`）
+
+**遗留风险：** 无 P0/P1。**P2（建议修）** 4.2 逐成员 `tar -xOzf` 对真 TTS 包不可行：`tar` 取单个成员也要读完 8.4 GB gzip（实测列目录 33.3s、首成员 36.5s、末成员 34.6s，与位置无关 ≈35s/次），20 730 成员 ≈ 8 天，恰是本票动机案例；建议补单遍流式比对写法或至少标耗时量级，否则现场可能跑到一半放弃又回到凭感觉重装。P3×3：①第一步 `cd …/voice` 后第二步 `PKG=nanobot-delivery-v0.4.2/voice/…` 仍是相对父目录路径，照抄会找不到包；②交付目录现存三份 docs 是 12-23 10:19 旧构建、不含 4.2（Out of Scope 不重打包，合并后需再出包才对测试人员可见）；③仓库无 CI，可合并性以 merge-tree + 真实合并替代。
