@@ -12,10 +12,11 @@
 
 **测试 seam:** 直接 import `packaging/extras/installer.py`，用临时 data_dir + 伪 wheels 目录（wheel 文件名版本号故意与旧写死值不同）调种子化函数，断言写出的 `installed.json` 版本来自 wheel 文件名；不跑 pip、不联网、不读真实 `~/.nanobot`，可在 `packaging/tests/` 既有 shell 入口里执行（与 `delivery.test.sh` 同风格）。
 
-**Worktree:**
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/06-extras-installed-json-version
 
-> 🔵
-**Status:** ready-for-agent
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
