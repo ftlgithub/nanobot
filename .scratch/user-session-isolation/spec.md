@@ -127,3 +127,4 @@ n/a
 - chrome-extension 就绪票：01（API/缓存带 user_id，无阻塞，跨仓契约已冻结）→ 02（全调用点与用户切换，← 01）→ 03（跨仓 e2e，← nanobot 04 + 本仓 02）
 - 阻塞清单：无未决产品/架构决策；architect 轻审（item 120）结论可开工、无 Blocker，4 条 Should-fix 已落（ADR-0003 编号、GC 落点、`new_temporary_chat`、列表过滤单一路径核验）；ADR-0003 由 architect 另开 item 撰写（Proposed，不阻塞）；交付重出（nanobot 05）按发布节奏单列 hold
 - 架构命中：required；architect-butler 轻审完成（item 120）；已按 item 123 解除两仓 7 票 hold 恢复 ready-for-agent
+- 追加票 06（2026-12-23）：`06-extras-installed-json-version.md`，extras `installed.json` 版本写死 `0.1.2` 与资产源 `0.1.1` 不一致（05 交付重出的遗留缺陷，owner 定「发布前修」）；无阻塞、`ready-for-agent`，含 extras 包与交付产物重出（intake：`intake/20261223-0947-extras-installed-json-version.md`，ack 同名 `.ack`）
