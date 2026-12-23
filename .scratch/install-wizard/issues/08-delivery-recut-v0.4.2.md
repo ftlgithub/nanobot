@@ -16,8 +16,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-delivery-recut-v0.4.2
 
-> ✅
-**Status:** review-approved
+> 🔴
+**Status:** changes-requested
 **Assignee:** @me
 
 **MR:** #32 https://github.com/ftlgithub/nanobot/pull/32
@@ -37,12 +37,12 @@
 ## 第二阶段：发布与真机复验（qa 执行，dev 完成后由 chief 派工）
 
 - [ ] **送测单 964**：用新 sha/字节数更新描述字段（只改描述、不改其它字段），更新后回读贴进交接。
-- [ ] **Kylin 上传替换**：旧目录 `mv` 成 `/root/nanobot-delivery-v0.4.2.prev-20261223-r3`、旧外层包改名 `.prev-20261223-r2`（`02b904d3…`）保留作回滚点；上传新包到 `/root/nanobot-delivery-v0.4.2.tar.gz` 并解出同名目录，`sha256sum -c` 与交付内 `--check` 级校验全通过；上传包与目录测完不删。
-- [ ] **真机复验·卸载孤儿网关（本轮核心）**：在 Kylin 上装一个**临时实例**（独立 `--prefix`/`--data-dir`/端口，不影响既有 19 个 PM2 应用与 8765/18790），启动网关后确认宿进程与端口归属，再执行卸载：断言进程消失、端口释放、目录删除干净、卸载返回 0；反向用例也要过——把端口占住再卸载，必须**非零退出且保留目录**，不得打印「什么都没做」还返回成功。证据留卸载日志与 `ss -ltnp`/`ps` 前后对照。
-- [ ] **真机复验·交付包内的扩展 zip**：静态核对 `/root/nanobot-delivery-v0.4.2/voice/dct-nanobot.zip`：`content/session-api.js` 里 `listSessions` 带 `?user_id=`、`content/session-cache.js` 把 userId 透传给列表调用、`content/content.js` 的列表调用带当前用户（`grep -c 'user_id='` 应 ≥1，旧包为 0），且 sha 与本票第一阶段记录的新 zip 一致；条件允许时用解压后的未打包扩展连真实网关，两个账号各建会话验证列表互不可见（否则引用 chrome-extension `user-session-isolation/03` 的既有 e2e 证据 + 本次静态断言，并在交接写明是引用而非重跑）。
-- [ ] **既有功能冒烟**：会话隔离（两个 `user_id` 互不可见）、删除清映射、无 `user_id` 的 WebUI 正常、extras 安装与 `installed.json` 版本可读；TTS/ASR **不重装**（这两个包没变），若怀疑版本先按交付包《测试验收指南》4.2 做只读对账再决定。
+- [x] **Kylin 上传替换**：旧目录 `mv` 成 `/root/nanobot-delivery-v0.4.2.prev-20261223-r3`、旧外层包改名 `.prev-20261223-r2`（`02b904d3…`）保留作回滚点；上传新包到 `/root/nanobot-delivery-v0.4.2.tar.gz` 并解出同名目录，`sha256sum -c` 与交付内 `--check` 级校验全通过；上传包与目录测完不删。
+- [x] **真机复验·卸载孤儿网关（本轮核心）**：在 Kylin 上装一个**临时实例**（独立 `--prefix`/`--data-dir`/端口，不影响既有 19 个 PM2 应用与 8765/18790），启动网关后确认宿进程与端口归属，再执行卸载：断言进程消失、端口释放、目录删除干净、卸载返回 0；反向用例也要过——把端口占住再卸载，必须**非零退出且保留目录**，不得打印「什么都没做」还返回成功。证据留卸载日志与 `ss -ltnp`/`ps` 前后对照。
+- [x] **真机复验·交付包内的扩展 zip**：静态核对 `/root/nanobot-delivery-v0.4.2/voice/dct-nanobot.zip`：`content/session-api.js` 里 `listSessions` 带 `?user_id=`、`content/session-cache.js` 把 userId 透传给列表调用、`content/content.js` 的列表调用带当前用户（`grep -c 'user_id='` 应 ≥1，旧包为 0），且 sha 与本票第一阶段记录的新 zip 一致；条件允许时用解压后的未打包扩展连真实网关，两个账号各建会话验证列表互不可见（否则引用 chrome-extension `user-session-isolation/03` 的既有 e2e 证据 + 本次静态断言，并在交接写明是引用而非重跑）。
+- [x] **既有功能冒烟**：会话隔离（两个 `user_id` 互不可见）、删除清映射、无 `user_id` 的 WebUI 正常、extras 安装与 `installed.json` 版本可读；TTS/ASR **不重装**（这两个包没变），若怀疑版本先按交付包《测试验收指南》4.2 做只读对账再决定。
 - [ ] **不回归与红线**：19 个既有 PM2 应用全 `online` 且名称/路径不变；不执行 `pm2 save`/`pm2 kill`/`pm2 resurrect`/`pm2 startup`；`sha256sum /root/.pm2/dump.pm2` 前后一致（基线 `47668735…`）；18790/8765/8081/9100 正常；`df -h` 前后记录。
-- [ ] **证据与结论**：新建证据目录（Kylin `/root/qa-evidence-<ts>-r3/` + 本地 `~/.orca/bots/qa-butler/evidence/kylin-r3-<sha前缀>/`），含上传与校验日志、卸载两种场景、冒烟输出、PM2/dump 对照；结论与回滚方法写进交接。
+- [x] **证据与结论**：新建证据目录（Kylin `/root/qa-evidence-<ts>-r3/` + 本地 `~/.orca/bots/qa-butler/evidence/kylin-r3-<sha前缀>/`），含上传与校验日志、卸载两种场景、冒烟输出、PM2/dump 对照；结论与回滚方法写进交接。
 
 **Part of:** n/a（跨 spec 的发布执行票：`install-wizard/07` 修复 + `user-session-isolation/08` 文档；上一版重出见 `user-session-isolation/05`）
 
@@ -67,13 +67,12 @@
 
 ## 交接
 
-- 阶段：spec → dev（第一阶段）→ qa（第二阶段）
-- 由来：owner 2026-12-23 决定「07 合并后统一重出一版交付包，把 07 修复 + 08 文档一起带上，用新 sha 更新送测单 964 与 Kylin」；同日 owner 又发现交付包里的 `voice/dct-nanobot.zip` 是 12-10 旧构建（不含用户隔离），要求一并换新，故本票同时承担换包与文档 sha/大小更新。
-- 上游：chrome-extension `.scratch/user-session-isolation/issues/04-rebuild-release-zip.md`（新 zip 的 sha/大小/条目数与 `user_id=` 断言）。
-- 轮次：12-23 第 3 版（R1 `ddef62b6…` 09:44、R2 `02b904d3…` 10:24、R3 本票）。第 1、2 版的产物与证据都在 `/Users/ftl/.qa-nanobot-imc06-build/`，保留不动。
-- 为什么 `main/` 不重建：07 改的是 `packaging/install-stack.sh` 与新增的 `packaging/install-stack-gateway-stop.sh`（交付根目录脚本，随 `build-delivery.sh` 装配），08 只改 `packaging/docs/` 与 `packaging/tests/`；`nanobot/` 源码自 `fa4dfb0ae` 起零改动，因此 wheel 与三包 sha 应保持不变。
-- 上一版的重出票 `user-session-isolation/05` 与本票同为「刷新交付目录 + 校验 + 外层包」；差别是本轮多一个必须进包的新脚本（`install-stack-gateway-stop.sh`）、一次扩展 zip 换包（连带两份文档的 sha/大小）和一次真机卸载场景复验。
-- 需要对方：dev 只做第一阶段并在交接写明新 sha；qa 做第二阶段；不要把两段混在一次执行里。dev 开工时若 chrome-extension `04` 还没 `done`，停票 `hold` 上报，不要用旧 zip 凑一版。
+- 阶段：qa → dev（第二阶段真机复验 **FAIL**：P1 卸载越界删宿主机 `nanobot-tts`；交付包 R3 本体、07 网关停止链、扩展 zip、会话隔离冒烟均通过）
+- qa 本轮结论：交付目录/外层包/清单/文档/扩展包都对（`--check` 35/3/3、`delivery.test.sh` 40/0、Kylin 上传 `sha256sum -c` 通过），**但「不回归与红线」未过**：按票面给的临时实例命令 `--uninstall` 时，`tts_installed()`+`remove_pm2_app` 命中宿主机唯一的 `/opt/nanobot-tts-…`（`TTS_DIR` 由 `init_defaults` 默认成该路径，与 `--prefix` 无关），删掉了现场 `nanobot-tts`（PM2 20→19、8081 中断），日志同页仍写「不会改动其他 PM2 应用」。
+- 要修的（P1，范围小）：组件归属要按实例判定——`tts`/`stt` 的删除只能在 `TTS_DIR`/`STT_DIR` 属于本实例（例如显式 `--tts-dir` 落在 `--prefix` 下，或 pm2 应用 path 属于本实例 prefix）时执行；否则按「不属于本栈，保留」处理，并让「不会改动其他 PM2 应用」这句话与实际一致。`--keep tts` 已实测可规避（`qa-r3/uninstall-k8.log`：tts 保留、8081 200、临时 prefix 仍被删）。
+- 现场状态（已恢复，无需再做）：用同构建目录 `/opt/nanobot-tts-linux-x64-metax-v0.4.2.prev-20261223` 按原 script/args/env 重启 `nanobot-tts`，20/20 online、8081+18790 均 200、`dump.pm2` sha 全程 `47668735…` 未变，`/root/nanobot-delivery-v0.4.2` 已是 R3；两个 `.prev-*` 保留未删。
+- 待办（qa 侧阻塞，非 dev）：送测单 964 未更新——禅道 `cd.dacentsoft.com:1443` 无登录态，需 owner 登录后补描述（新 sha `f90b7e67…` / 8,858,756,034 B）。
+- 复验建议：只跑 `main`（不必 extras/TTS/ASR）的临时实例 → `--uninstall`（不带 `--keep`）→ 断言 `pm2 jlist` 仍有 `nanobot-tts` 且 8081 健康；再跑一次带 `--keep tts` 的对照。证据目录 `~/.orca/bots/qa-butler/evidence/qa-nb-iw08-r3/`（Kylin 侧 `/root/qa-evidence-r3/`、`/root/qa-r3/`）。
 
 ### 第一阶段执行结果（dev，2026-12-23 R3）
 
@@ -100,6 +99,46 @@
 - 独立复核：`build-delivery.sh --check` 顶层 35 / main 3 / voice 3；`voice/dct-nanobot.zip` 实测 `b2690dad…` / 102,639,334 B / 121 条目、`user_id=`=1，与 chrome-extension 04 交接及 `dct-nanobot/dist/dct-nanobot.zip` 逐字节一致；外层包 `f90b7e67…` / 8,858,756,034 B / 45 条目，`.sha256` OK、两版 `.prev-*` 保留；隔离 worktree `delivery.test.sh` 40/0
 - 遗留不阻塞：`delivery.test.sh` 未钉住语音说明中的 zip sha（反证改回旧值仍 40/0，靠 `--check` 顶层文档哈希 + 三方比对兜底）；票面第 33 行「不含外层目录名」与实际 45 条目自 `nanobot-delivery-v0.4.2/` 起相左，以 dev 交接第 89 行为准
 - QA: full（第二阶段含 964 更新与 Kylin 真机卸载/扩展 zip 复验）
+
+## QA Evidence
+
+- run qa · head `c0487a35f` · 2026-12-23 17:40 CST · tier full（suggest T1 + 交接 `QA: full`，3600s 预算 elapsed ≈2 150s，未超）
+- **结论：** FAIL（P1 ×1）
+- **范围：** full（第二阶段：本机交付物核对 + Kylin 上传替换 + 临时实例安装/卸载 + 扩展 zip + 既有功能冒烟 + 红线）
+
+| # | 验收标准 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 交付目录 `--check` 顶层 35 / main 3 / voice 3 | ✅ | `evidence/qa-nb-iw08-r3/local-check.txt` |
+| 2 | 外层包 R3 `f90b7e67…` / 8,858,756,034 B / 45 条目，无 DS_Store `._` | ✅ | `local-r3-tar-sha.txt` |
+| 3 | 扩展 zip 换新 `b2690dad…` / 102,639,334 B / 121 条目 / `user_id=`≥1 | ✅ | `zip-static.txt` |
+| 4 | `delivery.test.sh` @ PR head | ✅ PASS=40 FAIL=0 | `delivery-test-head.log` |
+| 5 | Kylin 上传替换（旧目录/旧包改名保留、`sha256sum -c`、三级清单 35/3/3） | ✅ | `kylin-upload-verify.log`、`qa-r3/sums-*.log` |
+| 6 | 真机·卸载孤儿网关（网关在跑 → rc=0、进程消失、端口释放、目录删净） | ✅ | `qa-r3/probe.log` K1/K2/K7、`uninstall-k2.log` |
+| 7 | 真机·反向（端口被外来进程占用 → 非零退出、目录保留、不杀外来进程） | ✅ | `probe.log` K3/K4、`uninstall-k3.log` |
+| 8 | 真机·包内扩展 zip 静态与文档/清单三方一致 | ✅ | `probe.log` K6 |
+| 9 | 既有功能冒烟（会话隔离 25/25、删除清映射、无 `user_id` WebUI、extras `installed.json` 0.1.0/0.1.1/0.2.0） | ✅ | `qa-r3/usi-probe.log` |
+| 10 | 不回归与红线：19 个既有 PM2 应用全 online、名称/路径不变、`dump.pm2` 一致、18790/8765/8081 正常 | ❌ `nanobot-tts` 被本次卸载删除（20→19、8081 中断） | `probe.log` K2/K5、`uninstall-k2.log` |
+| 11 | 送测单 964 用新 sha 更新描述 | ⛔ 未执行（禅道无登录态，需 owner） | — |
+
+**缺陷**
+
+**P1 · 卸载临时实例会删除宿主机既有 `nanobot-tts`（TTS 中断）**
+
+- 环境：Kylin V11 `192.168.12.26`，既有实例 `/root/dct-ai` + `/opt/nanobot-tts-…`（pm2 `nanobot-tts`，127.0.0.1:8081），交付包 R3
+- 步骤：`install-stack.sh --yes --components main,extras --prefix /root/qa-r3/prefix --data-dir /root/qa-r3/data --gw-port 28790 --ws-port 28765 --resident manual` → `install-stack.sh --uninstall --yes --prefix …同上… --purge --purge-data`
+- 预期：只删本实例组件（《测试验收指南》§4 第 6 条、`交付说明.md` 第 106 行、FAQ 第 241 行都承诺其它 PM2 应用不变）
+- 实际：`将删除组件：gateway tts` → `已删除 PM2 应用 nanobot-tts`，PM2 20→19、8081 停止，日志同页仍写「不会改动其他 PM2 应用」；根因 `tts_installed()`/`remove_pm2_app` 用 `$TTS_NAME`/`$TTS_DIR` 判归属，`init_defaults()` 把 `TTS_DIR` 默认成宿主机唯一 `/opt/nanobot-tts-linux-x64-metax-v0.4.2`（与 `--prefix` 无关）
+- 证据：`qa-r3/uninstall-k2.log`、`probe.log` K2/K5、`qa-r3/pm2-before.txt`/`pm2-after.txt`
+- 影响：按本票「临时实例卸载」验收即打断现场 TTS；恢复需带 10+ 环境变量手工 `pm2 start`（本轮已按同构建目录恢复：20/20 online、8081 200、`dump.pm2` 未变）
+
+**其它（P3 / 阻塞）**
+
+- P3 · Linux 解包多出 44 个 `._*` AppleDouble 文件（macOS tar 的 xattr 头），清单外、`sha256sum -c` 与 `--check` 不受影响；R2 同样存在，建议 `COPYFILE_DISABLE=1 tar --no-xattrs`
+- P3 · `delivery.test.sh` 未钉《语音交付说明》里的 zip sha（review 已记，本轮未重跑该反证）
+- P3 · PR #32 `mergeable=dirty`：与 base 在票面文件冲突（仓库侧唯一有效改动仍是 `packaging/docs/语音交付说明.md:11` 一行）
+- 阻塞 · 送测单 964 未更新：禅道 `https://cd.dacentsoft.com:1443/` 无登录态，需 owner 登录后补描述（不猜凭据）
+
+**遗留风险：** 红线未过（见 P1）；964 待 owner 登录后补；Kylin `/opt/nanobot-tts-…`、`/opt/nanobot-asr-…` 早在 14:14（早于本班）已被改名成 `*.prev-20261223`，ASR 当时也未在运行
 
 ## Review Digest
 - 改动面：仓库侧 1 文件 +1/−1（`packaging/docs/语音交付说明.md:11`）+ 票面旧版 1 文件 +33/−10；PR #32 head `c0487a35f` / base `sync/v0.4.2`
