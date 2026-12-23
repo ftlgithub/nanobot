@@ -14,8 +14,11 @@
 
 **测试 seam:** `packaging/build-delivery.sh --check`（三级 `SHA256SUMS`，预期顶层 34 → 35、main 3、voice 3）、`bash packaging/tests/delivery.test.sh`（当前 head 40 条）、`unzip -p voice/dct-nanobot.zip content/session-api.js | grep -c 'user_id='`、Kylin 真机「装一个临时实例 → 卸载 → 进程与端口都消失」场景
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/08-delivery-recut-v0.4.2
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
