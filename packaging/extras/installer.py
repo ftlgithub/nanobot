@@ -37,14 +37,12 @@ from pathlib import Path
 CLI_APPS = (
     {
         "name": "dct-north-cli",
-        "version": "0.1.0",
         "strategy": "pip",
         "entry_point": "dct-north-cli",
         "wheel_glob": "dct_north_cli-*.whl",
     },
     {
         "name": "cli-anything-asset-historical-data",
-        "version": "0.1.2",
         "strategy": "pip",
         "entry_point": "cli-anything-asset-historical-data",
         "wheel_glob": "cli_anything_asset_historical_data-*.whl",
@@ -214,7 +212,32 @@ def verify_js_bridge(pybin: Path, dry_run: bool) -> None:
     )
 
 
-def seed_installed_json(data_dir: Path, prefix: Path, dry_run: bool) -> None:
+def wheel_version(app: dict, wheels: Path) -> str:
+    """Version of a pip CLI, read from the staged wheel file name.
+
+    A wheel is named ``{distribution}-{version}(-{build})?-{python}-{abi}-{platform}.whl``
+    and the distribution is normalized to underscores, so the version is the
+    second dash-separated field. The staged wheel is what gets installed, so
+    this is the version ``pip show`` reports afterwards.
+    """
+    pattern = app["wheel_glob"]
+    matches = sorted(
+        w for w in wheels.glob(pattern) if not w.name.startswith("._")
+    )
+    if not matches:
+        raise InstallError(f"missing wheel for {app['name']} ({pattern}) in {wheels}")
+    if len(matches) > 1:
+        raise InstallError(
+            f"multiple wheels for {app['name']} in {wheels}: "
+            + ", ".join(w.name for w in matches)
+        )
+    fields = matches[0].name[: -len(".whl")].split("-")
+    if len(fields) < 5:
+        raise InstallError(f"cannot read a version from wheel name: {matches[0].name}")
+    return fields[1]
+
+
+def seed_installed_json(data_dir: Path, prefix: Path, wheels: Path, dry_run: bool) -> None:
     path = data_dir / "cli-apps" / "installed.json"
     log(f"  seeded {path}")
     if dry_run:
@@ -234,7 +257,7 @@ def seed_installed_json(data_dir: Path, prefix: Path, dry_run: bool) -> None:
             entry_point_path = prefix / "bin" / app["name"]
             entry = {
                 "name": app["name"],
-                "version": app["version"],
+                "version": wheel_version(app, wheels),
                 "entry_point": app["name"],
                 "source": "local",
                 "strategy": "pip",
@@ -387,16 +410,8 @@ def main(argv: list[str] | None = None) -> int:
         if not wheels:
             raise InstallError(f"no wheels staged in {assets / 'wheels'}")
         for app in CLI_APPS:
-            pattern = app["wheel_glob"]
-            if not pattern:
-                continue
-            matches = [
-                w
-                for w in (assets / "wheels").glob(pattern)
-                if not w.name.startswith("._")
-            ]
-            if not matches:
-                raise InstallError(f"missing wheel for {app['name']} ({pattern})")
+            if app["wheel_glob"]:
+                wheel_version(app, assets / "wheels")
         pip_install(pybin, wheels, args.dry_run)
         summary["steps"].append("wheels")
 
@@ -409,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
         summary["steps"].append("links")
 
         log("==> seeding installed.json")
-        seed_installed_json(data_dir, prefix, args.dry_run)
+        seed_installed_json(data_dir, prefix, assets / "wheels", args.dry_run)
         summary["steps"].append("installed.json")
 
         log("==> verifying JS bridge (Node.js)")
