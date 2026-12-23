@@ -400,6 +400,9 @@ cd <交付目录>
 
 - 默认删除全部已安装组件（网关、TTS、STT、ASR 容器），可在清单里取消勾选以保留。
 - 只操作本栈的应用、systemd 单元和 ASR 容器；同名但不属于本栈的 PM2 应用会被拒绝并保留。
+- **卸载会先停网关并确认端口释放**：按 PM2 应用（`pm2 delete`，先校验归属）→ systemd 单元（`systemctl disable --now` + 删单元）→ `nanobot gateway stop` 依次尝试，全部尝试后复查 18790 与 8765；两个端口都空了才算停掉，之后才删除程序目录与数据目录。
+- 状态文件（`<数据目录>/run/gateway*.json`）已丢失时，会从 18790/8765 反查监听进程，只有命令行含 `nanobot` 与 `gateway` 且 `--config`/`--workspace` 指向本实例才发 `SIGTERM`；对不上只提示、不发信号（不会用 `pkill -f nanobot` 这类模糊匹配）。
+- 网关停不掉（权限不足、进程不响应、pid 与命令行对不上）时：打印中文提示，包含 pid、命令行原文与下一步命令（`kill <pid>`、`pm2 delete <name>`、`systemctl stop <unit>`），**跳过所有删除并以非零退出**，调用方可据此判断卸载未完成；`rm -rf` 没有真正删掉目录（如 `Directory not empty`）同样按失败返回非零。
 - 数据目录默认保留；只有显式 `--purge-data` 才删除。
 - 程序文件默认保留；`--purge` 才删除（若数据目录在安装目录内，会先保留安装目录）。
 
@@ -410,8 +413,15 @@ cd <交付目录>
 pm2 delete nanobot-tts
 /opt/nanobot-asr-linux-x64-metax-v0.4.2/start-asr.sh stop
 
-# 网关
+# 网关（三种常驻方式任选其一）
 bash nbctl.sh stop
+"$PREFIX/bin/nanobot" gateway stop --workspace "$PREFIX/data/workspace" --config "$PREFIX/data/config.json"
+pm2 delete nanobot-gateway
+systemctl stop nanobot-gateway.service
+
+# 状态文件已丢失、上面都找不到进程时，按端口反查
+ss -ltnp | grep -E ':(18790|8765)\b'
+kill <pid>
 ```
 
 - 升级：解压新包到新目录，保留数据目录（`~/.nanobot` 或 `<prefix>/data`），启动新实例验证后再删旧目录。

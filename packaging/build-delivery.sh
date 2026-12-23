@@ -101,6 +101,7 @@ required_files=(
   "uninstall-stack.sh"
   "install-stack-driver.sh"
   "install-stack-model-ui.sh"
+  "install-stack-gateway-stop.sh"
   "start-installer-webui.sh"
   "voice/install-voice.sh"
   "webui/start-installer-webui.sh"
@@ -158,6 +159,7 @@ for src in \
   packaging/uninstall-stack.sh \
   packaging/install-stack-driver.sh \
   packaging/install-stack-model-ui.sh \
+  packaging/install-stack-gateway-stop.sh \
   packaging/install-voice.sh \
   packaging/webui/start-installer-webui.sh \
   packaging/docs/交付说明.md \
@@ -214,6 +216,7 @@ cp "$ROOT/packaging/install-stack.sh" "$OUT/install-stack.sh"
 cp "$ROOT/packaging/uninstall-stack.sh" "$OUT/uninstall-stack.sh"
 cp "$ROOT/packaging/install-stack-driver.sh" "$OUT/install-stack-driver.sh"
 cp "$ROOT/packaging/install-stack-model-ui.sh" "$OUT/install-stack-model-ui.sh"
+cp "$ROOT/packaging/install-stack-gateway-stop.sh" "$OUT/install-stack-gateway-stop.sh"
 cp "$ROOT/packaging/install-voice.sh" "$OUT/voice/install-voice.sh"
 cp "$ROOT/packaging/webui/start-installer-webui.sh" "$OUT/start-installer-webui.sh"
 cp "$ROOT/packaging/webui/start-installer-webui.sh" "$OUT/webui/start-installer-webui.sh"
@@ -239,7 +242,7 @@ for f in "$ROOT"/packaging/docs/*.md; do
 done
 chmod 755 "$OUT/install-stack.sh" "$OUT/uninstall-stack.sh" "$OUT/start-installer-webui.sh"
 chmod 755 "$OUT/voice/install-voice.sh" "$OUT/webui/start-installer-webui.sh"
-chmod 644 "$OUT/install-stack-driver.sh" "$OUT/install-stack-model-ui.sh" "$OUT/webui/model_config.py"
+chmod 644 "$OUT/install-stack-driver.sh" "$OUT/install-stack-model-ui.sh" "$OUT/install-stack-gateway-stop.sh" "$OUT/webui/model_config.py"
 find "$OUT" -name '.DS_Store' -delete 2>/dev/null || true
 find "$OUT" -type d -name '__pycache__' -prune -exec rm -rf {} + 2>/dev/null || true
 

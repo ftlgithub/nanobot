@@ -10,6 +10,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -f "$SCRIPT_DIR/install-stack-model-ui.sh" ]; then . "$SCRIPT_DIR/install-stack-model-ui.sh"
 else screen_model() { selected main && ui_msgbox "模型配置不可用" "缺少 install-stack-model-ui.sh，已跳过模型配置。"; return 0; }; model_plan_item() { printf '%s' '模型：未配置模型'; }; fi
+[ -f "$SCRIPT_DIR/install-stack-gateway-stop.sh" ] && . "$SCRIPT_DIR/install-stack-gateway-stop.sh"
 
 WIZARD_VERSION="0.1.0"
 EXIT_OK=0
@@ -577,25 +578,23 @@ detect_env() {
   done
 }
 
+# Readers here capture the probe's output before matching: a consumer that
+# exits early (grep -q, head -1) sends SIGPIPE to the probe, and pipefail would
+# then report a busy port as free.
 port_in_use() {
-  local p="$1"
+  local p="$1" out=""
   if [ "$IS_DARWIN" = 1 ]; then
     if command -v lsof >/dev/null 2>&1; then
-      lsof -nP -iTCP:"$p" -sTCP:LISTEN 2>/dev/null | grep -q .
-    elif command -v netstat >/dev/null 2>&1; then
-      netstat -an -p tcp 2>/dev/null | awk -v port="$p" '$6 == "LISTEN" && $4 ~ ("[:.]" port "$") { found=1 } END { exit(found ? 0 : 1) }'
-    else
-      return 1
-    fi
+      [ -n "$(lsof -nP -iTCP:"$p" -sTCP:LISTEN 2>/dev/null || true)" ]; return
+    elif command -v netstat >/dev/null 2>&1; then out="$(netstat -an -p tcp 2>/dev/null || true)"
+    else return 1; fi
+    printf '%s\n' "$out" | awk -v port="$p" '$6 == "LISTEN" && $4 ~ ("[:.]" port "$") { found=1 } END { exit(found ? 0 : 1) }'
     return
   fi
-  if command -v ss >/dev/null 2>&1; then
-    ss -ltn 2>/dev/null | awk 'NR>1{print $4}' | grep -qE "[:.]$p$"
-  elif command -v netstat >/dev/null 2>&1; then
-    netstat -ltn 2>/dev/null | awk 'NR>2{print $4}' | grep -qE "[:.]$p$"
-  else
-    return 1
-  fi
+  if command -v ss >/dev/null 2>&1; then out="$(ss -ltn 2>/dev/null || true)"
+  elif command -v netstat >/dev/null 2>&1; then out="$(netstat -ltn 2>/dev/null || true)"
+  else return 1; fi
+  printf '%s\n' "$out" | awk -v port="$p" 'NR>1 && $4 ~ ("[:.]" port "$") { found=1 } END { exit(found ? 0 : 1) }'
 }
 
 port_owner() {
@@ -1257,14 +1256,18 @@ port_pid() {
     fi
     return 0
   fi
-  ss -ltnp 2>/dev/null | grep -E "[:.]$1 " | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2
+  ss -ltnp 2>/dev/null | grep -E "[:.]$1 " | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2 || true
+  return 0
 }
 
 pid_uses_data_dir() { # pid_uses_data_dir <pid> <data dir>
   local pid="$1" dir="$2"
   [ -n "$pid" ] || return 1
   if [ -r "/proc/$pid/cmdline" ]; then
-    { tr '\0' ' ' < "/proc/$pid/cmdline"; tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null; } | grep -qF "$dir"
+    local text
+    text="$({ tr '\0' ' ' < "/proc/$pid/cmdline"; tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null; } || true)"
+    case "$text" in *"$dir"*) return 0 ;; esac
+    return 1
   else
     # macOS: the gateway rewrites its process title to nanobot-gateway, so
     # inspect open files under the data dir rather than ps arguments. Capture
@@ -1274,7 +1277,8 @@ pid_uses_data_dir() { # pid_uses_data_dir <pid> <data dir>
       files="$(lsof -p "$pid" 2>/dev/null || true)"
       case "$files" in *"$dir"*) return 0 ;; esac
     fi
-    ps -p "$pid" -o command= 2>/dev/null | grep -qF "$dir"
+    case "$(ps -p "$pid" -o command= 2>/dev/null || true)" in *"$dir"*) return 0 ;; esac
+    return 1
   fi
 }
 
@@ -1659,7 +1663,7 @@ has_unit() { [ -f "$UNIT_DIR/$1.service" ]; }
 
 gateway_installed() {
   pm2_app_exists "${PM2_NS:-nanobot}-gateway" || has_unit "${PM2_NS:-nanobot}-gateway" \
-    || [ -x "$PREFIX/python/bin/nanobot" ] || [ "$(http_code "http://127.0.0.1:${GW_PORT}/health")" = "200" ]
+    || [ -x "$PREFIX/python/bin/nanobot" ] || [ "$(http_code "http://127.0.0.1:${GW_PORT}/health")" = "200" ] || gw_ports_busy
 }
 tts_installed() { pm2_app_exists "$TTS_NAME" || has_unit "$TTS_NAME" || [ -d "$TTS_DIR" ]; }
 stt_installed() { pm2_app_exists "$STT_NAME" || has_unit "$STT_NAME" || [ -d "$STT_DIR" ]; }
@@ -1707,7 +1711,7 @@ remove_dir() {
       say "拒绝删除 ${raw}"; return 1 ;;
   esac
   [ -d "$d" ] || return 0
-  rm -rf -- "$raw"
+  if ! rm -rf -- "$raw" || [ -e "$raw" ]; then say "删除失败：${raw}（请检查权限或占用后重试）"; return 1; fi
   say "已删除 ${label}：${raw}"
 }
 
@@ -1724,12 +1728,7 @@ remove_asr() {
 
 uninstall_one() {
   case "$1" in
-    gateway)
-      if [ -x "$PREFIX/nbctl.sh" ]; then
-        NANOBOT_PREFIX="$PREFIX" NANOBOT_DATA_DIR="$DATA_DIR" bash "$PREFIX/nbctl.sh" stop >/dev/null 2>&1 || true
-      fi
-      remove_pm2_app "${PM2_NS:-nanobot}-gateway" "$PREFIX" || return 1
-      remove_unit "${PM2_NS:-nanobot}-gateway" ;;
+    gateway) stop_gateway || return 1 ;;
     tts) remove_pm2_app "$TTS_NAME" "$TTS_DIR" || return 1; remove_unit "$TTS_NAME" ;;
     stt) remove_pm2_app "$STT_NAME" "$STT_DIR" || return 1; remove_unit "$STT_NAME" ;;
     asr) remove_asr ;;
@@ -1738,6 +1737,7 @@ uninstall_one() {
 
 purge_files() {
   local c rc=0
+  if gw_ports_busy; then say "网关仍占用端口 ${GW_PORT}/${WS_PORT}，跳过删除（所有目录保持原样）"; return 1; fi
   for c in $UNINSTALL_PURGE; do
     case "$c" in
       gateway)
@@ -1833,7 +1833,7 @@ screen_uninstall() {
     uninstall_one "$c" || failed=1
   done
   if [ "$PURGE" = 1 ]; then purge_files || failed=1; fi
-  say "卸载完成$([ "$failed" = 1 ] && echo '（存在失败项，见上）' || echo '')"
+  if [ "$failed" = 1 ]; then say "卸载未完成（存在失败项，见上）"; else say "卸载完成"; fi
   return "$failed"
 }
 
