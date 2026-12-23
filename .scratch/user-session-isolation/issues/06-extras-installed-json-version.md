@@ -44,21 +44,22 @@
 - `installed.json` 不是纯展示：`alert-analysis` skill 把它当 CLI 注册表读（`run_cli_app` 按版本找入口），写错版本会让该链路读到不存在的版本。
 
 ## Review Digest
-- 改动面：`packaging/extras/installer.py`（删写死 `0.1.2`，新增 `wheel_version()` 从唯一 staged wheel 文件名取版本并前置校验）、`packaging/tests/extras-installer.test.sh`（新增）、`packaging/docs/测试交付说明.md`（3 文件 +114/−20）
-- 验收：6/6 逐条证据核对通过；交付包 wheel 清单与 `METADATA` Version、`installed.json` 实跑交叉一致（0.1.0 / 0.1.1 / chart 0.2.0），docs 表内三个包大小与 sha 与实文件一致，三层 `SHA256SUMS` 与外层 tar sha 全部复核通过
-- 复测：独立 worktree @ `676816679` → `extras-installer.test.sh` 7/0、`delivery.test.sh` 36/0、`install-stack.test.sh` 344/0；反证 ×2（回退 base 6 红、仅恢复写死 `0.1.2` 恰 3 红）均承重
-- 风险点：wheel 文件名与 `METADATA` 版本未运行时比对（票面 Out of Scope，实测一致）；本机 node 在 `~/.local/bin` 不在最小 PATH
-- 已知未覆盖：无 CI（0 checks）；真实目标机 Node 18+ 系统目录安装与装后 pip show 复核交 QA
-- MR 结论：APPROVE（建议），REST review `6472143992` COMMENTED @ `676816679`，0 inline / 0 未解决线程，`review-gate.sh` pass
-- QA 建议：full（非测试 2 文件 +64 行 > T0，产物重出与装后核对）
+- 改动面：`packaging/extras/installer.py`（删写死 `0.1.2`，新增 `wheel_version()`）、`packaging/tests/extras-installer.test.sh`（新增）、`packaging/docs/测试交付说明.md`（3 文件 +112/−18；票面取 main 版）
+- 修订：head 前进至 `94fac7427`，交付口径纠偏回 05 的 `.qa-nanobot-imc06-build`，docs 主包两行恢复 `ac6af7ca…`/`11caa234…`，只换 extras `1c46ce14…`
+- 验收：6/6 证据核对通过；交付目录 34/3/3 全通，外层 tar `8,858,758,917B` `02b904d3…` 与 `.sha256` 一致，共享 checkout 旧混合整包改名 `*.rejected-stale-main`
+- 复测：独立 worktree @ `94fac7427` → `extras-installer.test.sh` 7/0、`delivery.test.sh` 36/0、`install-stack.test.sh` 344/0；反证恢复写死 `0.1.2` 恰 3 红、还原复绿
+- 风险/未覆盖：docs 表内 sha 与 `main/SHA256SUMS` 缺自动断言（建议修不阻塞）；无 CI（0 checks）；真实目标机 Node 18+ 系统目录安装与装后 pip show 复核交 QA
+- MR 结论：APPROVE（建议），REST review `6472270345` COMMENTED @ `94fac7427`（取代 `6472143992` @ `676816679`），0 inline / 0 未解决线程，`review-gate.sh` pass
+- QA 建议：full（非测试 2 文件 +60 行 > T0，产物重出与装后核对）
 
 ## 交接
-- 阶段：qa（review 收口 2026-12-23，APPROVE 建议）
-- MR：https://github.com/ftlgithub/nanobot/pull/28（head `676816679`，base `sync/v0.4.2`）；OPEN / MERGEABLE / CLEAN，review `6472143992` COMMENTED @ head，0 未解决线程，改动 3 文件 +114/−20，仓库无 CI
+- 阶段：qa（review 复审收口 2026-12-23，APPROVE 建议）
+- MR：https://github.com/ftlgithub/nanobot/pull/28（head `94fac7427`，base `sync/v0.4.2` `9b548ddbd`）；OPEN / 与 base 零冲突，review `6472270345` COMMENTED @ head，0 未解决线程，代码/文档/测试 3 文件 +112/−18，仓库无 CI
 - 内网同源 MR：`cloud-ops/aiinfra/nanobot/projects/nanobot!2`（目标 `sync/v0.4.2`，worker 原报入口）。本舱 `glab` 只登录 gitlab.com，连不上 `git.dacentsoft.com:20443`，无法 API 复核；故把分支推到 github origin 并向 `sync/v0.4.2` 另开 PR #28 作为评审/合并入口（与 01–05 同口径）
 - 修法：pip 型 CLI 的版本改为从 staged wheel 文件名解析（写死 `0.1.2` 删除），`chart` 仍走 local 策略 `0.2.0`
-- 产物（gitignored，未进 MR）：extras 包 `nanobot-extras-v0.4.2.tar.gz` sha256 `1c46ce144b46379c747604778d7393aa8a28c56678fc81dd9f01d65c14b3208a`（6,331,936B，包内 wheel 仅 `0.1.1`(815a6cf0…) 与 `0.1.0`(492291f4…)，无 stale `0.1.2`）；交付目录 `build-delivery.sh` 原地刷新，顶层 34 / main 3 / voice 3 三级 `SHA256SUMS` 校验全通；外层 `nanobot-delivery-v0.4.2.tar.gz` 重打 sha256 `3fdbe4e88cc578026a854d6bd8000777b9e2428a9c76a02c00e712623f1c4a84`（8,882,522,664B），同名 `.sha256` 已更新
-- 装后核对：临时 prefix + 临时 data_dir 实装重出的包 → `installed.json` 版本 dct-north-cli `0.1.0` / cli-anything-asset-historical-data `0.1.1` / chart `0.2.0`，等于 `pip show` 0.1.0/0.1.1、也等于包内 wheel 文件名版本；`chart` 条目与修复前一致；`installed.json` 无 `0.1.2`
+- 产物（gitignored，未进 MR）：统一落点 `/Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2` 原地刷新，`build-delivery.sh --check --out <该目录>` → 顶层 34 / main 3 / voice 3 全通；`main/` 三包：linux-x64 `223,820,897B` `ac6af7ca0070eaee8f38e6c0f0566b61d6cea8761302f6755854b3d48078df90`、macos-arm64 `106,033,342B` `11caa2341c48d7f00653da789c29966e1bab3857dbb2bb0b46fe36c98097bb6d`（沿用 05 重出、含网关会话隔离，本票不动）、extras `6,331,936B` `1c46ce144b46379c747604778d7393aa8a28c56678fc81dd9f01d65c14b3208a`（包内 wheel 仅 `0.1.1`(815a6cf0…) 与 `0.1.0`(492291f4…)，无 stale `0.1.2`；`installer.py` `b79d83b5…` 与 head 一致）。外层 `/Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2.tar.gz` 重打 `8,858,758,917B`、sha256 `02b904d3b8a32a6493a50575c483455a8ba1e09b8d24997a5ef86c0ff5fdd22c`（`.sha256` 已写，44 entry，内含 extras 实算一致）；05 原包留 `*.prev-05`，共享 checkout 旧主包混合整包已改名 `*.rejected-stale-main`
+- 装后核对：从交付 extras 包解出的 `installer.py` 对包内 wheel 解析出 `installed.json` 版本 dct-north-cli `0.1.0` / cli-anything-asset-historical-data `0.1.1` / chart `0.2.0`，等于 `pip show` 0.1.0/0.1.1、也等于包内 wheel 文件名版本；`chart` 条目与修复前一致；`installed.json` 无 `0.1.2`
+- 不阻塞建议：① `packaging/tests/delivery.test.sh:131` 补「docs 表内三个 sha == `main/SHA256SUMS`」断言（当前换回 stale `98e8d4e1…` 仍 36/0）；② PR #28 描述产物段仍写旧外层 sha `3fdbe4e8…`，应更新为 `02b904d3…` 与 `.qa-nanobot-imc06-build`
 - 遗留风险：本机 node 装在 `~/.local/bin`，不在安装器固定的最小 PATH（`/usr/local/bin:/usr/bin:/bin`）内，装后核对时把 node 前置进子进程 PATH 才跑通；目标机把 Node 18+ 装到系统目录即可（非本票范围）。产物 8.3G/8.9G 属机外交付物，不在 MR 内
 - QA: full
 
