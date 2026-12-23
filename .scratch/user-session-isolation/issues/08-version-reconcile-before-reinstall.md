@@ -12,8 +12,11 @@
 
 **测试 seam:** `bash packaging/tests/delivery.test.sh`（既有用例已用临时交付目录跑 `build-delivery.sh` 并断言 docs 源同步与"无内部痕迹"；新增一条断言解析验收指南正文即可，不需要新 harness）
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/08-version-reconcile-before-reinstall
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
