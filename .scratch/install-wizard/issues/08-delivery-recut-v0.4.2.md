@@ -16,8 +16,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-delivery-recut-v0.4.2
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** #32 https://github.com/ftlgithub/nanobot/pull/32
@@ -67,7 +67,7 @@
 
 ## 交接
 
-- 阶段：qa → merge（第二阶段全部通过，上轮 P1「卸载越界删宿主机 `nanobot-tts`」已按真机复验确认修复；建议合并）
+- 阶段：merge → done
 - 结论：PASS_WITH_RISK（full）；PR #32 head `ffcc39b4e` / base `sync/v0.4.2`，MERGEABLE / CLEAN、0 未解决线程、无 CI
 - 交付物 R4（按 head 重出）：外层 `140f9cd8457b7345aeebfd1cf5307c0444f0b1f1d008fc0a7b9b5be9416e5f57`、8,858,756,181 B、45 条目、AppleDouble 0；交付目录 `--check` 顶层 35 / main 3 / voice 3；`voice/dct-nanobot.zip` `b2690dad…` / 102,639,334 B / 121 条目 / `user_id=`≥1；根目录 4 个安装脚本与 docs 下 4 份文档与 head 逐字节一致
 - 真机（Kylin `192.168.12.26`）：已把交付目录/外层包换成 R4，旧 R3 目录与包改名 `.prev-20261223-r3b` 保留（回滚点）；临时实例（`main`，`/root/qa-r4/prefix`，28790/28765）五轮矩阵全过——不带 `--keep` 卸载后宿主机 `nanobot-tts` 仍 online（同 pid、8081 200）、PM2 20/20 名称与路径不变、`dump.pm2` sha `47668735…` 全程未变；prefix 内 TTS（真 pm2 应用）照删；同名但 prefix 外的应用与目录按「不属于本栈，保留」；`--keep tts` 对照正常；外来进程占 28790 时非零退出且目录原样、不杀外来进程
@@ -175,3 +175,7 @@
 tests: bash packaging/tests/install-stack.test.sh -> PASS=400 FAIL=0（基线 385，新增 11a/11b/11c/11d 共 15 条）；bash packaging/tests/delivery.test.sh -> PASS=40 FAIL=0；bash packaging/build-delivery.sh --check --out /Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2 -> OK（顶层 35 / main 3 / voice 3）
 tdd: 入口 packaging/tests/install-stack.test.sh；先加 11a/11b/11c 后运行得 FAIL host tts preserve message / host tts app not deleted / host tts dir kept / host stt 同三条（宿主 tts 与 stt 被删、目录被 purge、无保留文案），修复后全绿；最终 400/0，install-stack.sh 行数守卫 1998 <= 2000
 design-delta: n/a（票面 Design 为 n/a）
+
+## Outcome
+
+MR !32 merged by merge-butler at 0cbb707; tests: bash packaging/tests/install-stack.test.sh PASS
