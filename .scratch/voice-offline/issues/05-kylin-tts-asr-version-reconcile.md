@@ -22,23 +22,24 @@
 ## 第一阶段：只读对账（必做，做完即可收口）
 
 - [ ] 记录前态：`/opt/nanobot-tts-*`、`/opt/nanobot-asr-*` 的目录名与 mtime；`pm2 describe nanobot-tts` 的 `script path`；`docker inspect qwen3-asr` 的镜像与创建时间；`ss -ltnp` 的 8081/9100；`mx-smi` 显存占用；`pm2 jlist` 与 `sha256sum /root/.pm2/dump.pm2`（基线 `47668735…`）。全部写进票面「交接」。
-- [ ] 校验交付侧：`cd /root/nanobot-delivery-v0.4.2/voice && sha256sum -c SHA256SUMS`，TTS 应为 `3bb7771214885397b9841af2b33e90e0b4410822ae95524c1b127f063800a17b`、ASR 应为 `a7f4b417f6905dc944aaa382ae8df2d95d114f90983b7beabb934fdb0971f230`。
+- [ ] 校验交付侧：以 `/root/nanobot-delivery-v0.4.2/voice/SHA256SUMS` 为**唯一真值**，现场 `cd /root/nanobot-delivery-v0.4.2/voice && sha256sum -c SHA256SUMS` 必须全通过；票面不写死 sha（完整值由执行人记进证据）。
 - [ ] 比对方法（只读，不落盘解包）：对已装目录里的每个文件算 `sha256sum`，与 tar 内同名成员的流出哈希逐一对照，例如
       `tar -xOzf <tarball> <member> | sha256sum` 对比 `<已装路径>/<member>`，
       写成一段可重跑的脚本（`find <dir> -type f` + 排除运行时产物）并把脚本与输出留档。
 - [ ] 排除项要在票面写清并固定：`__pycache__/`、`*.pyc`、`logs/`、`cache/`、以及服务自身运行期写入的文件（例如 TTS 的图缓存、ASR 的下载/临时目录）；这些不参与"是否同版本"的判定，但要列出来，说明为什么排除。
 - [ ] 判定口径（三条同时成立才算"一致，无需重装"）：① 交付 tar 的顶层目录名与 `/opt` 下目录名相同；② 非运行时文件逐文件哈希全等（数量 + 每项）；③ 至少 3 个关键文件的哈希与 tar 内一致（TTS：`ecosystem.tts.config.js` 与包内说明/版本文件；ASR：`start-asr.sh` 与 `INSTALL.md`/版本文件）。
 - [ ] 结论二选一写进「交接」：
-      **一致** → 明确写「`/opt` 在跑的就是最终交付包版本（包 sha256 3bb77712… / a7f4b417…，逐文件比对 N/N 相同，排除 M 个运行时产物），无需重装」，并附脚本与输出路径；本票即可收口。
+      **一致** → 明确写「`/opt` 在跑的就是最终交付包版本（包 sha256 与 `voice/SHA256SUMS` 一致，逐文件比对 N/N 相同，排除 M 个运行时产物），无需重装」，并附脚本与输出路径；本票即可收口。
       **不一致** → 附差异清单（哪些文件不同、缺哪些文件、`/opt` 目录 mtime 与 tar 内时间戳），进入第二阶段。
 
 ## 第二阶段：仅在「不一致」时执行
 
+- [ ] **前置核对（缺失即停，不动旧服务）**：`/data/models/Qwen3-ASR-0.6B` 就位且含 `config.json` 与 `*.safetensors`；ASR 用的厂商 vLLM 镜像 tag 在 `docker images` 里存在且与交付说明一致。任一缺失时：把票 `Status` 置 `hold`，「交接」写清缺什么、由谁补，服务与目录一律不动（前态照旧可用），不要为了重装去下模型或拉镜像。
 - [ ] 停旧：`pm2 delete nanobot-tts`（只删这一个）、旧 ASR 用 `/opt/nanobot-asr-linux-x64-metax-v0.4.2/start-asr.sh stop` + `docker rm -f qwen3-asr`；旧目录 `mv` 成 `*.prev-20261223` 保留（回滚用，不删）。全程**不执行** `pm2 save`/`pm2 kill`/`pm2 resurrect`/`pm2 startup`，其余 PM2 应用一个都不停。
 - [ ] 解最终包到 `/opt/`（`tar -xzf /root/nanobot-delivery-v0.4.2/voice/nanobot-tts-linux-x64-metax-v0.4.2.tar.gz -C /opt/`，ASR 同理），解完再复算一次关键文件哈希，确认落盘的就是交付版本。
 - [ ] 用交付包自带的 `install-voice.sh` 装回：`tts install`（`TTS_NAME`/`TTS_DIR`/`TTS_PORT=8081`/`TTS_HOST`）与 `asr install`；不碰 gateway 组件。
 - [ ] TTS 冒烟：`curl -s http://127.0.0.1:8081/health` → `{"status":"ok"}`；`POST /v1/audio/speech`（`{"input":"设备点检正常","stream":true,"language":"auto"}`）返回非空音频；`pm2 restart nanobot-tts` 后仍健康；只占 GPU1、显存与交付说明同量级（约 6G）。
-- [ ] ASR 冒烟：`POST /v1/audio/transcriptions`（`model=Qwen3-ASR-0.6B`，一段中文 wav）返回文本与音频内容一致；冷启动 4–5 分钟量级；容器只占 GPU1（约 9G）。
+- [ ] ASR 冒烟：`POST /v1/audio/transcriptions`（`model=Qwen3-ASR-0.6B`，一段中文 wav）返回文本与音频内容一致；素材可用 TTS 合成音回环（先 8081 合成、再喂 9100），不依赖外部录音文件；冷启动 4–5 分钟量级；容器只占 GPU1（约 9G）。
 - [ ] 网关侧端到端：`config.json` 的 `transcription`/`providers.siliconflow.apiBase` 指向 `http://localhost:9100/v1`，发一条语音能正确转写回来；网关 `/health` 仍为 v0.4.2 / `fa4dfb0ae`。
 - [ ] 不回归：`pm2 jlist` 中 19 个既有应用全 `online` 且名称/路径不变；`/root/.pm2/dump.pm2` sha 与重装前一致（`47668735…`）；上传的 `/root/nanobot-delivery-v0.4.2.tar.gz`、`.sha256`、`*.prev-20261223` 全在；`df -h` 前后记录。
 - [ ] 证据与结论：新建证据目录（如 `/root/qa-evidence-<ts>-voice/` + 本地 `~/.orca/bots/qa-butler/evidence/kylin-voice-<sha前缀>/`），含对账输出、重装日志、冒烟输出、失败项（无则写"无"）；「交接」写结论与回滚方法。
@@ -55,7 +56,7 @@
 
 - 主包与网关（12-23 已复验 v0.4.2 / `fa4dfb0ae`）。
 - NVIDIA CUDA 版 TTS 包、CPU STT（v0.3.5，已退役）。
-- ASR 模型文件（`/data/models/Qwen3-ASR-0.6B`）与厂商 vLLM 镜像的升级。
+- ASR 模型文件（`/data/models/Qwen3-ASR-0.6B`）与厂商 vLLM 镜像的**升级/替换**：本票只核对它们是否就位（重装的前置），不换版本、不拉镜像。
 - 19 个既有 PM2 应用的任何改动、`pm2 save`/`dump.pm2` 的任何重写。
 - 删除上传包或备份（保留到下一轮发布确认后由 release 负责人清理）。
 - 12-23 复验里另一项 LAN `/webui/bootstrap` 403：owner 2026-12-23 明确不动、不出票、不改 Kylin 配置。
