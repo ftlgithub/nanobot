@@ -4,6 +4,7 @@
 
 **Blocked by:** 01
 
+> 🟢
 **Status:** done
 
 - [x] 检测项：`/etc/os-release`、`uname -m`、`ldd --version`、`mx-smi -L` / `--show-memory`、`df -h`、`free -g`、`ss -ltn`（回退 `netstat`）、`command -v`

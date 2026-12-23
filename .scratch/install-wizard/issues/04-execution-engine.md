@@ -4,6 +4,7 @@
 
 **Blocked by:** 03
 
+> 🟢
 **Status:** done
 
 - [x] 步骤注册表与顺序：检测 → 主包 → extras → 配置初始化 → 网关 → TTS → ASR → PM2 接管

@@ -4,6 +4,7 @@
 
 **Blocked by:** 无
 
+> 🟢
 **Status:** done
 
 - [x] 入口脚本 `install-stack.sh`，支持 `--version`、`--help`、`--check`、`--yes` 参数骨架

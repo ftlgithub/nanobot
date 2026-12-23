@@ -4,6 +4,7 @@
 
 **Blocked by:** 04
 
+> 🟢
 **Status:** done
 
 - [x] 报告 `/tmp/install-report-<时间戳>.md`（`--report-dir` 可覆盖）：环境摘要、步骤与状态、服务地址、扩展四项配置值、网关转写 JSON 片段、失败项与日志路径

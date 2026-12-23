@@ -4,6 +4,7 @@
 
 **Blocked by:** 05
 
+> 🟢
 **Status:** done
 
 - [x] 桩 harness：`whiptail`、`pm2`、`docker`、`mx-smi`、`curl`、`ss`、`systemctl`、`ldd` 均可替换并记录调用
