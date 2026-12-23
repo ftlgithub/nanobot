@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -f "$SCRIPT_DIR/install-stack-model-ui.sh" ]; then . "$SCRIPT_DIR/install-stack-model-ui.sh"
 else screen_model() { selected main && ui_msgbox "模型配置不可用" "缺少 install-stack-model-ui.sh，已跳过模型配置。"; return 0; }; model_plan_item() { printf '%s' '模型：未配置模型'; }; fi
 if [ -f "$SCRIPT_DIR/install-stack-gateway-stop.sh" ]; then . "$SCRIPT_DIR/install-stack-gateway-stop.sh"
-else gw_ports_busy() { return 0; }; stop_gateway() { printf 'install-stack: 缺少网关停止模块 install-stack-gateway-stop.sh，无法确认网关已停止；已中止卸载，未删除任何文件\n' >&2; return 1; }; fi
+else gw_ports_busy() { return 0; }; stop_gateway() { printf 'install-stack: 缺少网关停止模块 install-stack-gateway-stop.sh，无法确认网关已停止；已中止卸载，未删除任何文件\n' >&2; return 1; }; instance_owns_path() { return 1; }; pm2_app_owned() { return 1; }; fi
 
 WIZARD_VERSION="0.1.0"
 EXIT_OK=0
@@ -1671,12 +1671,10 @@ stt_installed() { pm2_app_exists "$STT_NAME" || has_unit "$STT_NAME" || [ -d "$S
 asr_installed() { { command -v docker >/dev/null 2>&1 && docker inspect qwen3-asr >/dev/null 2>&1; } || [ -d "$ASR_DIR" ]; }
 
 remove_pm2_app() {
-  local name="$1"; shift
+  local name="$1" path
   pm2_app_exists "$name" || return 0
-  local path="$1" a ok=0
   path="$(pm2_app_path "$name")"
-  for a in "$@"; do case "$path" in "$a"*) ok=1 ;; esac; done
-  if [ "$ok" != 1 ]; then
+  if ! instance_owns_path "$path"; then
     say "PM2 应用 $name 不属于本栈（${path:-unknown}），保留"
     return 1
   fi
@@ -1730,8 +1728,8 @@ remove_asr() {
 uninstall_one() {
   case "$1" in
     gateway) stop_gateway || return 1 ;;
-    tts) remove_pm2_app "$TTS_NAME" "$TTS_DIR" || return 1; remove_unit "$TTS_NAME" ;;
-    stt) remove_pm2_app "$STT_NAME" "$STT_DIR" || return 1; remove_unit "$STT_NAME" ;;
+    tts) if instance_owns_path "$TTS_DIR" || pm2_app_owned "$TTS_NAME"; then remove_pm2_app "$TTS_NAME" || true; remove_unit "$TTS_NAME"; else say "TTS 不属于本栈（${TTS_DIR}），保留"; fi ;;
+    stt) if instance_owns_path "$STT_DIR" || pm2_app_owned "$STT_NAME"; then remove_pm2_app "$STT_NAME" || true; remove_unit "$STT_NAME"; else say "STT 不属于本栈（${STT_DIR}），保留"; fi ;;
     asr) remove_asr ;;
   esac
 }
@@ -1752,8 +1750,8 @@ purge_files() {
             fi ;;
           *) remove_dir "$PREFIX" "程序目录" || rc=1 ;;
         esac ;;
-      tts) remove_dir "$TTS_DIR" "TTS 目录" || rc=1 ;;
-      stt) remove_dir "$STT_DIR" "STT 目录" || rc=1 ;;
+      tts) if instance_owns_path "$TTS_DIR"; then remove_dir "$TTS_DIR" "TTS 目录" || rc=1; else say "TTS 目录 ${TTS_DIR} 不属于本栈，保留"; fi ;;
+      stt) if instance_owns_path "$STT_DIR"; then remove_dir "$STT_DIR" "STT 目录" || rc=1; else say "STT 目录 ${STT_DIR} 不属于本栈，保留"; fi ;;
       asr) remove_dir "$ASR_DIR" "ASR 目录" || rc=1 ;;
     esac
   done

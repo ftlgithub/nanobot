@@ -1,5 +1,6 @@
 #!/bin/bash
-# Gateway shutdown for the uninstaller, sourced by install-stack.sh.
+# Gateway shutdown and this-instance path ownership for the uninstaller,
+# sourced by install-stack.sh.
 #
 # The gateway may be a PM2 app, a systemd unit, or the daemon started by
 # `nanobot gateway --background` — whose run state an earlier purge may already
@@ -8,6 +9,18 @@
 
 gw_pid_alive() { local s; s="$(ps -p "${1:-0}" -o stat= 2>/dev/null | tr -d ' ')"; [ -n "$s" ] && case "$s" in Z*) return 1 ;; esac; [ -n "$s" ]; }
 gw_cmdline() { [ -n "${1:-}" ] && ps -p "$1" -o command= 2>/dev/null | sed 's/^ *//'; }
+
+# A component belongs to this instance only when it sits under this instance's
+# prefix. A host-wide default directory or another instance's prefix is not
+# ours; uninstall keeps it so a temporary instance cannot delete a shared TTS.
+instance_owns_path() { # <dir-or-app-path>
+  local root="${PREFIX%/}" p="${1%/}"
+  [ -n "$root" ] && [ -n "$p" ] || return 1
+  case "$p/" in "$root"/*) return 0 ;; esac
+  return 1
+}
+
+pm2_app_owned() { instance_owns_path "$(pm2_app_path "${1:-}")"; }
 
 gw_pid_is_ours() { # this instance's gateway: names plus its own config/workspace
   local cmd

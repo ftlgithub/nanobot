@@ -219,7 +219,8 @@ driver_step_title() {
 
 # purge 步骤详情按 UNINSTALL_PURGE（所选且已安装）列目录，条件与 purge_files()
 # 一致：安装目录内有数据目录且未选择删除数据时保留安装目录；数据目录只在
-# 确实会被删除时给出路径。组件顺序固定为 gateway、tts、stt、asr。
+# 确实会被删除时给出路径；TTS/STT 只在本实例 prefix 之下时才列出。组件顺序
+# 固定为 gateway、tts、stt、asr。
 driver_purge_detail() {
   local dirs="" gateway=0 nested=0 data_deleted=0
   case " $UNINSTALL_PURGE " in *" gateway "*) gateway=1 ;; esac
@@ -227,8 +228,8 @@ driver_purge_detail() {
   if [ "$gateway" = 1 ] && { [ "$nested" = 0 ] || [ "$PURGE_DATA" = 1 ]; }; then
     dirs="$PREFIX"
   fi
-  case " $UNINSTALL_PURGE " in *" tts "*) dirs+="${dirs:+、}$TTS_DIR" ;; esac
-  case " $UNINSTALL_PURGE " in *" stt "*) dirs+="${dirs:+、}$STT_DIR" ;; esac
+  case " $UNINSTALL_PURGE " in *" tts "*) if instance_owns_path "$TTS_DIR"; then dirs+="${dirs:+、}$TTS_DIR"; fi ;; esac
+  case " $UNINSTALL_PURGE " in *" stt "*) if instance_owns_path "$STT_DIR"; then dirs+="${dirs:+、}$STT_DIR"; fi ;; esac
   case " $UNINSTALL_PURGE " in *" asr "*) dirs+="${dirs:+、}$ASR_DIR" ;; esac
   if [ "$PURGE_DATA" = 1 ]; then
     if [ "$nested" = 1 ]; then
