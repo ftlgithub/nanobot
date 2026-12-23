@@ -12,10 +12,11 @@
 
 **测试 seam:** 交付目录构建与校验和检查（`packaging/build-delivery.sh` 快照/校验）、安装后网关会话隔离冒烟验收
 
-**Worktree:**
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/05-delivery-repack
 
-> 🔵
-**Status:** ready-for-agent
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
