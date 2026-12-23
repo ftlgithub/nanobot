@@ -74,3 +74,13 @@
 - 为什么 `main/` 不重建：07 改的是 `packaging/install-stack.sh` 与新增的 `packaging/install-stack-gateway-stop.sh`（交付根目录脚本，随 `build-delivery.sh` 装配），08 只改 `packaging/docs/` 与 `packaging/tests/`；`nanobot/` 源码自 `fa4dfb0ae` 起零改动，因此 wheel 与三包 sha 应保持不变。
 - 上一版的重出票 `user-session-isolation/05` 与本票同为「刷新交付目录 + 校验 + 外层包」；差别是本轮多一个必须进包的新脚本（`install-stack-gateway-stop.sh`）、一次扩展 zip 换包（连带两份文档的 sha/大小）和一次真机卸载场景复验。
 - 需要对方：dev 只做第一阶段并在交接写明新 sha；qa 做第二阶段；不要把两段混在一次执行里。dev 开工时若 chrome-extension `04` 还没 `done`，停票 `hold` 上报，不要用旧 zip 凑一版。
+- 2026-12-23 MONITOR：worker（dispatch `ctx_2eaa1a2b05bd`，branch `feat/08-delivery-recut-v0.4.2`）第一阶段完成，PR https://github.com/ftlgithub/nanobot/pull/32；客观结果见下 `## Worker Report`。
+- 2026-12-23 待收口：worker 回报的 `status:` 行写成散文（「第一阶段完成——…」），`report-classify.sh` 判 `class=unknown route=reject`、`report-check.sh` rc=1，按 monitor 规则不得收口；向原 dispatch 发补报（`--type dispatch` 与不带 `--type`）均报 `consumer_fenced`（run 已结束），补报路已断。已建 **item 143** 请 owner 授权按 `done` 收口；票暂留 `in-progress`，不重复重试。
+
+## Worker Report
+
+> ⚠ 交接字段缺失：`status:` 不是 `done|succeeded`（原文「第一阶段完成——…」），收口硬校验拒绝；其余八行齐全，内容如下。
+
+tests: delivery.test.sh 40/0；install-stack.test.sh 385/0；extras-installer.test.sh 7/0；model-e2e.test.sh 49/0（1 skip，缺 NANOBOT_E2E_PYTHON）；`build-delivery.sh --check` 顶层 35 / main 3 / voice 3 全通过
+tdd: 红→绿按票面 seam：刷新前 `build-delivery.sh --check` 报「缺少必需文件：install-stack-gateway-stop.sh」、旧 `语音交付说明.md` 的 zip sha `9b2b4ba1…` 与新 zip `b2690dad…` 不符；改后 `--check` 顶层 35/main 3/voice 3 通过，文档 sha == `voice/SHA256SUMS` == zip 实测，delivery.test.sh 40/40
+design-delta: n/a（票面 `**Design:**` 为 n/a）
