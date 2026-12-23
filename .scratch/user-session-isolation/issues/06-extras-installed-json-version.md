@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/06-extras-installed-json-version
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/28（head `94fac7427`，base `sync/v0.4.2`）
@@ -53,7 +53,7 @@
 - QA 建议：full（非测试 2 文件 +60 行 > T0，产物重出与装后核对）
 
 ## 交接
-- 阶段：merge（qa 验收 PASS_WITH_RISK 2026-12-23，head `94fac7427`；交付落点 `/Users/ftl/.qa-nanobot-imc06-build/`）
+- 阶段：merge → done
 - MR：https://github.com/ftlgithub/nanobot/pull/28（head `94fac7427`，base `sync/v0.4.2` `9b548ddbd`）；OPEN / 与 base 零冲突，review `6472270345` COMMENTED @ head，0 未解决线程，代码/文档/测试 3 文件 +112/−18，仓库无 CI
 - QA 复核（本轮）：head 94fac7427 交付独立重算全过——外层 `02b904d3…`(8,858,758,917B) == 同名 `.sha256`、三级 34/3/3 全 OK、包内 extras `1c46ce14…`、main 两包 `ac6af7ca…`/`11caa234…` 含 `fork/user_session.py`（`_build_commit.txt=fa4dfb0ae`）；装后 `installed.json` == `pip show` == 包内 wheel（0.1.0/0.1.1/chart 0.2.0）
 - 合并注意事项：本票面文件与 base 有冲突（仅 `.scratch` 票面，代码零冲突），按 merge-butler 常法规整
@@ -94,3 +94,7 @@
 tests: `bash packaging/tests/extras-installer.test.sh` PASS=7 FAIL=0（新）；`bash packaging/tests/delivery.test.sh` PASS=36 FAIL=0；`bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0
 tdd: seam=`packaging/tests/extras-installer.test.sh`（伪 wheels 目录放 `9.9.9` + 临时 data_dir/prefix，直接调种子化函数，不跑 pip/不联网）；先红=断言拿到写死值 `0.1.2`（缺 wheel 报错、旧值消失两条同轮红）；修复后绿=PASS=7 FAIL=0
 design-delta: n/a（票面 Design: n/a；实现只落 `packaging/extras/installer.py` + 新增 `packaging/tests/extras-installer.test.sh` + `packaging/docs/测试交付说明.md`，未越模块、未改 assets ignore、未改验收标准）
+
+## Outcome
+
+MR !28 merged by merge-butler at af7857eb2 (head 4ac6acd5b); tests: bash packaging/tests/install-stack.test.sh PASS=344 FAIL=0 (clean detached worktree @ merge commit); MR note issuecomment-7977008118
