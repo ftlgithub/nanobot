@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/07-delivery-docs-sha-assertion
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/29（head `2ddb44e30`，base `sync/v0.4.2`）；内网同源 `cloud-ops/aiinfra/nanobot/projects/nanobot!3`
@@ -28,7 +28,7 @@
 
 ## 交接
 
-- 阶段：qa → merge（等合并）
+- 阶段：merge → done
 - MR：https://github.com/ftlgithub/nanobot/pull/29（head `2ddb44e30`，base `sync/v0.4.2 @ 092f9feea`，即 merge-base；当前 origin tip `e0d5324e7`）；分支 `feat/07-delivery-docs-sha-assertion`
 - QA 结论：**PASS_WITH_RISK (full) 3/3**，3 文件 +69/−0；`delivery.test.sh` head 39/0、合并树 39/0，`extras-installer` 7/0，`install-stack` 344/0；PR REST open/mergeable/clean，merge-tree 与真实合并均无冲突
 - 真值链已独立核：真实交付包 `shasum -c main/SHA256SUMS` 3/3 OK → fixture 与交付 `main/SHA256SUMS` 逐字节同 → docs 表与两者一致（pin 的不是错值）
@@ -67,3 +67,7 @@ tests: bash packaging/tests/delivery.test.sh PASS=39 FAIL=0；install-stack.test
 tdd: seam=bash packaging/tests/delivery.test.sh（黑盒构建到临时目录，哑包 + docs 表解析断言）；先失败点=（a）新断言未加时把 docs 表 linux 主包 sha 由 ac6af7ca… 改成 98e8d4e1…，基线 36/0 仍全绿（缺陷复现）；（b）断言加上后同一改动 → PASS=38 FAIL=1，唯一红项 FAIL main test note sha256 values pin to main/SHA256SUMS；修复后通过=还原 docs → PASS=39 FAIL=0，反证固化为 stale linux main package sha256 in the test note is rejected
 design-delta: n/a（票面 Design: n/a）；模块内落点：packaging/tests/delivery.test.sh（解析+3 条断言）、packaging/docs/测试交付说明.md（解析约定一句）、新增 fixture packaging/tests/fixtures/delivery-main-SHA256SUMS；未越模块、未改验收标准、未新增依赖、未动 build-delivery.sh 职责
 ```
+
+## Outcome
+
+MR !29 merged by merge-butler at 3804c8c; tests: bash packaging/tests/install-stack.test.sh PASS
