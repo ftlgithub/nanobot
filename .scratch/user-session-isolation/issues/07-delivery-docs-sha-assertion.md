@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/07-delivery-docs-sha-assertion
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/29（head `2ddb44e30`，base `sync/v0.4.2`）；内网同源 `cloud-ops/aiinfra/nanobot/projects/nanobot!3`
@@ -28,13 +28,20 @@
 
 ## 交接
 
-- 阶段：收口 → `in-review`（等 review / QA）
+- 阶段：review → qa（等 QA）
 - MR：https://github.com/ftlgithub/nanobot/pull/29（head `2ddb44e30`，base `sync/v0.4.2`）；内网同源 `cloud-ops/aiinfra/nanobot/projects/nanobot!3`。分支 `feat/07-delivery-docs-sha-assertion` 已在 origin（`git ls-remote` 取到 `2ddb44e30`，与回报一致）；本舱 `gh` 未登录、`glab` 连不上 `git.dacentsoft.com:20443`，故 PR 的可合并性 / checks 未做 API 复核——交 review 入口看
 - 改动面：3 文件——`packaging/tests/delivery.test.sh`（docs 表解析 + 3 条断言）、`packaging/docs/测试交付说明.md`（表格解析约定一句）、新增测试数据 `packaging/tests/fixtures/delivery-main-SHA256SUMS`
 - 红/绿证据：基线 36/0 时把 docs 内 linux 主包 sha 换回 stale `98e8d4e1…` 仍全绿（缺陷复现）→ 加断言后同一处改动 PASS=38 FAIL=1（唯一红项即该 pin）→ 还原 PASS=39 FAIL=0；反证已固化为第 39 条断言
 - 遗留风险（运维约定，非代码）：`packaging/tests/fixtures/delivery-main-SHA256SUMS` 与 docs 表都是「已交付产物」的标识而非可复算值，重出主包时必须从交付目录的 `main/SHA256SUMS` 刷新 fixture（文件头已写），否则新包会被本断言判红；docs 与 fixture 若被同时改成同一个错值，本测试发现不了，只能靠发布时 `build-delivery.sh --check` 实算兜底
-- Review: 待 review-butler
-- QA: 待定
+- Review: APPROVE（建议），REST review `6472962176` COMMENTED @ `2ddb44e30`，0 inline / 0 未解决线程 / `review-gate.sh` pass；独立 worktree 复测 `delivery.test.sh` 39/0、`extras-installer.test.sh` 7/0、`install-stack.test.sh` 344/0，反证缺行/重复行/错值/stale 均 FAIL，fixture 与已交付 `main/SHA256SUMS` 逐字节一致
+- QA: full
+
+## Review Digest
+- 改动面：`packaging/tests/delivery.test.sh`（+64，`docs_main_rows`/`manifest_rows`/`docs_pin_main_manifest` + 3 断言）、`packaging/docs/测试交付说明.md`（+2）、新增 `packaging/tests/fixtures/delivery-main-SHA256SUMS`（+3）；单 commit `2ddb44e30`，3 文件 +69/−0
+- 风险点：fixture 与 docs 表为已交付产物标识，重出主包须同步刷新；无 CI checks
+- 建议先测：docs linux 主包 sha 换成 stale `98e8d4e1…` → 第 38/39 条应 FAIL（独立复现 38/1，还原 39/0）
+- 已知未覆盖：docs 与 fixture 同时改成同一错值时本测试不可见，靠 `build-delivery.sh --check` 实算兜底
+- QA 建议：full（无 CI checks、涉及发布 docs sha 与 fixture 运维约定）
 
 ## Worker Report
 
