@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-version-reconcile-before-reinstall
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/30
@@ -97,3 +97,7 @@ design-delta: n/a（票面 Design 为 n/a；逐项通过：4.2 紧接 4.1、交�
 - 证据目录：`~/.orca/bots/qa-butler/evidence/qa-nb-usi08-b5795530c/`（`SUMMARY.md` 全文、`head|base|merge-delivery.log`、`counter-evidence.sh`+`cp-*.log`、`doc-procedure-probe.sh`、`real-package-probe.sh`、`tier-suggest.txt`、`tier-budget.log`、`pr30.diff`）
 
 **遗留风险：** 无 P0/P1。**P2（建议修）** 4.2 逐成员 `tar -xOzf` 对真 TTS 包不可行：`tar` 取单个成员也要读完 8.4 GB gzip（实测列目录 33.3s、首成员 36.5s、末成员 34.6s，与位置无关 ≈35s/次），20 730 成员 ≈ 8 天，恰是本票动机案例；建议补单遍流式比对写法或至少标耗时量级，否则现场可能跑到一半放弃又回到凭感觉重装。P3×3：①第一步 `cd …/voice` 后第二步 `PKG=nanobot-delivery-v0.4.2/voice/…` 仍是相对父目录路径，照抄会找不到包；②交付目录现存三份 docs 是 12-23 10:19 旧构建、不含 4.2（Out of Scope 不重打包，合并后需再出包才对测试人员可见）；③仓库无 CI，可合并性以 merge-tree + 真实合并替代。
+
+## Outcome
+
+MR !30 merged by merge-butler at 170a388; tests: bash packaging/tests/install-stack.test.sh PASS
