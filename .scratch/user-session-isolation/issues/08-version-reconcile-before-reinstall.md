@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-version-reconcile-before-reinstall
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/30
@@ -49,19 +49,23 @@
 - 与 07（同为交付文档/断言、`review-approved` 待验收）在 `delivery.test.sh` 上有相邻改动：07 动的是 sha 断言，本票新增的是另一条 `check`，提交前 rebase 一次并跑全量，避免覆盖对方的断言。
 - 论证要留在正文里（为什么不能凭进程启动时间判断），否则下一个人只会看到一堆命令而不知道何时该用。
 
+## Review Digest
+- 改动面：3 文档 + `delivery.test.sh`（4 文件 +72/−0）；指南新增 4.2「先对账再重装」+ 1 条同风格断言
+- 风险点：4.2 全量逐文件对账示例每成员单独 `tar -xOzf`（7.8G 语音包单次 29.4s，20730 成员不可照抄，已记建议修）
+- 证据：独立 worktree `delivery.test.sh` 40/0、`install-stack.test.sh` 344/0；反证改标题→39/1；合成 tarball 一致/篡改/删除/多余均与文档吻合
+- 门禁：PR #30 head `b5795530c`，REST review `6473275472` COMMENTED；0 未解决线程、MERGEABLE/CLEAN、无 CI
+- 建议先测：真机按 4.2 做一次只读对账（含运行期自写文件排除），确认同版本不重装流程与证据记录
+- 已知未覆盖：单遍全量对账脚本未入交付（Out of Scope），按文档示例手工执行耗时
+- QA 建议：full（非测试 3 文件 +70 行 > T0，涉及现场重装决策面）
+
 ## 交接
 
-- 阶段：spec → dev
-- 由来：12-23 Kylin 复验里，「TTS/ASR 仍是 12-21 版本、落后两轮」是**推断**，只读对账后证明与交付包逐文件全等（TTS 20730/20730、ASR 9/9，`missing/extra/hash_diff` 全 0，`BUILD-INFO.txt` 的 `source_commit d84d0c3f9` 一致），实际做的重装是等价操作。owner 2026-12-23 决定把这条经验写进交付文档。
-- 落点依据：`packaging/docs/测试验收指南.zh-CN.md` 已有 4.1 会话隔离验收，4.2 紧接其后；《交付说明》的「校验」小节已是 SHA256SUMS 的唯一说明处；《语音交付说明》是 TTS/ASR 重装的现场依据。
-- 断言参照：`packaging/tests/delivery.test.sh:150` 的 `delivery docs and guide contain no internal traces`，新增 `check` 与它同一文件、同一风格。
-- 需要对方：只补这一节与一条断言，不要顺手改安装器检测逻辑或其它文档章节
-- 阶段：dev → review
-- 分支：`feat/08-version-reconcile-before-reinstall`（base `sync/v0.4.2`，已 rebase 到含 07 合并的 head）
-- MR：https://github.com/ftlgithub/nanobot/pull/30 · head `b5795530c` · 4 文件 +72/−0
-- 改了什么：指南新增 4.2「先对账再重装」（触发条件 / 清单校验 / 不落盘逐文件对账与排除项 / 三条判据 / 两种结局）；《交付说明》「校验」补同行指引；《语音交付说明》「重装前先对账」列四条关键文件并指向 `install-voice.sh` 与「验证」小节；`delivery.test.sh` 加一条同风格 `check` 钉住节标题与 `sha256sum -c`/`tar -xOzf`。
-- 测试：`delivery.test.sh` PASS=40 FAIL=0；`install-stack.test.sh` PASS=344 FAIL=0（中途一次 2 条 macOS 端口用例偶发失败，未触及该套件，连续 3 次全绿）。
-- 未碰：安装器脚本、产品代码、交付包重打、任何真机。
+- 阶段：review → qa
+- 结论：APPROVE（建议）；PR #30 head `b5795530c`，REST review `6473275472` COMMENTED @ head
+- 验收：8/8 逐条核对通过；三份文档无内部痕迹；新增 `check` 反证承重；docs 源同步绿
+- 建议修（不阻塞）：4.2 示例逐成员 `tar -xOzf` 对 7.8G/20730 文件语音包耗时数天，建议后续改单遍流式比对脚本
+- 小问题：《语音交付说明》第 3 项「三条同时成立」措辞易与列表 1–3 混淆
+- QA: full
 
 ## Worker Report
 
