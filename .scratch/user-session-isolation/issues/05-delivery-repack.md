@@ -49,7 +49,7 @@
 ## 交接
 - 阶段：merge → done
 - MR：https://github.com/ftlgithub/nanobot/pull/27（head `4324ba645`，base `sync/v0.4.2`）；OPEN / MERGEABLE / CLEAN，review `6471481883` COMMENTED（APPROVE 建议），review threads 0，改动 4 文件（`packaging/docs/交付说明.md`、`packaging/docs/测试交付说明.md`、`packaging/docs/测试验收指南.zh-CN.md`、`packaging/tests/delivery.test.sh`），无 CI
-- 产物（gitignored，未进 MR，留在 worktree）：`/Users/ftl/orca/workspaces/nanobot/05-delivery-repack/packaging/build/nanobot-delivery-v0.4.2`（8.3G）；`main/` linux-x64 `ac6af7ca…`、macos-arm64 `11caa234…`、extras `07369978…`；QA 独立重算三级 `SHA256SUMS` 34/3/3 零不匹配，`build-delivery.sh --check` OK。交付去向（QA 构建区/外层 tar.gz）待 owner 给目标路径
+- 产物（gitignored，未进 MR）：`/Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2`（8.3G；`main/` linux-x64 `ac6af7ca…`、macos-arm64 `11caa234…`、extras `07369978…`；三级 `SHA256SUMS` 34/3/3 全通）；外层整包 `/Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2.tar.gz`（8,858,758,744 bytes，sha256 `ddef62b633ee4e4d597e73b742100768ed23a79d3d68074b32a7cdca8c128ece`，44 entries）——owner 2026-12-23 定「打外层 tar.gz 并保留目录」（item 129）。原 worker worktree 随 done 清理已删除，产物以 QA 构建区副本为准（sha 与 worker 报告一致）
 - QA 结论：**PASS_WITH_RISK (full) 4/4** → ready-to-merge；证据 `evidence/qa-usi05-4324ba645/`
 - 冒烟：交付目录 `install-stack.sh --yes --components main` 真装 4/4（19191/18766）→ 装后 `nanobot v0.4.2`；独立探针在交付包跑出的真实网关上 **28/28**（双 user_id 隔离/fork 继承/删除清映射/无 user_id 全量/临时会话/启动 GC/旧映射一次性导入）；两主包内 wheel 与基线源码逐字节相同（含 5 个 `fork-user-session-*` 钩子、18 个 FORK-HOOK）
 - 遗留风险：外层整包 tar.gz 未生成但《测试验收指南》§1 已按已有交付物写（P3）；旧映射文档写死 `~/.nanobot/workspace/…` 而实现随 `--home`（P3）；`install-stack` 默认把 WS 绑 LAN IP（localhost 连不上、bootstrap 403），按指南 `127.0.0.1:8765` 步骤走单包安装路径（P3）；`installed.json` 0.1.1/0.1.2 模块外遗留；无 CI
