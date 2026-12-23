@@ -169,13 +169,24 @@ EOF
 
 cat > "$BIN/lsof" <<'EOF'
 #!/bin/bash
-port=""
+port=""; terse=0
 for a in "$@"; do
-  case "$a" in -iTCP:*) port="${a#-iTCP:}" ;; esac
+  case "$a" in
+    -iTCP:*) port="${a#-iTCP:}" ;;
+    -t) terse=1 ;;
+  esac
 done
+[ -n "${FAKE_LSOF_LOG:-}" ] && echo "lsof $*" >> "$FAKE_LSOF_LOG"
 if [ -n "${FAKE_LSOF_BUSY:-}" ] && [ "$port" = "$FAKE_LSOF_BUSY" ]; then
+  pid="${FAKE_LSOF_PID:-4321}"
+  # A listener whose pid is gone no longer holds the socket: dropping the row
+  # models the port being released by the stopped process.
+  if [ -n "${FAKE_LSOF_PID:-}" ]; then
+    case "$(ps -p "$pid" -o stat= 2>/dev/null | tr -d ' ')" in ''|Z*) exit 1 ;; esac
+  fi
+  [ "$terse" = 1 ] && { printf '%s\n' "$pid"; exit 0; }
   echo "COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME"
-  echo "other 4321 test 5u IPv4 0x1 0t0 TCP *:${port} (LISTEN)"
+  echo "${FAKE_LSOF_CMD:-other} ${pid} test 5u IPv4 0x1 0t0 TCP *:${port} (LISTEN)"
   exit 0
 fi
 exit 1
@@ -298,6 +309,7 @@ reset_case() {
   unset FAKE_OS FAKE_KERNEL FAKE_NO_GPU FAKE_NVIDIA FAKE_NVIDIA_NAME FAKE_NVIDIA_FREE_MB
   unset FAKE_NVIDIA_GPUS FAKE_LSPCI FAKE_LSPCI_NAME FAKE_MAC_NAME FAKE_MAC_VERSION FAKE_MAC_BUILD
   unset FAKE_MEM_BYTES FAKE_HW_MODEL FAKE_CPU_BRAND FAKE_DISPLAY_EMPTY FAKE_LSOF_BUSY
+  unset FAKE_LSOF_PID FAKE_LSOF_CMD FAKE_LSOF_LOG
   unset FAKE_MAC_IP FAKE_FORBIDDEN_TOOLS_LOG
   unset FAKE_GW_STOP GW_PID
   unset TTS_DIR STT_DIR ASR_DIR ASR_MODEL_DIR
@@ -692,6 +704,29 @@ check "missing module uninstall exits 1" '[ "$(run_shim_wiz "$CASE/wiz" --uninst
 check "missing module keeps program and data" '[ -d "$CASE/prefix" ] && [ -d "$CASE/data" ] && [ -f "$CASE/data/config.json" ]'
 check "missing module deletes nothing" '! grep -q "已删除 程序目录" "$OUT" && ! grep -q "已删除 数据目录" "$OUT"'
 check "missing module says why it stopped" 'grep -q "缺少网关停止模块" "$OUT"'
+
+# 14f. macOS direct-CLI uninstall detects the OS before probing ports: a live
+# gateway that the stop chain cannot kill keeps both directories and exits 1.
+reset_case uninstall-macos-gateway-port
+export FAKE_OS=Darwin FAKE_ARCH=arm64
+export FAKE_FORBIDDEN_TOOLS_LOG="$CASE/forbidden-tools.log"; : > "$FAKE_FORBIDDEN_TOOLS_LOG"
+export FAKE_LSOF_LOG="$CASE/lsof.log"; : > "$FAKE_LSOF_LOG"
+mkdir -p "$CASE/prefix/python/bin" "$CASE/prefix/bin" "$CASE/data/workspace"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/nanobot"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/python"
+printf '{}' > "$CASE/data/config.json"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/bin/nanobot"
+chmod +x "$CASE/prefix/python/bin/"* "$CASE/prefix/bin/nanobot"
+GW_CMD="python -m nanobot gateway --foreground --port 18790 --workspace $CASE/data/workspace --config $CASE/data/config.json"
+fake_gateway "$GW_CMD" stuck
+export FAKE_LSOF_BUSY=18790 FAKE_LSOF_PID="$GW_PID"
+check "mac uninstall live gateway exits 1" '[ "$(run_wiz --uninstall --yes --purge --purge-data --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ]'
+check "mac uninstall probes the port with lsof" 'grep -q -- "-iTCP:18790" "$FAKE_LSOF_LOG"'
+check "mac uninstall never reports the port as free" '! grep -q "网关端口已释放" "$OUT"'
+check "mac uninstall keeps program and data" '[ -d "$CASE/prefix" ] && [ -d "$CASE/data" ] && [ -f "$CASE/data/config.json" ]'
+check "mac uninstall deleted nothing" '! grep -q "已删除 程序目录" "$OUT" && ! grep -q "已删除 数据目录" "$OUT"'
+check "mac uninstall reports the live gateway" 'grep -q "无法停止本栈网关" "$OUT" && grep -q "pid $GW_PID" "$OUT"'
+check "mac uninstall does not fall back to the Linux probes" '[ ! -s "$FAKE_FORBIDDEN_TOOLS_LOG" ]'
 
 # 15. detection text: env_report is one renderer over the detection item model
 reset_case detect

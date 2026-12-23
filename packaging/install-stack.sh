@@ -1775,8 +1775,8 @@ run_uninstall_stt() { uninstall_one stt; }
 run_uninstall_asr() { uninstall_one asr; }
 run_purge() { purge_files; }
 
-screen_uninstall() {
-  init_defaults
+screen_uninstall() { # detect first: port_* and pid probes branch on IS_DARWIN, so an undetected OS reads a macOS port as free and deletes.
+  detect_env; init_defaults
   local installed="" c args=() labels="" failed=0
   for c in gateway tts stt asr; do "${c}_installed" && installed+="$c "; done
   if [ -z "$installed" ]; then
