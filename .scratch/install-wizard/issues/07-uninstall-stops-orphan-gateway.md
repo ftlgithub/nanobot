@@ -18,7 +18,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:** https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/4（内网 MR，head `826bc4713`，base `sync/v0.4.2`）· GitHub PR https://github.com/ftlgithub/nanobot/pull/31（同一 head）
+**MR:** https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/4（内网 MR，head `c7d006516`，base `sync/v0.4.2`）· GitHub PR https://github.com/ftlgithub/nanobot/pull/31（同一 head）
 
 - [x] 复现场景可测：用 stub 的 `$PREFIX/bin/nanobot` 假装网关在跑（`FAKE_HEALTH_ALWAYS=1` + `ss` 输出显示 `nanobot-gateway` 占 18790），`--uninstall --yes --purge --purge-data` 断言：先停进程、再复查端口、最后才删 `DATA_DIR`/`PREFIX`。
 - [x] 停止链覆盖三种常驻方式：PM2 应用（`pm2 delete`，沿用现有归属校验）→ systemd 单元（`systemctl disable --now` + 删 unit）→ 兜底 `"$PREFIX/bin/nanobot" gateway stop --workspace "$WS_DIR" --config "$DATA_DIR/config.json"`。`$PREFIX/nbctl.sh` 存在时可以复用，但**不得是唯一手段**（当前 bug 就是它不存在时整段跳过）。
@@ -85,14 +85,6 @@
 - 建议结论：APPROVE（建议），GitHub PR #31 review `6474055112`
 - QA 建议：full（非测试 5 文件 > T0，含真机卸载行为）
 
-## Worker Report
-
-```
-tests: install-stack.test.sh PASS=378 FAIL=0（连续 3 轮）；delivery.test.sh PASS=39 FAIL=0
-tdd: 14c3：红——修复前同进程组无关进程被 SIGTERM、卸载 rc=0 且删目录；绿——加 gw_pid_is_ours 守卫后进程存活、目录保留、rc=1、输出「不属于本实例，未发送信号」。14e：红——用 symlink shim 移走 sourced 模块后 rc=1 但仍删 prefix/data；绿——入口兜底 + purge 门禁后目录保留、rc=1、输出「缺少网关停止模块」
-design-delta: n/a（本票 Design 为 n/a）；返工未改验收契约，仅把端口复查收紧为 fail-closed（偏差已记入交接风险）
-```
-
 ## QA Evidence
 
 - run 1 · head 826bc4713 · 2026-12-23 14:40
@@ -139,3 +131,24 @@ design-delta: n/a（本票 Design 为 n/a）；返工未改验收契约，仅把
 - **P3**：`port_owner` 的 Linux 分支仍是 `ss | grep | head -1`（本票修的是 `port_in_use`/`port_pid`/`pid_uses_data_dir`）；调用方 fail-closed，暂无实际影响，但属同一 SIGPIPE 模式
 - **P3**：`delivery.test.sh` 未断言交付清单含 `install-stack-gateway-stop.sh`（兜底只有 `build-delivery.sh --check` 的 required_files 与卸载时的 fail-closed）；合并后需重出交付包，否则测试人员手里还是旧卸载逻辑
 - 未覆盖：真实 PM2 常驻的卸载（本机与 Kylin 均无 pm2，只有桩断言）；`--driver` WebUI 卸载路径的 macOS 分支未单独跑
+
+## 交接（dev 返工收口 2026-12-23 · QA P1 macOS 门禁）
+
+- 阶段：qa → dev 返工收口：QA P1（macOS 直连 CLI 卸载门禁与端口反查全失效）已修，票回 `in-review`，等 review 增量复评 + QA 复验
+- 根因：`screen_uninstall` 只调 `init_defaults`、从不调 `detect_env`，`IS_DARWIN=0` → `port_in_use/port_owner/port_pid` 走 Linux `ss` 分支，macOS 上永远「端口空闲」。定向修法按 QA 验证口径：`screen_uninstall` 进入点先 `detect_env` 再 `init_defaults`，直连 CLI（`uninstall-stack.sh`）与 `--driver --action uninstall` 两条入口都先检测再判端口（driver 原 `detect_env` 未动，未重复探测逻辑）
+- 回归用例：`packaging/tests/install-stack.test.sh` 新增 Darwin 用例（`lsof` stub 扩展 `FAKE_LSOF_PID`/`FAKE_LSOF_LOG`），断言走 lsof 反查、无「网关端口已释放」、`PREFIX`/`DATA_DIR` 保留、rc=1、不回落 Linux 探针
+- P2 文档：`packaging/docs/INSTALL-STACK.zh-CN.md` §11.1 补「`--keep gateway --purge --purge-data` 被端口门禁拒绝属预期」
+- 测试：`install-stack.test.sh` PASS=385/0（基线 378 + 新增 7）；`delivery.test.sh` PASS=39/0
+- 真机探针（本机 macOS）：真监听 18895/18896 + 真 `lsof`/`ps`、无 `run` 状态文件 → 反查到 pid、rc=1、`PREFIX`/`DATA_DIR` 全保留；停掉监听后同命令 rc=0 并删目录
+- 改动面（vs `origin/sync/v0.4.2` merge-base `125bf99dc`）：7 文件 +342/−40；本轮相对上版 head `826bc4713` 增量 3 文件 +41/−5（`install-stack.sh` 4 行、测试 +41、文档 §11.1 1 行）
+- PR：GitHub #31 head `c7d006516`，两 remote 同 head；OPEN / MERGEABLE / CLEAN，0 review thread、无 CI
+- 遗留：Linux 分支仅由 stub 套件覆盖、未在 Linux 实机复跑；探针用 python 监听器模拟网关（argv 含 `nanobot gateway`/`--config`）并忽略 SIGTERM，未覆盖真实 PM2/systemd 常驻；macOS 卸载现在多一次 `detect_env` 探测（`system_profiler` 等，百毫秒级）
+- QA: full（复验重点：macOS 直连 CLI 卸载的「端口仍占 → 不删/rc≠0」与「停掉后 rc=0 且删目录」两侧，Kylin 侧回归一次）
+
+## Worker Report
+
+```
+tests: install-stack.test.sh PASS=385 FAIL=0（基线 378/0，新增 7 条断言）；delivery.test.sh PASS=39 FAIL=0
+tdd: seam=packaging/tests/install-stack.test.sh（扩展 lsof stub 支持 FAKE_LSOF_PID/FAKE_LSOF_LOG）；先红=新增 14f 在 head 826bc4713 上 7/7 FAIL，rc=0 且输出「网关端口已释放→已删除 程序目录/数据目录→卸载完成」与 QA 现场一致；后绿=修复后 7/7 通过，全套 385/0
+design-delta: 票面 Design 为 n/a；根因修复=通过；回归用例=通过；P2 文档=通过；未覆盖=无
+```
