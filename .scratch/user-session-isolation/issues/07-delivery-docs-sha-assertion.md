@@ -12,13 +12,13 @@
 
 **测试 seam:** `bash packaging/tests/delivery.test.sh`；反证——把 docs 表里 `ac6af7ca…` 换成 stale `98e8d4e1…` 必须变红（当前 36/0 仍绿），还原复绿。
 
-**Worktree:** 待派发
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/07-delivery-docs-sha-assertion
 
-> 🟢
-**Status:** ready-for-agent
+> 🟡
+**Status:** in-progress
 **Assignee:** @me
 
-**MR:** n/a
+**MR:**
 
 - [ ] `delivery.test.sh` 解析 docs 表内三个主包 sha256（linux/macos/extras），与 `main/SHA256SUMS` 的值集合做相等断言，任一缺行/多行/不匹配即 FAIL。
 - [ ] 反证可红：把 docs 里 linux 主包 sha 改成 stale `98e8d4e1…`，`delivery.test.sh` 必须 FAIL（并在报告里记下红/绿两轮结果）。
