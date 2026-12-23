@@ -582,17 +582,17 @@ check "lan off exits 0"  '[ "$(run_wiz --yes --components main --prefix "$CASE/p
 
 # 11. uninstall removes only our PM2 apps (default: all installed)
 reset_case uninstall
-mkdir -p "$CASE/prefix/python/bin" "$CASE/prefix/bin" "$CASE/data" "$CASE/tts" "$CASE/stt"
+mkdir -p "$CASE/prefix/python/bin" "$CASE/prefix/bin" "$CASE/data" "$CASE/prefix/tts" "$CASE/prefix/stt"
 printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/nanobot"
 printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/python"
 printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/bin/nanobot"
 chmod +x "$CASE/prefix/python/bin/"* "$CASE/prefix/bin/nanobot"
 {
   echo "nanobot-gateway=$CASE/prefix/bin/nanobot"
-  echo "nanobot-tts=$CASE/tts/python/bin/python"
+  echo "nanobot-tts=$CASE/prefix/tts/python/bin/python"
   echo "other-app=/opt/other/app.js"
 } > "$FAKE_PM2_APPS"
-export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt"
+export TTS_DIR="$CASE/prefix/tts" STT_DIR="$CASE/prefix/stt"
 echo "DBG tts=$TTS_DIR exists=$([ -d "$TTS_DIR" ] && echo yes || echo no) stt=$STT_DIR exists=$([ -d "$STT_DIR" ] && echo yes || echo no)"
 check "uninstall exits 0"      '[ "$(run_wiz --uninstall --yes --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 0 ]'
 check "uninstall copy kept"    'grep -q "卸载：gateway" "$OUT" && grep -q "卸载完成" "$OUT" && grep -q "已删除 PM2 应用 nanobot-gateway" "$OUT"'
@@ -604,6 +604,73 @@ check "uninstall no globals"  '! grep -qE "pm2 (save|resurrect|kill|update|start
 : > "$FAKE_PM2_LOG"
 check "keep tts exits 0"       '[ "$(run_wiz --uninstall --yes --keep tts --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 0 ]'
 check "keep tts not deleted"   'grep -q "pm2 delete nanobot-gateway" "$FAKE_PM2_LOG" && ! grep -q "pm2 delete nanobot-tts" "$FAKE_PM2_LOG"'
+
+# 11a. a host TTS outside this instance's prefix is reported and kept
+reset_case uninstall-host-tts
+mkdir -p "$CASE/prefix/python/bin" "$CASE/prefix/bin" "$CASE/data" "$CASE/host-tts"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/nanobot"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/python"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/bin/nanobot"
+chmod +x "$CASE/prefix/python/bin/"* "$CASE/prefix/bin/nanobot"
+{
+  echo "nanobot-gateway=$CASE/prefix/bin/nanobot"
+  echo "nanobot-tts=$CASE/host-tts/python/bin/python"
+} > "$FAKE_PM2_APPS"
+export TTS_DIR="$CASE/host-tts"
+check "host tts uninstall exits 0"  '[ "$(run_wiz --uninstall --yes --purge --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 0 ]'
+check "host tts preserve message"   'grep -q "不属于本栈（$CASE/host-tts" "$OUT" && grep -q "保留" "$OUT"'
+check "host tts app not deleted"    '! grep -q "pm2 delete nanobot-tts" "$FAKE_PM2_LOG"'
+check "host tts dir kept"           '[ -d "$CASE/host-tts" ]'
+check "host tts gateway still goes" 'grep -q "pm2 delete nanobot-gateway" "$FAKE_PM2_LOG" && grep -q "卸载完成" "$OUT"'
+
+# 11b. a TTS under this instance's prefix is still deleted
+reset_case uninstall-owned-tts
+mkdir -p "$CASE/prefix/python/bin" "$CASE/prefix/bin" "$CASE/data" "$CASE/prefix/tts"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/nanobot"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/python"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/bin/nanobot"
+chmod +x "$CASE/prefix/python/bin/"* "$CASE/prefix/bin/nanobot"
+{
+  echo "nanobot-gateway=$CASE/prefix/bin/nanobot"
+  echo "nanobot-tts=$CASE/prefix/tts/python/bin/python"
+} > "$FAKE_PM2_APPS"
+export TTS_DIR="$CASE/prefix/tts"
+check "owned tts uninstall exits 0" '[ "$(run_wiz --uninstall --yes --purge --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 0 ]'
+check "owned tts app deleted"       'grep -q "pm2 delete nanobot-tts" "$FAKE_PM2_LOG"'
+check "owned tts dir deleted"       '[ ! -d "$CASE/prefix/tts" ]'
+check "owned tts no preserve note"  '! grep -q "不属于本栈" "$OUT"'
+
+# 11c. the same rule covers a host STT
+reset_case uninstall-host-stt
+mkdir -p "$CASE/prefix/python/bin" "$CASE/prefix/bin" "$CASE/data" "$CASE/host-stt"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/nanobot"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/python"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/bin/nanobot"
+chmod +x "$CASE/prefix/python/bin/"* "$CASE/prefix/bin/nanobot"
+{
+  echo "nanobot-gateway=$CASE/prefix/bin/nanobot"
+  echo "nanobot-stt=$CASE/host-stt/python/bin/python"
+} > "$FAKE_PM2_APPS"
+export TTS_DIR="$CASE/no-tts" STT_DIR="$CASE/host-stt"
+check "host stt uninstall exits 0" '[ "$(run_wiz --uninstall --yes --purge --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 0 ]'
+check "host stt preserve message"  'grep -q "不属于本栈（$CASE/host-stt" "$OUT" && grep -q "保留" "$OUT"'
+check "host stt app not deleted"   '! grep -q "pm2 delete nanobot-stt" "$FAKE_PM2_LOG"'
+check "host stt dir kept"          '[ -d "$CASE/host-stt" ]'
+
+# 11d. the driver's purge plan does not claim a host TTS directory
+reset_case driver-uninstall-host-tts
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/host-tts"
+printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
+echo '{}' > "$HOME/dct-ai/data/config.json"
+export TTS_DIR="$CASE/host-tts"
+{
+  echo "nanobot-gateway=$HOME/dct-ai/bin/nanobot"
+  echo "nanobot-tts=$CASE/host-tts/python/bin/python"
+} > "$FAKE_PM2_APPS"
+check "driver host tts uninstall exits 0" '[ "$(run_driver --driver --action uninstall --purge --report-dir "$CASE/report")" = 0 ]'
+detail="$(purge_detail "$OUT")"
+check "driver host tts purge detail omits it" '[ "$detail" = "程序目录：保留；数据目录：保留" ]'
+check "driver host tts app and dir kept" '! grep -q "pm2 delete nanobot-tts" "$FAKE_PM2_LOG" && [ -d "$CASE/host-tts" ] && grep -q "不属于本栈" "$OUT"'
 
 # 13. a foreign app with our name is never deleted
 reset_case uninstall-foreign
@@ -617,13 +684,13 @@ check "foreign never deleted"     '! grep -q "pm2 delete" "$FAKE_PM2_LOG"'
 
 # 14. --purge removes TTS dir, but keeps a prefix that contains the data dir
 reset_case uninstall-purge
-mkdir -p "$CASE/prefix/python/bin" "$CASE/prefix/data" "$CASE/tts"
+mkdir -p "$CASE/prefix/python/bin" "$CASE/prefix/data" "$CASE/prefix/tts"
 printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/nanobot"
 printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/python"
 chmod +x "$CASE/prefix/python/bin/"*
-export TTS_DIR="$CASE/tts"
+export TTS_DIR="$CASE/prefix/tts"
 check "purge exits 0"          '[ "$(run_wiz --uninstall --yes --purge --prefix "$CASE/prefix" --data-dir "$CASE/prefix/data")" = 0 ]'
-check "tts dir purged"         '[ ! -d "$CASE/tts" ]'
+check "tts dir purged"         '[ ! -d "$CASE/prefix/tts" ]'
 check "prefix kept with data"  '[ -d "$CASE/prefix" ] && grep -q "未选择删除数据" "$OUT"'
 
 # 14a. the gateway daemon is stopped, both ports are rechecked, then files go
@@ -1334,13 +1401,13 @@ check "driver uninstall empty kept result" 'grep -Fq "\"kept\":[\"uninstall_gate
 check "driver uninstall empty no pm2 changes" '! grep -qE "pm2 (delete|start|stop|restart)" "$FAKE_PM2_LOG" && [ ! -s "$FAKE_FORBIDDEN" ]'
 
 reset_case driver-uninstall
-mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$HOME/dct-ai/tts"
 printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
 echo '{}' > "$HOME/dct-ai/data/config.json"
-export TTS_DIR="$CASE/tts"
+export TTS_DIR="$HOME/dct-ai/tts"
 {
   echo "nanobot-gateway=$HOME/dct-ai/bin/nanobot"
-  echo "nanobot-tts=$CASE/tts/python/bin/python"
+  echo "nanobot-tts=$HOME/dct-ai/tts/python/bin/python"
   echo "other-app=/opt/other/app.js"
 } > "$FAKE_PM2_APPS"
 check "driver uninstall exits 0" '[ "$(run_driver --driver --action uninstall --report-dir "$CASE/report")" = 0 ]'
@@ -1354,50 +1421,50 @@ check "driver uninstall result kept" 'grep -Fq "\"kept\":[\"uninstall_stt\",\"un
 check "driver uninstall report" '[ -f "$(report_of)" ] && grep -q "uninstall_gateway：done" "$(report_of)"'
 
 reset_case driver-uninstall-keep
-mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$HOME/dct-ai/tts"
 printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
 echo '{}' > "$HOME/dct-ai/data/config.json"
-export TTS_DIR="$CASE/tts"
+export TTS_DIR="$HOME/dct-ai/tts"
 {
   echo "nanobot-gateway=$HOME/dct-ai/bin/nanobot"
-  echo "nanobot-tts=$CASE/tts/python/bin/python"
+  echo "nanobot-tts=$HOME/dct-ai/tts/python/bin/python"
 } > "$FAKE_PM2_APPS"
 check "driver uninstall keep exits 0" '[ "$(run_driver --driver --action uninstall --keep tts --report-dir "$CASE/report")" = 0 ]'
 check "driver uninstall keep no tts step" '! grep -q "\"id\":\"uninstall_tts\"" "$OUT"'
 check "driver uninstall keep gateway deleted" 'grep -q "pm2 delete nanobot-gateway" "$FAKE_PM2_LOG" && ! grep -q "pm2 delete nanobot-tts" "$FAKE_PM2_LOG"'
-check "driver uninstall keep tts dir" '[ -d "$CASE/tts" ]'
+check "driver uninstall keep tts dir" '[ -d "$HOME/dct-ai/tts" ]'
 check "driver uninstall keep result" 'grep -Fq "\"kept\":[\"uninstall_tts\",\"uninstall_stt\",\"uninstall_asr\"]" "$OUT" && grep -Fq "\"failed\":[]" "$OUT"'
 
 reset_case driver-uninstall-purge
-mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts" "$CASE/stt" "$CASE/asr"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$HOME/dct-ai/tts" "$HOME/dct-ai/stt" "$CASE/asr"
 printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
 echo '{}' > "$HOME/dct-ai/data/config.json"
-export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
+export TTS_DIR="$HOME/dct-ai/tts" STT_DIR="$HOME/dct-ai/stt" ASR_DIR="$CASE/asr"
 check "driver uninstall purge exits 0" '[ "$(run_driver --driver --action uninstall --purge --report-dir "$CASE/report")" = 0 ]'
 check "driver uninstall purge protocol ok" 'python3 "$INSTALL_PROTO" "$OUT"'
 check "driver uninstall purge independent step" 'grep -Fq "\"id\":\"purge\",\"state\":\"pending\"" "$OUT" && grep -Fq "\"id\":\"purge\",\"state\":\"running\"" "$OUT" && grep -Fq "\"id\":\"purge\",\"state\":\"done\"" "$OUT"'
-check "driver uninstall purge removes dirs" '[ ! -d "$CASE/tts" ] && [ ! -d "$CASE/stt" ] && [ ! -d "$CASE/asr" ]'
+check "driver uninstall purge removes dirs" '[ ! -d "$HOME/dct-ai/tts" ] && [ ! -d "$HOME/dct-ai/stt" ] && [ ! -d "$CASE/asr" ]'
 check "driver uninstall purge keeps prefix with data" '[ -d "$HOME/dct-ai" ] && [ -f "$HOME/dct-ai/data/config.json" ] && grep -q "未选择删除数据" "$OUT"'
 
 reset_case driver-uninstall-purge-data
-mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$HOME/dct-ai/tts"
 printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
 echo '{}' > "$HOME/dct-ai/data/config.json"
-export TTS_DIR="$CASE/tts"
+export TTS_DIR="$HOME/dct-ai/tts"
 check "driver uninstall purge-data exits 0" '[ "$(run_driver --driver --action uninstall --purge --purge-data --report-dir "$CASE/report")" = 0 ]'
-check "driver uninstall purge-data removes dirs" '[ ! -d "$HOME/dct-ai" ] && [ ! -d "$CASE/tts" ]'
+check "driver uninstall purge-data removes dirs" '[ ! -d "$HOME/dct-ai" ] && [ ! -d "$HOME/dct-ai/tts" ]'
 check "driver uninstall purge-data step done" 'grep -Fq "\"id\":\"purge\",\"state\":\"done\"" "$OUT" && grep -Fq "\"failed\":[]" "$OUT"'
 
 reset_case driver-uninstall-purge-data-only
-mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$HOME/dct-ai/tts"
 printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
 echo '{}' > "$HOME/dct-ai/data/config.json"
-export TTS_DIR="$CASE/tts"
+export TTS_DIR="$HOME/dct-ai/tts"
 check "driver uninstall purge-data alone exits 0" '[ "$(run_driver --driver --action uninstall --purge-data --report-dir "$CASE/report")" = 0 ]'
-check "driver uninstall purge-data alone no purge" '! grep -q "\"id\":\"purge\"" "$OUT" && [ -d "$HOME/dct-ai" ] && [ -f "$HOME/dct-ai/data/config.json" ] && [ -d "$CASE/tts" ]'
+check "driver uninstall purge-data alone no purge" '! grep -q "\"id\":\"purge\"" "$OUT" && [ -d "$HOME/dct-ai" ] && [ -f "$HOME/dct-ai/data/config.json" ] && [ -d "$HOME/dct-ai/tts" ]'
 
 reset_case driver-uninstall-ignore-paths
-mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts" \
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$HOME/dct-ai/tts" \
          "$CASE/evil/prefix/python/bin" "$CASE/evil/data" "$CASE/evil/tts" "$CASE/evil/asr"
 printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
 echo '{}' > "$HOME/dct-ai/data/config.json"
@@ -1405,10 +1472,10 @@ printf '#!/bin/bash\nexit 0\n' > "$CASE/evil/prefix/python/bin/nanobot"; chmod +
 echo '{}' > "$CASE/evil/data/config.json"
 : > "$CASE/evil/tts/ecosystem.tts.config.js"
 : > "$CASE/evil/asr/start-asr.sh"
-export TTS_DIR="$CASE/tts"
+export TTS_DIR="$HOME/dct-ai/tts"
 check "driver uninstall ignores client paths" '[ "$(run_driver --driver --action uninstall --purge --purge-data --prefix "$CASE/evil/prefix" --data-dir "$CASE/evil/data" --tts-dir "$CASE/evil/tts" --asr-dir "$CASE/evil/asr" --asr-model-dir "$CASE/evil/model" --report-dir "$CASE/report")" = 0 ]'
 check "client path targets untouched" '[ -d "$CASE/evil/prefix" ] && [ -f "$CASE/evil/data/config.json" ] && [ -d "$CASE/evil/tts" ] && [ -d "$CASE/evil/asr" ]'
-check "default targets deleted" '[ ! -d "$HOME/dct-ai" ] && [ ! -d "$CASE/tts" ]'
+check "default targets deleted" '[ ! -d "$HOME/dct-ai" ] && [ ! -d "$HOME/dct-ai/tts" ]'
 
 reset_case driver-uninstall-foreign
 echo "nanobot-gateway=/opt/other-project/server.js" > "$FAKE_PM2_APPS"
@@ -1420,12 +1487,12 @@ check "driver uninstall foreign failed result" 'grep -Fq "\"failed\":[\"uninstal
 check "driver uninstall foreign stops" '! grep -qE "\"id\":\"uninstall_(tts|stt|asr)\",\"state\":\"(running|done)\"" "$OUT"'
 
 reset_case driver-uninstall-foreign-skip
-mkdir -p "$CASE/tts" "$HOME/dct-ai/data"
+mkdir -p "$HOME/dct-ai/tts" "$HOME/dct-ai/data"
 echo '{}' > "$HOME/dct-ai/data/config.json"
-export TTS_DIR="$CASE/tts"
+export TTS_DIR="$HOME/dct-ai/tts"
 {
   echo "nanobot-gateway=/opt/other-project/server.js"
-  echo "nanobot-tts=$CASE/tts/python/bin/python"
+  echo "nanobot-tts=$HOME/dct-ai/tts/python/bin/python"
 } > "$FAKE_PM2_APPS"
 check "driver uninstall skip exits 1" '[ "$(run_driver_cmds "$CMD_SKIP" --driver --action uninstall --report-dir "$CASE/report")" = 1 ]'
 check "driver uninstall skip runs rest" 'grep -Fq "\"id\":\"uninstall_gateway\",\"state\":\"skipped\"" "$OUT" && grep -Fq "\"id\":\"uninstall_tts\",\"state\":\"done\"" "$OUT" && grep -Fq "\"id\":\"uninstall_stt\",\"state\":\"already_ready\"" "$OUT"'
@@ -1462,10 +1529,9 @@ check "remove_dir guard leaves protected dirs" '[ -d /etc ] && [ -d /tmp ] && [ 
 reset_case remove-dir-purge-guard
 export TTS_DIR=/etc
 echo "nanobot-tts=/etc/python/bin/python" > "$FAKE_PM2_APPS"
-check "driver purge guard exits 1" '[ "$(run_driver --driver --action uninstall --purge --keep gateway,stt,asr --report-dir "$CASE/report")" = 1 ]'
-check "driver purge guard protocol ok" 'python3 "$INSTALL_PROTO" "$OUT"'
-check "driver purge guard refuses" 'grep -Fq "\"id\":\"purge\",\"state\":\"failed\"" "$OUT" && grep -q "拒绝删除 /etc" "$OUT" && grep -Fq "\"failed\":[\"purge\"]" "$OUT"'
-check "driver purge guard leaves /etc" '[ -d /etc ] && grep -q "pm2 delete nanobot-tts" "$FAKE_PM2_LOG"'
+check "purge guard exits 1" '[ "$(run_wiz --uninstall --yes --purge --prefix /etc --data-dir "$CASE/data")" = 1 ]'
+check "purge guard refuses" 'grep -q "拒绝删除 /etc" "$OUT" && grep -q "卸载未完成" "$OUT" && ! grep -q "卸载完成" "$OUT"'
+check "purge guard leaves /etc" '[ -d /etc ] && grep -q "pm2 delete nanobot-tts" "$FAKE_PM2_LOG"'
 
 reset_case purge-detail-gateway
 export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
@@ -1478,34 +1544,34 @@ check "purge detail gateway-only lists only gateway dir and deleted data" '[ "$d
 check "purge detail gateway-only matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$HOME/dct-ai/data"'
 
 reset_case purge-detail-multi
-export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
-mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts" "$CASE/stt" "$CASE/asr"
+export TTS_DIR="$HOME/dct-ai/tts" STT_DIR="$HOME/dct-ai/stt" ASR_DIR="$CASE/asr"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$HOME/dct-ai/tts" "$HOME/dct-ai/stt" "$CASE/asr"
 printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
 echo '{}' > "$HOME/dct-ai/data/config.json"
 check "purge detail multi exits 0" '[ "$(run_driver --driver --action uninstall --components stt,tts,gateway,asr --purge --purge-data --report-dir "$CASE/report")" = 0 ]'
 detail="$(purge_detail "$OUT")"
-check "purge detail multi keeps stable component order" '[ "$detail" = "程序目录：$HOME/dct-ai、$CASE/tts、$CASE/stt、$CASE/asr；数据目录：删除（$HOME/dct-ai/data）" ]'
-check "purge detail multi matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$CASE/tts" "$CASE/stt" "$CASE/asr" "$HOME/dct-ai/data"'
+check "purge detail multi keeps stable component order" '[ "$detail" = "程序目录：$HOME/dct-ai、$HOME/dct-ai/tts、$HOME/dct-ai/stt、$CASE/asr；数据目录：删除（$HOME/dct-ai/data）" ]'
+check "purge detail multi matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$HOME/dct-ai/tts" "$HOME/dct-ai/stt" "$CASE/asr" "$HOME/dct-ai/data"'
 
 reset_case purge-detail-keep
-export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr-missing"
-mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts" "$CASE/stt"
+export TTS_DIR="$CASE/tts" STT_DIR="$HOME/dct-ai/stt" ASR_DIR="$CASE/asr-missing"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts" "$HOME/dct-ai/stt"
 printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
 echo '{}' > "$HOME/dct-ai/data/config.json"
 check "purge detail keep exits 0" '[ "$(run_driver --driver --action uninstall --components gateway,tts,stt,asr --keep tts --purge --purge-data --report-dir "$CASE/report")" = 0 ]'
 detail="$(purge_detail "$OUT")"
-check "purge detail keep omits kept tts and uninstalled asr" '[ "$detail" = "程序目录：$HOME/dct-ai、$CASE/stt；数据目录：删除（$HOME/dct-ai/data）" ] && [ -d "$CASE/tts" ]'
-check "purge detail keep matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$CASE/stt" "$HOME/dct-ai/data"'
+check "purge detail keep omits kept tts and uninstalled asr" '[ "$detail" = "程序目录：$HOME/dct-ai、$HOME/dct-ai/stt；数据目录：删除（$HOME/dct-ai/data）" ] && [ -d "$CASE/tts" ]'
+check "purge detail keep matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$HOME/dct-ai/stt" "$HOME/dct-ai/data"'
 
 reset_case purge-detail-no-data
-export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
-mkdir -p "$HOME/dct-ai/python/bin" "$CASE/tts" "$HOME/.nanobot"
+export TTS_DIR="$HOME/dct-ai/tts" STT_DIR="$HOME/dct-ai/stt" ASR_DIR="$CASE/asr"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/tts" "$HOME/.nanobot"
 printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
 echo '{}' > "$HOME/.nanobot/config.json"
 check "purge detail without purge-data exits 0" '[ "$(run_driver --driver --action uninstall --components gateway,tts --purge --report-dir "$CASE/report")" = 0 ]'
 detail="$(purge_detail "$OUT")"
-check "purge detail without purge-data keeps external data dir" '[ "$detail" = "程序目录：$HOME/dct-ai、$CASE/tts；数据目录：保留" ] && [ -d "$HOME/.nanobot" ]'
-check "purge detail without purge-data matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$CASE/tts" "$HOME/.nanobot"'
+check "purge detail without purge-data keeps external data dir" '[ "$detail" = "程序目录：$HOME/dct-ai、$HOME/dct-ai/tts；数据目录：保留" ] && [ -d "$HOME/.nanobot" ]'
+check "purge detail without purge-data matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$HOME/dct-ai/tts" "$HOME/.nanobot"'
 
 reset_case purge-detail-nested-no-data
 export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
@@ -1518,14 +1584,14 @@ check "purge detail nested no purge-data keeps prefix and data" '[ "$detail" = "
 check "purge detail nested no purge-data matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai" "$HOME/dct-ai/data"'
 
 reset_case purge-detail-keep-gateway-data
-export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
-mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$CASE/tts"
+export TTS_DIR="$HOME/dct-ai/tts" STT_DIR="$HOME/dct-ai/stt" ASR_DIR="$CASE/asr"
+mkdir -p "$HOME/dct-ai/python/bin" "$HOME/dct-ai/data" "$HOME/dct-ai/tts"
 printf '#!/bin/bash\nexit 0\n' > "$HOME/dct-ai/python/bin/nanobot"; chmod +x "$HOME/dct-ai/python/bin/nanobot"
 echo '{}' > "$HOME/dct-ai/data/config.json"
 check "purge detail keep gateway exits 0" '[ "$(run_driver --driver --action uninstall --components gateway,tts --keep gateway --purge --purge-data --report-dir "$CASE/report")" = 0 ]'
 detail="$(purge_detail "$OUT")"
-check "purge detail keep gateway keeps nested data" '[ "$detail" = "程序目录：$CASE/tts；数据目录：保留" ] && [ -f "$HOME/dct-ai/data/config.json" ]'
-check "purge detail keep gateway matches deleted dirs" 'purge_matches_deleted "$detail" "$CASE/tts" "$HOME/dct-ai/data"'
+check "purge detail keep gateway keeps nested data" '[ "$detail" = "程序目录：$HOME/dct-ai/tts；数据目录：保留" ] && [ -f "$HOME/dct-ai/data/config.json" ]'
+check "purge detail keep gateway matches deleted dirs" 'purge_matches_deleted "$detail" "$HOME/dct-ai/tts" "$HOME/dct-ai/data"'
 
 reset_case purge-detail-outside-data
 export TTS_DIR="$CASE/tts" STT_DIR="$CASE/stt" ASR_DIR="$CASE/asr"
