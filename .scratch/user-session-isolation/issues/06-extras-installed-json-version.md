@@ -18,14 +18,14 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/28（head `676816679`，base `sync/v0.4.2`）
 
-- [ ] pip 型 CLI 的版本统一从实际 wheel 文件名解析：`installed.json` 的 `version` 等于包内 wheel 版本（当前 `cli-anything-asset-historical-data` `0.1.1`、`dct-north-cli` `0.1.0`），安装器里不再有写死的 pip CLI 版本常量；`chart` 仍为 `0.2.0`、版本来源不变（`local` 策略）。
-- [ ] 新增测试：伪 wheels 目录放版本号与旧写死值不同的 wheel（例如 `9.9.9`），断言种子化后 `installed.json` 写 `9.9.9`；断言只需单轮 `bash packaging/tests/extras-installer.test.sh` 即可跑绿，且不依赖本机 pip 环境。
-- [ ] 交付文档的版本表述与实际一致，不再出现 `0.1.2`：CLI 清单写明 `dct-north-cli` `0.1.0` / `cli-anything-asset-historical-data` `0.1.1` / `chart` `0.2.0`，验收点改为「`installed.json` 版本 == `pip show` 版本 == 包内 wheel 版本」。
-- [ ] 重出的 `nanobot-extras-v0.4.2.tar.gz` 含新版安装器与资产源当前版本 wheel（`0.1.1`；不得带共享 checkout 里 12-08 的 stale `0.1.2` wheel），包内 wheel 清单与 sha256 写进交接。
-- [ ] 交付目录经 `build-delivery.sh` 原地刷新、外层 `nanobot-delivery-v0.4.2.tar.gz` 重打，新 sha256 写进同名 `.sha256` 文件与票交接；顶层与 `main/`、`voice/` 三级 `SHA256SUMS` 校验全通。
-- [ ] 装后核对（临时 prefix + 临时 data_dir）：三个 pip CLI 的 `installed.json` 版本都等于 `pip show` 版本、也等于包内 wheel 版本；`chart` 条目与修复前一致。
+- [x] pip 型 CLI 的版本统一从实际 wheel 文件名解析：`installed.json` 的 `version` 等于包内 wheel 版本（当前 `cli-anything-asset-historical-data` `0.1.1`、`dct-north-cli` `0.1.0`），安装器里不再有写死的 pip CLI 版本常量；`chart` 仍为 `0.2.0`、版本来源不变（`local` 策略）。
+- [x] 新增测试：伪 wheels 目录放版本号与旧写死值不同的 wheel（例如 `9.9.9`），断言种子化后 `installed.json` 写 `9.9.9`；断言只需单轮 `bash packaging/tests/extras-installer.test.sh` 即可跑绿，且不依赖本机 pip 环境。
+- [x] 交付文档的版本表述与实际一致，不再出现 `0.1.2`：CLI 清单写明 `dct-north-cli` `0.1.0` / `cli-anything-asset-historical-data` `0.1.1` / `chart` `0.2.0`，验收点改为「`installed.json` 版本 == `pip show` 版本 == 包内 wheel 版本」。
+- [x] 重出的 `nanobot-extras-v0.4.2.tar.gz` 含新版安装器与资产源当前版本 wheel（`0.1.1`；不得带共享 checkout 里 12-08 的 stale `0.1.2` wheel），包内 wheel 清单与 sha256 写进交接。
+- [x] 交付目录经 `build-delivery.sh` 原地刷新、外层 `nanobot-delivery-v0.4.2.tar.gz` 重打，新 sha256 写进同名 `.sha256` 文件与票交接；顶层与 `main/`、`voice/` 三级 `SHA256SUMS` 校验全通。
+- [x] 装后核对（临时 prefix + 临时 data_dir）：三个 pip CLI 的 `installed.json` 版本都等于 `pip show` 版本、也等于包内 wheel 版本；`chart` 条目与修复前一致。
 
 **Part of:** `.scratch/user-session-isolation/spec.md`（05 交付重出的遗留缺陷，owner 2026-12-23 裁定「发布前修」）
 
@@ -42,3 +42,18 @@
 - 共享 checkout 的 `packaging/extras/assets/wheels/` 还留着 12-08 的 `cli_anything_asset_historical_data-0.1.2-py3-none-any.whl`：不先跑 `stage-assets.sh` 重新 stage 就打包，会把 0.1.2 的 **wheel** 装进包里——此时版本号恰好「等于」旧写死值，看元数据看不出问题，实际装的是资产源里不存在的版本。打包前必须重新 stage，并核对包内 wheel 版本。
 - 产物重出是重量级操作：extras 包数十 MB、交付目录 8.3G、外层 tar 8.6G+，需要足够磁盘与时间；正式打包不要用 `ALLOW_DIRTY=1`，`build-extras.sh` 会写入 `source_commit` 供追溯。
 - `installed.json` 不是纯展示：`alert-analysis` skill 把它当 CLI 注册表读（`run_cli_app` 按版本找入口），写错版本会让该链路读到不存在的版本。
+
+## 交接
+- 阶段：review（dev 收口 2026-12-23）
+- MR：https://github.com/ftlgithub/nanobot/pull/28（head `676816679`，base `sync/v0.4.2`）；OPEN / MERGEABLE / CLEAN，review threads 0，改动 3 文件 +114/−20，仓库无 CI
+- 内网同源 MR：`cloud-ops/aiinfra/nanobot/projects/nanobot!2`（目标 `sync/v0.4.2`，worker 原报入口）。本舱 `glab` 只登录 gitlab.com，连不上 `git.dacentsoft.com:20443`，无法 API 复核；故把分支推到 github origin 并向 `sync/v0.4.2` 另开 PR #28 作为评审/合并入口（与 01–05 同口径）
+- 修法：pip 型 CLI 的版本改为从 staged wheel 文件名解析（写死 `0.1.2` 删除），`chart` 仍走 local 策略 `0.2.0`
+- 产物（gitignored，未进 MR）：extras 包 `nanobot-extras-v0.4.2.tar.gz` sha256 `1c46ce144b46379c747604778d7393aa8a28c56678fc81dd9f01d65c14b3208a`（6,331,936B，包内 wheel 仅 `0.1.1`(815a6cf0…) 与 `0.1.0`(492291f4…)，无 stale `0.1.2`）；交付目录 `build-delivery.sh` 原地刷新，顶层 34 / main 3 / voice 3 三级 `SHA256SUMS` 校验全通；外层 `nanobot-delivery-v0.4.2.tar.gz` 重打 sha256 `3fdbe4e88cc578026a854d6bd8000777b9e2428a9c76a02c00e712623f1c4a84`（8,882,522,664B），同名 `.sha256` 已更新
+- 装后核对：临时 prefix + 临时 data_dir 实装重出的包 → `installed.json` 版本 dct-north-cli `0.1.0` / cli-anything-asset-historical-data `0.1.1` / chart `0.2.0`，等于 `pip show` 0.1.0/0.1.1、也等于包内 wheel 文件名版本；`chart` 条目与修复前一致；`installed.json` 无 `0.1.2`
+- 遗留风险：本机 node 装在 `~/.local/bin`，不在安装器固定的最小 PATH（`/usr/local/bin:/usr/bin:/bin`）内，装后核对时把 node 前置进子进程 PATH 才跑通；目标机把 Node 18+ 装到系统目录即可（非本票范围）。产物 8.3G/8.9G 属机外交付物，不在 MR 内
+
+## Worker Report
+
+tests: `bash packaging/tests/extras-installer.test.sh` PASS=7 FAIL=0（新）；`bash packaging/tests/delivery.test.sh` PASS=36 FAIL=0；`bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0
+tdd: seam=`packaging/tests/extras-installer.test.sh`（伪 wheels 目录放 `9.9.9` + 临时 data_dir/prefix，直接调种子化函数，不跑 pip/不联网）；先红=断言拿到写死值 `0.1.2`（缺 wheel 报错、旧值消失两条同轮红）；修复后绿=PASS=7 FAIL=0
+design-delta: n/a（票面 Design: n/a；实现只落 `packaging/extras/installer.py` + 新增 `packaging/tests/extras-installer.test.sh` + `packaging/docs/测试交付说明.md`，未越模块、未改 assets ignore、未改验收标准）
