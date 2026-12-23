@@ -18,20 +18,20 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/30
 
-- [ ] 《测试验收指南.zh-CN.md》新增一节「已装组件与交付包是否同版本：先对账再重装」（接在 4.1 之后，编号 4.2），内容必须可照做：
+- [x] 《测试验收指南.zh-CN.md》新增一节「已装组件与交付包是否同版本：先对账再重装」（接在 4.1 之后，编号 4.2），内容必须可照做：
       - **触发条件**：复验/升级/重装前，只要"看起来不是本轮交付包版本"（进程没重启、本轮只装了部分组件、`/opt` 目录时间早于交付目录……）就先对账，不凭推断。
       - **第一步·校验清单**：进交付目录对应子目录（如 `voice/`、`main/`）跑 `sha256sum -c SHA256SUMS`（macOS `shasum -a 256 -c`），清单是唯一真值，不以目录时间或进程启动时间为依据。
       - **第二步·逐文件对账**：对已装目录里每个文件算哈希，与包内同名成员比对，示例给出不落盘解包的写法（`tar -xOzf <包> <成员> | sha256sum` 对比 `<已装路径>/<成员>`），并明确排除 `__pycache__/`、`*.pyc`、`logs/`、`cache/` 以及服务运行期自写的文件，说明为什么要排除。
       - **第三步·判定**：三条同时成立才算"同版本"——① 包内顶层目录名与已装目录名相同；② 非运行时文件逐个哈希全等（数量与每项都等，`missing/extra/hash_diff` 都为 0）；③ 关键文件哈希一致（TTS：`ecosystem.tts.config.js`、`BUILD-INFO.txt`；ASR：`start-asr.sh`、`INSTALL.md`）。
       - **两种结局**：同版本 → 把比对结果写进报告/证据、说明无需重装，收口；不同版本 → 先停旧服务、旧目录 `mv` 成 `*.prev-*` 保留、解最终包、按《语音交付说明》装回并冒烟，失败可按 `.prev-*` 回滚。
-- [ ] 《交付说明.md》的「校验」小节补 3 行以内的指引：各子目录 `SHA256SUMS` 是版本真值；怀疑已装组件与交付包不一致时，按《测试验收指南》4.2 先做只读对账再重装，不要仅凭目录时间或进程启动时间判断。
-- [ ] 《语音交付说明.md》（`voice/` 目录那份）补一小段：TTS/ASR 重装前先对账，列出该包的三条判据（顶层目录名、非运行时文件哈希、`ecosystem.tts.config.js`/`BUILD-INFO.txt`/`start-asr.sh`/`INSTALL.md`），并说明 `install-voice.sh` 装回后按文末「验证」小节冒烟。
-- [ ] 三份文档都**不得出现内部痕迹**：不写机器绝对路径、内网 IP、票号、`.scratch/`、`packaging/` 之类；复验案例只写可公开的事实（例如"一次真机复验中该包 20730 个文件与 9 个文件逐文件全等，判定为同构建、无需重装"）。
-- [ ] `packaging/tests/delivery.test.sh` 新增一条断言：验收指南含该节标题与两个关键命令（`sha256sum -c` 或 `shasum -a 256 -c`、`tar -xOzf`），且含"排除/运行时产物"与"同版本/无需重装"的表述，防止后续被删或退化成空标题；断言风格与既有 `check "..."` 一致。
-- [ ] `bash packaging/tests/delivery.test.sh` 全绿（现有 36 条 + 新增），`delivery docs and guide contain no internal traces` 必须仍绿；如涉及 `build-delivery.sh` 的 docs 清单则一并确认源同步断言通过。
-- [ ] 只改文档与测试：不碰 `install-stack.sh`/`install-voice.sh`/产品代码，不重打交付包，不改任何真机。
+- [x] 《交付说明.md》的「校验」小节补 3 行以内的指引：各子目录 `SHA256SUMS` 是版本真值；怀疑已装组件与交付包不一致时，按《测试验收指南》4.2 先做只读对账再重装，不要仅凭目录时间或进程启动时间判断。
+- [x] 《语音交付说明.md》（`voice/` 目录那份）补一小段：TTS/ASR 重装前先对账，列出该包的三条判据（顶层目录名、非运行时文件哈希、`ecosystem.tts.config.js`/`BUILD-INFO.txt`/`start-asr.sh`/`INSTALL.md`），并说明 `install-voice.sh` 装回后按文末「验证」小节冒烟。
+- [x] 三份文档都**不得出现内部痕迹**：不写机器绝对路径、内网 IP、票号、`.scratch/`、`packaging/` 之类；复验案例只写可公开的事实（例如"一次真机复验中该包 20730 个文件与 9 个文件逐文件全等，判定为同构建、无需重装"）。
+- [x] `packaging/tests/delivery.test.sh` 新增一条断言：验收指南含该节标题与两个关键命令（`sha256sum -c` 或 `shasum -a 256 -c`、`tar -xOzf`），且含"排除/运行时产物"与"同版本/无需重装"的表述，防止后续被删或退化成空标题；断言风格与既有 `check "..."` 一致。
+- [x] `bash packaging/tests/delivery.test.sh` 全绿（现有 36 条 + 新增），`delivery docs and guide contain no internal traces` 必须仍绿；如涉及 `build-delivery.sh` 的 docs 清单则一并确认源同步断言通过。
+- [x] 只改文档与测试：不碰 `install-stack.sh`/`install-voice.sh`/产品代码，不重打交付包，不改任何真机。
 
 **Part of:** `.scratch/user-session-isolation/spec.md`（06/07 同一批交付文档跟进）
 
@@ -56,3 +56,15 @@
 - 落点依据：`packaging/docs/测试验收指南.zh-CN.md` 已有 4.1 会话隔离验收，4.2 紧接其后；《交付说明》的「校验」小节已是 SHA256SUMS 的唯一说明处；《语音交付说明》是 TTS/ASR 重装的现场依据。
 - 断言参照：`packaging/tests/delivery.test.sh:150` 的 `delivery docs and guide contain no internal traces`，新增 `check` 与它同一文件、同一风格。
 - 需要对方：只补这一节与一条断言，不要顺手改安装器检测逻辑或其它文档章节
+- 阶段：dev → review
+- 分支：`feat/08-version-reconcile-before-reinstall`（base `sync/v0.4.2`，已 rebase 到含 07 合并的 head）
+- MR：https://github.com/ftlgithub/nanobot/pull/30 · head `b5795530c` · 4 文件 +72/−0
+- 改了什么：指南新增 4.2「先对账再重装」（触发条件 / 清单校验 / 不落盘逐文件对账与排除项 / 三条判据 / 两种结局）；《交付说明》「校验」补同行指引；《语音交付说明》「重装前先对账」列四条关键文件并指向 `install-voice.sh` 与「验证」小节；`delivery.test.sh` 加一条同风格 `check` 钉住节标题与 `sha256sum -c`/`tar -xOzf`。
+- 测试：`delivery.test.sh` PASS=40 FAIL=0；`install-stack.test.sh` PASS=344 FAIL=0（中途一次 2 条 macOS 端口用例偶发失败，未触及该套件，连续 3 次全绿）。
+- 未碰：安装器脚本、产品代码、交付包重打、任何真机。
+
+## Worker Report
+
+tests: `bash packaging/tests/delivery.test.sh` PASS=40 FAIL=0；`bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0
+tdd: seam=`packaging/tests/delivery.test.sh`；先加 check → 红（4.2 标题未命中，PASS=36 FAIL=1），补 docs → 绿（PASS=37 FAIL=0），rebase 后全量 PASS=40 FAIL=0；4.2 对账命令另在临时 tarball 实跑：一致且含运行时日志改写时输出为空，篡改/删除/多余分别输出 hash_diff/missing/extra
+design-delta: n/a（票面 Design 为 n/a；逐项通过：4.2 紧接 4.1、交付说明指引 3 行内、语音说明四条关键文件齐全、三份文档无内部痕迹、新增一条同风格 check、全绿、只改文档与测试）
