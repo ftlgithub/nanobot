@@ -16,8 +16,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-delivery-recut-v0.4.2
 
-> 🔴
-**Status:** changes-requested
+> 🟡
+**Status:** in-progress
 **Assignee:** @me
 
 **MR:** #32 https://github.com/ftlgithub/nanobot/pull/32
