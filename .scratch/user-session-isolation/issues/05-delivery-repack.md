@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/05-delivery-repack
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/27
@@ -47,7 +47,7 @@
 - QA 建议：full
 
 ## 交接
-- 阶段：qa → merge
+- 阶段：merge → done
 - MR：https://github.com/ftlgithub/nanobot/pull/27（head `4324ba645`，base `sync/v0.4.2`）；OPEN / MERGEABLE / CLEAN，review `6471481883` COMMENTED（APPROVE 建议），review threads 0，改动 4 文件（`packaging/docs/交付说明.md`、`packaging/docs/测试交付说明.md`、`packaging/docs/测试验收指南.zh-CN.md`、`packaging/tests/delivery.test.sh`），无 CI
 - 产物（gitignored，未进 MR，留在 worktree）：`/Users/ftl/orca/workspaces/nanobot/05-delivery-repack/packaging/build/nanobot-delivery-v0.4.2`（8.3G）；`main/` linux-x64 `ac6af7ca…`、macos-arm64 `11caa234…`、extras `07369978…`；QA 独立重算三级 `SHA256SUMS` 34/3/3 零不匹配，`build-delivery.sh --check` OK。交付去向（QA 构建区/外层 tar.gz）待 owner 给目标路径
 - QA 结论：**PASS_WITH_RISK (full) 4/4** → ready-to-merge；证据 `evidence/qa-usi05-4324ba645/`
@@ -79,3 +79,7 @@ design-delta: n/a
 - 回归：`delivery.test.sh` 36/0、`install-stack.test.sh` 344/0、`build-delivery.sh --check` OK
 - **遗留风险：** ①外层整包 `nanobot-delivery-v0.4.2.tar.gz` 未生成，但《测试验收指南》§1 已按已有交付物写（含 `.sha256` 校验命令），按指南操作会先撞文件不存在（P3，票面不要求，去向待 owner）；②指南/交付说明写旧映射固定 `~/.nanobot/workspace/…`，实现用 `get_home_path()`，`--home` 实例按字面路径找不到旧文件（P3，usi04 已记）；③`install-stack` 默认把 WS 绑 LAN IP（`127.0.0.1:8766` 拒连、LAN bootstrap 403），指南的 `127.0.0.1:8765` 步骤只对单包手动安装成立（P3，既有安装器默认）；④`extras/installer.py` 的 `installed.json` 0.1.1/0.1.2 版本错配（模块外）；⑤仓库无 CI，mergeable 以 REST `clean` + 改动面复核替代；⑥Linux x64 包仅做内容/校验核对，未真机安装
 - 证据目录：`~/.orca/bots/qa-butler/evidence/qa-usi05-4324ba645/`（SUMMARY.md、probe_usi05.py、probe-*.log、cp/、wheels/、verify-sums.sh）
+
+## Outcome
+
+MR !27 merged by merge-butler at 62569bc; tests: bash packaging/tests/install-stack.test.sh PASS
