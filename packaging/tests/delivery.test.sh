@@ -133,6 +133,12 @@ check "voice delivery note is refreshed from source and not left in docs" \
   'cmp -s "$REPO/packaging/docs/语音交付说明.md" "$OUT/voice/语音交付说明.md" && [ ! -e "$OUT/docs/语音交付说明.md" ] && ! grep -q "192.168.12.58\|packaging/" "$OUT/voice/语音交付说明.md"'
 check "acceptance guide covers required sections" \
   'for kw in "交付物在哪" "测试前环境" "怎么开始" "验收步骤与通过标准" "已知边界" "常见问题" "7.8 GB" "main+extras"; do grep -Fq "$kw" "$OUT/测试验收指南.zh-CN.md" || exit 1; done'
+check "acceptance guide documents user session isolation acceptance" \
+  'grep -Fq "/api/sessions?user_id=" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "两个不同 user_id" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "互不可见" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "删除后映射清理" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "不带 user_id" "$OUT/测试验收指南.zh-CN.md"'
+check "acceptance guide documents legacy map migration on first start" \
+  'grep -Fq "user_session_map.json" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "旧映射" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "只导入一次" "$OUT/测试验收指南.zh-CN.md"'
+check "delivery note summarizes user session isolation" \
+  'grep -Fq "会话隔离" "$OUT/交付说明.md" && grep -Fq "/api/sessions?user_id=" "$OUT/交付说明.md"'
 check "acceptance guide documents voice unpack prerequisite before TTS/ASR" \
   'grep -Fq "测 TTS/ASR 前需先在目标机解压 voice 包到" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "tar -xzf nanobot-tts-linux-x64-metax-v0.4.2.tar.gz -C /opt/" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "tar -xzf nanobot-asr-linux-x64-metax-v0.4.2.tar.gz -C /opt/" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "仅测 main+extras 时不要勾选 TTS/ASR" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "TTS 语音包" "$OUT/测试验收指南.zh-CN.md"'
 check "webui wizard docs document voice unpack and validation/detect hints" \
