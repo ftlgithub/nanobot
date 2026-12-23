@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/07-uninstall-stops-orphan-gateway
 
-> ✅
-**Status:** review-approved
+> 🚀
+**Status:** ready-to-merge
 **Assignee:** @me
 
 **MR:** https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/4（内网 MR，head `c7d006516`，base `sync/v0.4.2`）· GitHub PR https://github.com/ftlgithub/nanobot/pull/31（同一 head）
@@ -49,19 +49,12 @@
 
 ## 交接
 
-- 阶段：spec → dev
-- 现场证据：`/root/qa-evidence-20261223-111029/`、本地 `.orca/bots/qa-butler/evidence/kylin-delivery-02b904d3/`（`uninstall-main.log`、`gateway-pid-before.txt`、`ports-before.txt`、`data-before/run/gateway.968a0098eee16a85.json`）
-- 事实：orphan pid `3409109`，命令 `python -m nanobot gateway --foreground --port 18790 --workspace /root/dct-ai/data/workspace --config /root/dct-ai/data/config.json`，状态文件 `identity 3409109:35627024`、`launch_mode: background`（即 `--background` 起的守护子进程），18790/8765 两个端口都归它
-- 卸载日志顺序：`卸载：gateway` → `已删除 数据目录：/root/dct-ai/data` → `rm: 无法删除 '/root/dct-ai': Directory not empty` → `已删除 程序目录` → `卸载完成` / `UNINSTALL_RC=0`，全程没有一行停进程或 PM2/systemd 删除的输出
-- 需要对方：先补「停止 → 复查端口 → 再删」的顺序与兜底停止链，再谈文档
-- 阶段（dev 收口 2026-12-23）：`in-progress` → `in-review`，6 条验收全过，等 review / QA
-- MR：https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/4（内网 MR）；分支 `feat/07-uninstall-stops-orphan-gateway` `d32e06393` 已 push 到 gitlab **且** GitHub origin（`git ls-remote` 两个 remote 同为 `d32e06393`）；GitHub PR 已补开：https://github.com/ftlgithub/nanobot/pull/31（base `sync/v0.4.2`）——`gh` 在本舱可用，只要 `export GH_CONFIG_DIR="$HOME/.config/gh"`（「gh 未登录」是旧口径），review / merge 两侧入口都在
-- 改动面（7 文件 +253/−35）：`packaging/install-stack.sh`（gateway 卸载改调停止链、`purge_files` 前加端口门禁）、**新增** `packaging/install-stack-gateway-stop.sh`（106 行，sourced 停止链）、`packaging/tests/install-stack.test.sh`（+107，5 个新用例）、`packaging/docs/INSTALL-STACK.zh-CN.md`、`packaging/build-delivery.sh` + `packaging/docs/交付说明.md` + `packaging/tests/model-e2e.test.sh`（新模块进交付与 e2e 装配各 2–5 行）
-- **模块外落点：已接受。** 停止链移入 `install-stack-gateway-stop.sh` 是 `install-model-config` spec「超限时移入共享模块或独立文件」的既定做法（`install-stack.sh` 已 1999/2000 行），另三处是装配（交付清单 / e2e 清单 / 文档），职责仍全在 `packaging/`，未新增职责、未改验收标准；不采用「提高行数上限」。review 时请一并看这 4 个文件的边界
-- 附带修（本票范围内、必须修）：`port_in_use` / `port_pid` / `pid_uses_data_dir` 在 `pipefail` 下的 `lsof|grep -q` SIGPIPE 误报（实测 15 次里 1 次把占用端口报成空闲）——不修则「端口仍被占就不许删」这道新门禁本身会说谎
-- 测试：`install-stack.test.sh` 368/0（连续 4 轮，基线 344 + 新增 24）、`delivery.test.sh` 39/0、`model-e2e.test.sh` 49/0/1
-- 遗留风险：① 端口 pid 不可见时按「归属未知 = 本栈」拒绝删除（保守，宁可失败也不误删）；② 状态文件存在但 CLI 停不掉时按票面语义直接失败、不猜 pid；③ Kylin 真机复验留 QA；④ 安装器仍未把 `nbctl.sh` 装进 prefix（票面 Out of Scope）
-- Review: review-butler 首评 2026-12-23 **REQUEST_CHANGES（建议）** → changes-requested（内网 MR !4 head `d32e06393`；正文 note `12459`，inline note `12457` @ `install-stack-gateway-stop.sh:54`、`12458` @ `install-stack.sh:13`）
+- 阶段：qa → merge（复验通过，交 merge-butler）
+- 结论：QA **PASS_WITH_RISK**（full，7/7）；上轮 P1（macOS 直连 CLI 卸载门禁/端口反查失效）已修并复验承重，详见 `## QA Evidence` run 2
+- MR：内网 MR !4 / GitHub PR #31，head `c7d006516` / base `sync/v0.4.2`（merge-base `125bf99dc`），7 文件 +342/−40；OPEN / MERGEABLE / CLEAN，0 未解决 thread，无 CI
+- 独立验证：隔离 worktree `install-stack.test.sh` 385/0、`delivery.test.sh` 39/0、`model-e2e.test.sh` 49/0/1；反证去掉 `screen_uninstall` 的 `detect_env` → 378/7（恰 14f 的 7 条红）；macOS 真监听进程直连卸载四场景（停掉 → rc=0 且删目录；卡住 → rc=1 全保留；反证 rc=0 仍删且进程活着）；Kylin V11 真机 50/50（真 PM2 应用删除、真 systemd `disable --now` + 删单元、真 `ss`/`/proc` 反查、外部监听不杀、卡住 rc=1 全保留）
+- 遗留风险（不阻塞）：文档 §11.1 新增句只对「还有其它组件被选中」成立，仅网关单组件时走「未选择任何组件」rc=0（什么都没删）；端口 pid 不可见时按「归属未知 = 本栈」拒绝删除（保守）；`port_owner` Linux 分支仍 `ss | grep | head`；macOS `--driver --action uninstall` 路径本轮未单独重跑（代码未变）；合并后需重出交付包
+- 链接：内网 MR !4 · https://github.com/ftlgithub/nanobot/pull/31
 - QA: full
 
 ## 交接（review → qa）
@@ -87,50 +80,46 @@
 
 ## QA Evidence
 
-- run 1 · head 826bc4713 · 2026-12-23 14:40
-- **结论：** FAIL（P1；Linux/Kylin 侧 7 条全过，macOS 直连 CLI 卸载路径上门禁失效并复现原事故）
-- **范围：** full（`qa-tier.sh suggest` = T1 + 交接 `- QA: full`，只升不降取 full；预算 3600s，elapsed ≈1700s，未超）
-- 改动面核对：7 文件 +301/−35 与 Review Digest 一致（`install-stack-gateway-stop.sh` 新增 110、`install-stack.sh` +27/−26、测试 +145/−5、装配 3 处 + 2 份文档）
-
-### 验收矩阵
+- run 2 · head `c7d006516` · 2026-12-23 16:10 CST
+- 历史：run 1 · head `826bc4713` · 2026-12-23 14:40 · **FAIL (P1)**：macOS 直连 CLI 卸载的 `screen_uninstall` 不调 `detect_env`，端口门禁与反查全失效（删目录 + rc=0，复现事故）；证据 `evidence/qa-nb-iw07-826bc4713/`
+- **结论：** PASS_WITH_RISK
+- **范围：** full（`qa-tier.sh suggest` → T1 `non_test_lines_over(187/30)` + `non_test_files_over(5/2)`，交接 `- QA: full` 只升不降取 full；预算 3600s，elapsed ≈1430s，未超）
+- 改动面核对：7 文件 +342/−40 与本轮 Review Digest 一致；相对上版 head `826bc4713` 增量 3 文件 +41/−5（`install-stack.sh` 4 行、测试 +41、文档 §11.1 +1）
 
 | # | 验收标准 | 结果 | 证据 |
 |---|---|---|---|
-| 1 | 先停进程 → 再复查端口 → 最后删 `DATA_DIR`/`PREFIX`（stub 网关可测） | ✅ Linux/Kylin | 自写探针 S1 顺序 7<8<12<13、K1；`install-stack.test.sh` 378/0 |
-| 2 | 停止链覆盖 PM2 → systemd → `nanobot gateway stop`，nbctl.sh 不得是唯一手段 | ✅ | K1（prefix 无 nbctl.sh 仍停掉）、K4（真实 systemctl `disable --now` + 删单元）；PM2 腿只在既有 344+ 断言里（本机与 Kylin 均无 pm2） |
-| 3 | 状态文件已丢时按端口反查 pid 并校验后才 SIGTERM，对不上只提示 | ✅ Linux ❌ macOS | K2/S2（真实 `ss -ltnp` 反查 + `/proc` 命令行校验，反查后进程消失）、S3/S4（外部进程、另一个 nanobot 实例都不发信号）；macOS 见下缺陷 |
-| 4 | `purge_files` 只在 18790/8765 都不再被本栈网关占用后才执行，否则跳过删除并失败 | ✅ Linux ❌ macOS | S5/K5（端口仍占 → 目录原样、rc=1）；macOS 复现见缺陷 |
-| 5 | 停不掉时中文提示含 pid/命令行/下一步且整单非零；`rm -rf` 未删掉也算失败 | ✅ Linux ❌ macOS（网关腿） | S2b/K5（pid+原始命令行+`kill`/`pm2 delete`/`systemctl stop`，rc=1，无「卸载完成」）、S6（`Directory not empty` → rc=1「删除失败」） |
-| 6 | 既有边界：无 `pm2 save/resurrect/kill/startup`，不删外部/同名 PM2 | ✅ | S9（pm2 调用日志零全局命令、零 `pm2 delete`）+ 既有断言全绿 |
-| 7 | `install-stack.test.sh` 全绿、新增断言随票提交、卸载小节文档到位 | ✅ | head 378/0、真实合并树 378/0、`delivery.test.sh` 40/0；文档三条新段落 + 交付说明新模块 |
+| 1 | 先停进程 → 再复查端口 → 最后删 `DATA_DIR`/`PREFIX` | ✅ | Kylin K1 顺序断言 stop<7> recheck<8> data<9> prog<10>（真机真实 `ss`）；macOS `head-normal.log`：先 SIGTERM pid → 「网关端口已释放」→ 才删两个目录 |
+| 2 | 停止链覆盖 PM2 → systemd → `nanobot gateway stop`，nbctl.sh 不得是唯一手段 | ✅ | K8 真 PM2 应用（`PM2_NS=qa07b`，脚本在 prefix 内）被 `pm2 delete` 删除、端口释放、目录删除、其余 20 个 PM2 应用计数不变；K4 真 systemd 单元 `disable --now` + 删单元 + 端口释放；K1 走 prefix 内 CLI stop |
+| 3 | 状态文件已丢时按端口反查 pid 并校验后才 SIGTERM；对不上只提示 | ✅ | macOS `head-stuck.log`：lsof 反查到 pid、同进程组只对该 pid 发 SIGTERM；K2 真实 `ss -ltnp` + `/proc` 命令行校验后停掉孤儿；K3 外部监听（argv 不含 nanobot gateway）判「不属于本实例」不发信号、不删 |
+| 4 | `purge_files` 只在端口不再被本栈网关占用后执行，否则跳过删除并失败 | ✅ | macOS `head-stuck.log` rc=1、`prefix`/`data` 全保留；K5 同侧；反证（去掉 `detect_env`）同一探针 → 「网关端口已释放」→ 两个目录被删、rc=0、网关仍在跑（复现 run 1 事故），门禁承重 |
+| 5 | 停不掉时中文提示含 pid/命令行/下一步且非零退出；`rm -rf` 未删掉也算失败 | ✅ | `head-stuck.log`：`端口 29890：pid 33791` + 命令行原文 + `kill 33791`／`pm2 delete nanobot-gateway`／`systemctl stop nanobot-gateway.service`，`卸载未完成`、rc=1；K5 同侧；`rm -rf` 失败路径沿用 run 1 的 S6（`Directory not empty` → rc=1） |
+| 6 | 既有边界：不执行 `pm2 save/resurrect/kill/startup`，不删外部/同名 PM2 | ✅ | K8 卸载日志零 `pm2 save/resurrect/kill/startup`、`pm2 jlist` 20 → 20；K3 外部监听进程存活、目录保留 |
+| 7 | `install-stack.test.sh` 全绿、新增断言随票提交、卸载小节文档到位 | ✅ | 自建隔离 worktree：`install-stack.test.sh` 385/0、`delivery.test.sh` 39/0、`model-e2e.test.sh` 49/0/1；反证去 `detect_env` → 378/7（恰 14f 七条：mac 门禁退出码/lsof 探针/不报已释放/保留目录/未删/报活网关/不回落 Linux 探针）；文档 §11.1 已加端口门禁说明 |
 
-### 缺陷
+**P1 复验（同一自写探针，四个场景）：**
 
-**P1 · macOS 直连 CLI 卸载路径上门禁与反查全部失效（删除仍在运行的网关目录、rc=0）**
-- 环境：macOS 27.0（文档「已实测平台」）· `bash packaging/uninstall-stack.sh --yes --purge --purge-data`（文档 §11.1 写的就是这条命令）
-- 步骤：真实网关进程（argv0 = `python -m nanobot gateway --foreground --workspace <data>/workspace --config <data>/config.json`，占 28790/28765，`/health` 200）在跑；`<data>/run` 不存在（状态文件已丢，即本票现场）；执行上面这条卸载命令
-- 预期：`AC#4` 端口仍被占 → 不删 `DATA_DIR`/`PREFIX`、rc≠0；`AC#3` 从端口反查并校验后 SIGTERM
-- 实际：打印「网关端口已释放」→ 删数据目录 → 删程序目录 → 「卸载完成」，rc=0，网关进程仍活着（`STILL RUNNING`），状态文件随之消失 → 与本票要修的事故完全一致
-- 根因：`screen_uninstall()` 只调 `init_defaults`，**从不调 `detect_env`**，`IS_DARWIN` 保持 0（`install-stack.sh:409`）；`port_in_use/port_owner/port_pid` 因此走 Linux `ss`/`netstat` 分支，在 macOS 上永远「端口空闲」。WebUI 驱动路径（`--driver --action uninstall`）调了 `detect_env` 所以正常，只有直连 CLI/TUI 路径中招；dev 的用例桩了 `ss` 与 `uname`，看不到这个分支
-- 验证修复口径：仅把 `detect_env` 加进 `screen_uninstall`（`/tmp/cp07fix`）后同一复现脚本 → 网关被停（同进程组只对 pid 发 SIGTERM）、端口释放、rc=0
-- 证据：`evidence/qa-nb-iw07-826bc4713/repro-macos-head.log`（STILL RUNNING + DELETED×2 + rc=0 + netstat 被调用 6 次）、`repro-macos-fix-detect_env.log`、`probe-darwin-32.log`（32/47，15 红全由此）、`probe-linux-47.log`（47/47）
+- head `c7d006516` + 网关接受 SIGTERM（`head-normal.log`）：走 lsof 分支（netstat 0 次）→ 同进程组只向 pid 发 SIGTERM → 端口释放 → 删目录 → rc=0、进程已退
+- head `c7d006516` + 网关忽略 SIGTERM（`head-stuck.log`）：rc=1、两个目录保留、进程仍在、提示含 pid/命令行/下一步
+- 反证：head 去掉 `detect_env` + 网关接受 SIGTERM（`revert-normal.log`）：走 Linux `netstat` 分支（6 次）→ 误报「网关端口已释放」→ 删数据/程序目录 → rc=0，进程 **STILL RUNNING**（= run 1 的 P1）
+- 反证：去掉 `detect_env` + 网关忽略 SIGTERM（`revert-stuck.log`）：同样 rc=0 + 两目录被删 + 进程仍在 → 与票面事故完全一致
 
-### 独立验证（不复用 dev 桩）
+**独立验证（不复用 dev 桩）：**
 
-- 自写探针（真实监听进程 + 真实 lsof/ps；Linux 分支用「把本机真实监听渲染成 `ss -ltnp` 格式」的 ss 桩）：macOS 上 Linux 逻辑 **47/47**；本机 macOS 真实路径 **32/47**（15 红全为上述缺陷）
-- **Kylin V11 真机**（root，真实 `ss`/`/proc`/`systemd`，隔离 prefix/data + 独立端口）：**31/31** —— K1 顺序与停机、K2 孤儿反查+SIGTERM、K3 外部进程不杀、K4 真 systemd 单元 `disable --now`+删单元+端口释放、K5 卡住网关 rc=1 且目录原样
-- 反证：去掉 `gw_stop_listener` 的 `gw_pid_is_ours` 守卫 → 另一个 nanobot 实例被 SIGTERM 且目录被删（4 红）；去掉 `purge_files` 端口门禁 → `--keep gateway` 时 TTS 目录被删（3 红）。守卫与门禁均承重
-- 反证未能复现：`port_in_use/port_pid` 旧 `grep|head` 的 SIGPIPE 误报，本机 macOS lsof 与 Kylin ss 各 300 次均 0 次误报（改动方向正确，但「1/15」这个数字未能独立复现）
-- 合并与套件：`git merge-tree origin/sync/v0.4.2 826bc4713` 无冲突；真实合并 `b9bbd8dad` 上 `install-stack.test.sh` 378/0、`delivery.test.sh` 40/0、`model-e2e.test.sh` 49/0/1（首跑 31/18 为既有 flaky，第二次即绿；head 单独跑亦 49/0/1）
-- PR：GitHub #31 OPEN/MERGEABLE/CLEAN、head `826bc4713`、7 文件、0 未解决 thread、review COMMENTED、无 CI
+- **Kylin V11 真机**（root，真实 `ss`/`/proc`/`systemd`/`pm2 7.1.2`，隔离 prefix/data + 独立端口 28790/28765）：**50/50** —— K1 顺序与停机、K2 孤儿反查 + SIGTERM、K3 外部进程不杀、K4 真 systemd 单元、K5 卡住网关 rc=1 且目录原样、K6 仅网关单组件 `--keep gateway --purge --purge-data`（`未选择任何组件` rc=0，什么都没删）、K7 网关 + TTS 时同组合被端口门禁拒绝（rc=1、TTS 与 prefix/data 全保留）、K8 真 PM2 应用删除
+- 本机 macOS 27：四场景直连 CLI（`uninstall-stack.sh`，文档 §11.1 的命令）真实监听进程 + 真 `lsof`/`ps`，无 `run` 状态文件
+- 合并：`git merge-tree --write-tree origin/sync/v0.4.2 c7d006516` 无冲突（`7f263f9c`）
+- PR：GitHub #31 OPEN / MERGEABLE / CLEAN、head `c7d006516`、reviews 2 COMMENTED（@ `826bc4713`、`c7d006516`）、0 review thread、无 CI
 
-### 遗留风险
+**证据：** `~/.orca/bots/qa-butler/evidence/qa-nb-iw07-c7d006516-verify2/`（`install-stack-head.log` 385/0、`install-stack-counterproof-revert.log` 378/7、`delivery-head.log` 39/0、`model-e2e-head.log` 49/0/1、`head-normal.log`、`head-stuck.log`、`revert-normal.log`、`revert-stuck.log`、`macos-repro.sh`、`fakegw.pl`、`kylin_probe.sh`、`kylin-probe-50.log`、`diffstat.txt`、`delta-826..c7d006516.diff`、`pr31.json`、`merge-tree.txt`）；隔离 worktree `/Users/ftl/.qa-nanobot-iw07-c7d006516`
 
-- **P2**：`--keep gateway --purge --purge-data` 现在必然 rc=1（AC#4 使然），但文档 §11.1 没写这个组合会被拒；升级/迁移场景里可能被当成 bug
-- **P3**：文档与提示把端口写死成 18790/8765，而向导支持 `--gw-port/--ws-port`（本轮探针用 28790/28765，提示语仍写 18790/8765）
-- **P3**：`port_owner` 的 Linux 分支仍是 `ss | grep | head -1`（本票修的是 `port_in_use`/`port_pid`/`pid_uses_data_dir`）；调用方 fail-closed，暂无实际影响，但属同一 SIGPIPE 模式
-- **P3**：`delivery.test.sh` 未断言交付清单含 `install-stack-gateway-stop.sh`（兜底只有 `build-delivery.sh --check` 的 required_files 与卸载时的 fail-closed）；合并后需重出交付包，否则测试人员手里还是旧卸载逻辑
-- 未覆盖：真实 PM2 常驻的卸载（本机与 Kylin 均无 pm2，只有桩断言）；`--driver` WebUI 卸载路径的 macOS 分支未单独跑
+**遗留风险：**
+
+- **P3** 文档 §11.1 新增句「`--keep gateway --purge --purge-data` 会被端口门禁拒绝…非零退出」只对「还有其它组件被选中」成立；仅网关一个组件时先命中「未选择任何组件」→ rc=0（安全上什么都没删，但措辞不精确，K6 实测）
+- **P3** `--keep gateway` + 其它组件被门禁拒绝时，提示统一写「网关仍占用端口」（K7 通过，文案未区分 keep 场景）
+- **P3** 端口 pid 不可见时按「归属未知 = 本栈」拒绝删除（保守；票面风险已接受）
+- **P3** `port_owner` Linux 分支仍是 `ss | grep | head -1`（SIGPIPE 模式，调用方 fail-closed，run 1 已记）
+- 未覆盖：macOS `--driver --action uninstall` 路径本轮未单独重跑（代码未改，driver 自调 `detect_env`）；真实 PM2/systemd 只在 Kylin 覆盖，macOS 侧仍为进程探针；合并后需重出交付包
+- 无 CI pipeline
 
 ## 交接（dev 返工收口 2026-12-23 · QA P1 macOS 门禁）
 
