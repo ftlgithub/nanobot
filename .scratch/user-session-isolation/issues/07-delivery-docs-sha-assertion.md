@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/07-delivery-docs-sha-assertion
 
-> 🟡
-**Status:** in-progress
+> 🟣
+**Status:** in-review
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/29（head `2ddb44e30`，base `sync/v0.4.2`）；内网同源 `cloud-ops/aiinfra/nanobot/projects/nanobot!3`
