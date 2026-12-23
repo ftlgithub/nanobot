@@ -12,8 +12,11 @@
 
 **测试 seam:** `bash packaging/tests/install-stack.test.sh`（既有 stub harness：伪 `nanobot`/`python`/`pm2`/`ss`/`systemctl` + 临时 prefix/data_dir）。新增一例：伪网关「占用 18790 且 /health 返回 200」，断言卸载时先调用停止、端口复查在前、删目录在后；再一例：停止后端口仍被占 → 退出码 1 且数据目录未被删。
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/07-uninstall-stops-orphan-gateway
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
