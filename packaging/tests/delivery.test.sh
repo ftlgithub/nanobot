@@ -3,6 +3,11 @@
 #
 # Builds into a temp directory with dummy package artifacts, asserts the flat
 # delivery file set, permissions, docs sync and SHA256SUMS verification.
+#
+# The test note's three main-package SHA-256 values are pinned to the released
+# main/SHA256SUMS through tests/fixtures/delivery-main-SHA256SUMS. Package bytes
+# are not in the repo, so the delivered manifest is committed as a fixture and
+# refreshed from the delivery directory whenever a main package is rebuilt.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -88,6 +93,59 @@ assert_counts() {
   grep -Fq "${ROOT_COUNT} 个文件按顶层 SHA256SUMS 校验；main/ ${MAIN_COUNT} 个，voice/ ${VOICE_COUNT} 个按各自 SHA256SUMS 校验" "$1"
 }
 
+MAIN_PKGS=(
+  "nanobot-offline-linux-x64-v${VERSION}.tar.gz"
+  "nanobot-offline-macos-arm64-v${VERSION}.tar.gz"
+  "nanobot-extras-v${VERSION}.tar.gz"
+)
+MAIN_SUMS_FIXTURE="$REPO/packaging/tests/fixtures/delivery-main-SHA256SUMS"
+
+docs_main_rows() {
+  local rows=() line pkg sha
+  while IFS= read -r line; do
+    case "$line" in '|'*) ;; *) continue ;; esac
+    for pkg in "${MAIN_PKGS[@]}"; do
+      case "$line" in *"$pkg"*) ;; *) continue ;; esac
+      sha="$(printf '%s' "$line" | grep -oE '[0-9a-f]{64}' | head -1)"
+      [ "${#sha}" = 64 ] || return 1
+      rows+=("$pkg $sha")
+      break
+    done
+  done < "$1"
+  [ "${#rows[@]}" = 3 ] || return 1
+  printf '%s\n' "${rows[@]}" | sort
+}
+
+manifest_rows() {
+  local rows=() sha pkg extra
+  [ "$(grep -c . "$1")" = 3 ] || return 1
+  while read -r sha pkg extra; do
+    { [ "${#sha}" = 64 ] && [ -n "$pkg" ] && [ -z "$extra" ]; } || return 1
+    rows+=("$pkg $sha")
+  done < "$1"
+  printf '%s\n' "${rows[@]}" | sort
+}
+
+docs_pin_main_manifest() {
+  local docs_rows expected
+  docs_rows="$(docs_main_rows "$1")" || return 1
+  expected="$(manifest_rows "$2")" || return 1
+  [ "$docs_rows" = "$expected" ]
+}
+
+note_with_stale_linux_sha() {
+  local line sha
+  while IFS= read -r line; do
+    case "$line" in
+      '|'*"${MAIN_PKGS[0]}"*)
+        sha="$(printf '%s' "$line" | grep -oE '[0-9a-f]{64}' | head -1)"
+        printf '%s\n' "${line/$sha/98e8d4e13033f5d547e71ee8ffd60a59fe025573d53bc0f60b12e2855a9bec5a}"
+        ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done < "$1"
+}
+
 ART="$T/artifacts"
 OUT="$T/out"
 mkdir -p "$ART/main" "$ART/voice"
@@ -129,6 +187,12 @@ check "delivery acceptance guide lives at root and is source-synced" \
   'cmp -s "$REPO/packaging/docs/测试验收指南.zh-CN.md" "$OUT/测试验收指南.zh-CN.md" && [ ! -e "$OUT/docs/测试验收指南.zh-CN.md" ]'
 check "main test note is refreshed from source and not left in docs" \
   'cmp -s "$REPO/packaging/docs/测试交付说明.md" "$OUT/main/测试交付说明.md" && [ ! -e "$OUT/docs/测试交付说明.md" ] && grep -Fq "测试验收指南.zh-CN.md" "$OUT/main/测试交付说明.md" && ! grep -q "macOS arm64 产物不在本次交付范围" "$OUT/main/测试交付说明.md"'
+check "main test note lists one sha256 row per main package" \
+  'docs_main_rows "$OUT/main/测试交付说明.md"'
+check "main test note sha256 values pin to main/SHA256SUMS" \
+  'docs_pin_main_manifest "$OUT/main/测试交付说明.md" "$MAIN_SUMS_FIXTURE"'
+check "stale linux main package sha256 in the test note is rejected" \
+  'note_with_stale_linux_sha "$OUT/main/测试交付说明.md" > "$T/stale-note.md" && ! docs_pin_main_manifest "$T/stale-note.md" "$MAIN_SUMS_FIXTURE"'
 check "voice delivery note is refreshed from source and not left in docs" \
   'cmp -s "$REPO/packaging/docs/语音交付说明.md" "$OUT/voice/语音交付说明.md" && [ ! -e "$OUT/docs/语音交付说明.md" ] && ! grep -q "192.168.12.58\|packaging/" "$OUT/voice/语音交付说明.md"'
 check "acceptance guide covers required sections" \
