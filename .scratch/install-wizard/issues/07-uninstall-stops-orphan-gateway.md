@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/07-uninstall-stops-orphan-gateway
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/4（内网 MR，head `c7d006516`，base `sync/v0.4.2`）· GitHub PR https://github.com/ftlgithub/nanobot/pull/31（同一 head）
@@ -62,7 +62,7 @@
 - 测试：`install-stack.test.sh` 368/0（连续 4 轮，基线 344 + 新增 24）、`delivery.test.sh` 39/0、`model-e2e.test.sh` 49/0/1
 - 遗留风险：① 端口 pid 不可见时按「归属未知 = 本栈」拒绝删除（保守，宁可失败也不误删）；② 状态文件存在但 CLI 停不掉时按票面语义直接失败、不猜 pid；③ Kylin 真机复验留 QA；④ 安装器仍未把 `nbctl.sh` 装进 prefix（票面 Out of Scope）
 - Review: review-butler 首评 2026-12-23 **REQUEST_CHANGES（建议）** → changes-requested（内网 MR !4 head `d32e06393`；正文 note `12459`，inline note `12457` @ `install-stack-gateway-stop.sh:54`、`12458` @ `install-stack.sh:13`）
-- QA: full（建议；返工复评后再进 QA）
+- QA: full
 
 ## 交接（review → qa）
 
@@ -77,12 +77,12 @@
 - 阶段（qa 收口 2026-12-23）：qa → dev **FAIL（P1）**：Linux/Kylin 侧 7 条验收全过，但 macOS 直连 CLI 卸载路径（`uninstall-stack.sh`，文档 §11.1 的命令）因 `screen_uninstall` 未调 `detect_env`、`IS_DARWIN=0`，端口门禁与端口反查全失效，复现了本票事故（网关仍在跑、`DATA_DIR`/`PREFIX` 已删、rc=0）。详见 `## QA Evidence`；票已置 changes-requested。
 
 ## Review Digest
-- 改动面：7 文件 +301/−35（`install-stack-gateway-stop.sh` 新增 110、`install-stack.sh` +53/−35、`install-stack.test.sh` +150、交付装配 3 处与 2 份文档）；head `826bc4713` / base `sync/v0.4.2`
-- 风险点：上轮 Blocker 1 / Should-fix 1 已修并经反证承重；端口复查收紧为任一监听即拒绝删除；Kylin 真机端口反查与进程组行为未实测
-- 证据：独立 worktree `install-stack.test.sh` 378/0、`delivery.test.sh` 39/0、`model-e2e.test.sh` 49/0/1；反证去同组归属守卫 4 红、去 `declare -F` 门禁 2 红，还原复绿；0 未解决线程、无 CI
-- 建议先测：同进程组 + 18790/8765 上放非本栈监听进程，核对不杀、不删、给中文提示；正常/孤儿/卡住网关三态与交付缺模块场景；Kylin 真机卸载
-- 已知未覆盖：Kylin 真机复验留 QA；端口 pid 不可见时按「归属未知 = 本栈」拒绝删除（票面风险已接受）
-- 建议结论：APPROVE（建议），GitHub PR #31 review `6474055112`
+- 改动面：7 文件 +342/−40（`install-stack-gateway-stop.sh` 新增 110、`install-stack.sh` +29/−28、`install-stack.test.sh` +183/−8、交付装配 3 处与 2 份文档）；head `c7d006516` / base `sync/v0.4.2`
+- 风险点：QA P1 已修并经反证承重；端口复查收紧为任一监听即拒绝删除；Linux 真机与真实 PM2/systemd 卸载未在本轮复测
+- 证据：独立 worktree `install-stack.test.sh` 385/0、`delivery.test.sh` 39/0、`model-e2e.test.sh` 51/0/0；反证去 `screen_uninstall` 的 `detect_env` 385/0→378/7（恰 14f 7 条红），还原复绿；0 未解决线程、无 CI
+- 建议先测：macOS 直连 CLI 卸载「端口仍占 → 不删/rc≠0」与「停掉后 rc=0 且删目录」两侧；Kylin 侧回归一次；同进程组 + 非本栈监听不杀不删
+- 已知未覆盖：Linux 真机回归与真实 PM2/systemd 常驻卸载；端口 pid 不可见时按「归属未知 = 本栈」拒绝删除（票面风险已接受）
+- 建议结论：APPROVE（建议），GitHub PR #31 review `6475104340`
 - QA 建议：full（非测试 5 文件 > T0，含真机卸载行为）
 
 ## QA Evidence
@@ -144,6 +144,17 @@
 - PR：GitHub #31 head `c7d006516`，两 remote 同 head；OPEN / MERGEABLE / CLEAN，0 review thread、无 CI
 - 遗留：Linux 分支仅由 stub 套件覆盖、未在 Linux 实机复跑；探针用 python 监听器模拟网关（argv 含 `nanobot gateway`/`--config`）并忽略 SIGTERM，未覆盖真实 PM2/systemd 常驻；macOS 卸载现在多一次 `detect_env` 探测（`system_profiler` 等，百毫秒级）
 - QA: full（复验重点：macOS 直连 CLI 卸载的「端口仍占 → 不删/rc≠0」与「停掉后 rc=0 且删目录」两侧，Kylin 侧回归一次）
+
+## 交接（review → qa · QA P1 增量复评）
+
+- 阶段：review → qa（QA P1 macOS 门禁失效已修，交 QA 复验；review 侧不合并）
+- MR：内网 MR !4 / GitHub PR #31，head `c7d006516` / base `sync/v0.4.2`（较上版 `826bc4713` 增量 3 文件 +41/−5，全量 7 文件 +342/−40）
+- QA P1 已修：`packaging/install-stack.sh:1778-1779` `screen_uninstall` 改为 `detect_env; init_defaults`；直连 CLI 与 driver 两条卸载入口在 `port_in_use`/`port_owner`/`port_pid` 判分支前已置 `IS_DARWIN`，macOS 走 lsof 反查与端口门禁
+- 回归与反证：`install-stack.test.sh` 新增 14f（Darwin + stuck 网关 + lsof stub 扩展 `FAKE_LSOF_PID`/`FAKE_LSOF_CMD`/`FAKE_LSOF_LOG`）；仅去掉 `detect_env` → 385/0→378/7（恰 14f 7 条红），还原 385/0
+- 结论：增量复评 **APPROVE（建议）**，验收 7/7；GitHub review `6475104340`（COMMENTED @ head，0 inline/0 未解决线程），内网 MR !4 0 unresolved、`review-gate.sh` pass；无 CI、MERGEABLE/CLEAN
+- 独立验证：隔离 worktree `install-stack.test.sh` 385/0、`delivery.test.sh` 39/0、`model-e2e.test.sh` 51/0/0；PR diff 无票面文件
+- 遗留不阻塞：直连卸载多一次 `detect_env` 探测（百毫秒级）；QA 已记 P3（提示语/文档端口写死 18790/8765、`port_owner` Linux 分支 SIGPIPE 模式）；Linux 真机回归与真实 PM2/systemd 常驻交 QA
+- QA: full（非测试 5 文件 > T0，含真机卸载行为）
 
 ## Worker Report
 
