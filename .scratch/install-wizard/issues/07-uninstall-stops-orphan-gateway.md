@@ -18,15 +18,15 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/4（head `d32e06393`，base `sync/v0.4.2`）
 
-- [ ] 复现场景可测：用 stub 的 `$PREFIX/bin/nanobot` 假装网关在跑（`FAKE_HEALTH_ALWAYS=1` + `ss` 输出显示 `nanobot-gateway` 占 18790），`--uninstall --yes --purge --purge-data` 断言：先停进程、再复查端口、最后才删 `DATA_DIR`/`PREFIX`。
-- [ ] 停止链覆盖三种常驻方式：PM2 应用（`pm2 delete`，沿用现有归属校验）→ systemd 单元（`systemctl disable --now` + 删 unit）→ 兜底 `"$PREFIX/bin/nanobot" gateway stop --workspace "$WS_DIR" --config "$DATA_DIR/config.json"`。`$PREFIX/nbctl.sh` 存在时可以复用，但**不得是唯一手段**（当前 bug 就是它不存在时整段跳过）。
-- [ ] 状态文件已丢（本次现场）时仍能停：用 `port_owner`/`port_pid` 从 18790 反查 pid，校验命令行含 `nanobot` 与 `gateway` 且 `--config`/`--workspace` 指向本实例（或 `pid_uses_data_dir`）后才发 SIGTERM；不匹配则只提示不杀。
-- [ ] 删除门禁：`purge_files` 只在 18790 与 8765 都不再被本栈网关占用后才执行；仍被占用时跳过删除并置失败。
-- [ ] 失败可见：停不掉时输出中文提示，含 pid、命令行原文与下一步（`kill <pid>`／`pm2 delete <name>`／`systemctl stop <unit>`），整个卸载退出码非 0；`rm -rf "$PREFIX"` 失败（如 `Directory not empty`）也算失败，不得静默 rc=0。
-- [ ] 保持既有边界：仍不执行 `pm2 save/resurrect/kill/startup` 等全局命令，仍不删不属于本栈的 PM2 应用与同名外部应用（现有 344 条断言中相关场景全绿）。
-- [ ] `bash packaging/tests/install-stack.test.sh` 全绿，新增断言随票提交；`packaging/docs/INSTALL-STACK.zh-CN.md` 卸载小节写清「卸载会先停网关并确认端口释放，失败则非零退出」。
+- [x] 复现场景可测：用 stub 的 `$PREFIX/bin/nanobot` 假装网关在跑（`FAKE_HEALTH_ALWAYS=1` + `ss` 输出显示 `nanobot-gateway` 占 18790），`--uninstall --yes --purge --purge-data` 断言：先停进程、再复查端口、最后才删 `DATA_DIR`/`PREFIX`。
+- [x] 停止链覆盖三种常驻方式：PM2 应用（`pm2 delete`，沿用现有归属校验）→ systemd 单元（`systemctl disable --now` + 删 unit）→ 兜底 `"$PREFIX/bin/nanobot" gateway stop --workspace "$WS_DIR" --config "$DATA_DIR/config.json"`。`$PREFIX/nbctl.sh` 存在时可以复用，但**不得是唯一手段**（当前 bug 就是它不存在时整段跳过）。
+- [x] 状态文件已丢（本次现场）时仍能停：用 `port_owner`/`port_pid` 从 18790 反查 pid，校验命令行含 `nanobot` 与 `gateway` 且 `--config`/`--workspace` 指向本实例（或 `pid_uses_data_dir`）后才发 SIGTERM；不匹配则只提示不杀。
+- [x] 删除门禁：`purge_files` 只在 18790 与 8765 都不再被本栈网关占用后才执行；仍被占用时跳过删除并置失败。
+- [x] 失败可见：停不掉时输出中文提示，含 pid、命令行原文与下一步（`kill <pid>`／`pm2 delete <name>`／`systemctl stop <unit>`），整个卸载退出码非 0；`rm -rf "$PREFIX"` 失败（如 `Directory not empty`）也算失败，不得静默 rc=0。
+- [x] 保持既有边界：仍不执行 `pm2 save/resurrect/kill/startup` 等全局命令，仍不删不属于本栈的 PM2 应用与同名外部应用（现有 344 条断言中相关场景全绿）。
+- [x] `bash packaging/tests/install-stack.test.sh` 全绿，新增断言随票提交；`packaging/docs/INSTALL-STACK.zh-CN.md` 卸载小节写清「卸载会先停网关并确认端口释放，失败则非零退出」。
 
 **Part of:** `.scratch/install-wizard/spec.md`
 
@@ -54,3 +54,20 @@
 - 事实：orphan pid `3409109`，命令 `python -m nanobot gateway --foreground --port 18790 --workspace /root/dct-ai/data/workspace --config /root/dct-ai/data/config.json`，状态文件 `identity 3409109:35627024`、`launch_mode: background`（即 `--background` 起的守护子进程），18790/8765 两个端口都归它
 - 卸载日志顺序：`卸载：gateway` → `已删除 数据目录：/root/dct-ai/data` → `rm: 无法删除 '/root/dct-ai': Directory not empty` → `已删除 程序目录` → `卸载完成` / `UNINSTALL_RC=0`，全程没有一行停进程或 PM2/systemd 删除的输出
 - 需要对方：先补「停止 → 复查端口 → 再删」的顺序与兜底停止链，再谈文档
+- 阶段（dev 收口 2026-12-23）：`in-progress` → `in-review`，6 条验收全过，等 review / QA
+- MR：https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/4（内网，唯一 MR 入口）；分支 `feat/07-uninstall-stops-orphan-gateway` `d32e06393` 已 push 到 gitlab **且** GitHub origin（`git ls-remote` 核对一致），**未开 GitHub PR**——本舱 `gh` 未登录、`glab` 连不上内网，dev 无法复核也无法补开；若 review / merge 侧以 GitHub PR 为入口，需下轮补开（06 / 07-sha 两票当时都有 GitHub PR 作评审入口）
+- 改动面（7 文件 +253/−35）：`packaging/install-stack.sh`（gateway 卸载改调停止链、`purge_files` 前加端口门禁）、**新增** `packaging/install-stack-gateway-stop.sh`（106 行，sourced 停止链）、`packaging/tests/install-stack.test.sh`（+107，5 个新用例）、`packaging/docs/INSTALL-STACK.zh-CN.md`、`packaging/build-delivery.sh` + `packaging/docs/交付说明.md` + `packaging/tests/model-e2e.test.sh`（新模块进交付与 e2e 装配各 2–5 行）
+- **模块外落点：已接受。** 停止链移入 `install-stack-gateway-stop.sh` 是 `install-model-config` spec「超限时移入共享模块或独立文件」的既定做法（`install-stack.sh` 已 1999/2000 行），另三处是装配（交付清单 / e2e 清单 / 文档），职责仍全在 `packaging/`，未新增职责、未改验收标准；不采用「提高行数上限」。review 时请一并看这 4 个文件的边界
+- 附带修（本票范围内、必须修）：`port_in_use` / `port_pid` / `pid_uses_data_dir` 在 `pipefail` 下的 `lsof|grep -q` SIGPIPE 误报（实测 15 次里 1 次把占用端口报成空闲）——不修则「端口仍被占就不许删」这道新门禁本身会说谎
+- 测试：`install-stack.test.sh` 368/0（连续 4 轮，基线 344 + 新增 24）、`delivery.test.sh` 39/0、`model-e2e.test.sh` 49/0/1
+- 遗留风险：① 端口 pid 不可见时按「归属未知 = 本栈」拒绝删除（保守，宁可失败也不误删）；② 状态文件存在但 CLI 停不掉时按票面语义直接失败、不猜 pid；③ Kylin 真机复验留 QA；④ 安装器仍未把 `nbctl.sh` 装进 prefix（票面 Out of Scope）
+- Review: 待 review-butler（内网 MR !4 / 分支 `d32e06393`）
+- QA: 待定（建议 full：7 文件、含真机卸载行为）
+
+## Worker Report
+
+```
+tests: install-stack.test.sh PASS=368 FAIL=0（连续 4 轮）；delivery.test.sh 39/0；model-e2e.test.sh 49/0/1
+tdd: 先红：5 个新用例未实现时 14 条断言全红（「calls the installed gateway stop」grep 为空、「stuck uninstall exits 1」实得 rc=0、「busy purge exits 1」实得 rc=0 且删了 tts 目录）；实现后 368/0 连续 4 轮；`rm -rf` 失败路径 harness 造不出不可删目录，改用一次性探针核对 remove_dir 返回 1、打印「删除失败」且目录保留，正常目录仍 rc=0
+design-delta: Design 为 n/a → 逐条对照票面 MR 勾选项：通过 6/6；偏差 2 项——(1) 停止链移入 install-stack-gateway-stop.sh（install-model-config spec「超限时移入共享模块或独立文件」，install-stack.sh 现 1999/2000 行）并同步交付装配；(2) 附带修 port_in_use/port_pid/pid_uses_data_dir 的 pipefail 误报，否则「端口仍被占就不许删」的门禁会说谎；未覆盖：安装器仍未把 nbctl.sh 装进 prefix（票面 Out of Scope）
+```
