@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/07-uninstall-stops-orphan-gateway
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/4（内网 MR，head `c7d006516`，base `sync/v0.4.2`）· GitHub PR https://github.com/ftlgithub/nanobot/pull/31（同一 head）
@@ -49,7 +49,7 @@
 
 ## 交接
 
-- 阶段：qa → merge（复验通过，交 merge-butler）
+- 阶段：merge → done
 - 结论：QA **PASS_WITH_RISK**（full，7/7）；上轮 P1（macOS 直连 CLI 卸载门禁/端口反查失效）已修并复验承重，详见 `## QA Evidence` run 2
 - MR：内网 MR !4 / GitHub PR #31，head `c7d006516` / base `sync/v0.4.2`（merge-base `125bf99dc`），7 文件 +342/−40；OPEN / MERGEABLE / CLEAN，0 未解决 thread，无 CI
 - 独立验证：隔离 worktree `install-stack.test.sh` 385/0、`delivery.test.sh` 39/0、`model-e2e.test.sh` 49/0/1；反证去掉 `screen_uninstall` 的 `detect_env` → 378/7（恰 14f 的 7 条红）；macOS 真监听进程直连卸载四场景（停掉 → rc=0 且删目录；卡住 → rc=1 全保留；反证 rc=0 仍删且进程活着）；Kylin V11 真机 50/50（真 PM2 应用删除、真 systemd `disable --now` + 删单元、真 `ss`/`/proc` 反查、外部监听不杀、卡住 rc=1 全保留）
@@ -152,3 +152,7 @@ tests: install-stack.test.sh PASS=385 FAIL=0（基线 378/0，新增 7 条断言
 tdd: seam=packaging/tests/install-stack.test.sh（扩展 lsof stub 支持 FAKE_LSOF_PID/FAKE_LSOF_LOG）；先红=新增 14f 在 head 826bc4713 上 7/7 FAIL，rc=0 且输出「网关端口已释放→已删除 程序目录/数据目录→卸载完成」与 QA 现场一致；后绿=修复后 7/7 通过，全套 385/0
 design-delta: 票面 Design 为 n/a；根因修复=通过；回归用例=通过；P2 文档=通过；未覆盖=无
 ```
+
+## Outcome
+
+MR !31 merged by merge-butler at 7c8d708; tests: bash packaging/tests/install-stack.test.sh PASS
