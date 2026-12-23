@@ -98,3 +98,20 @@ design-delta: n/a（票面 Design: n/a；实现只落 `packaging/extras/installe
 ## Outcome
 
 MR !28 merged by merge-butler at af7857eb2 (head 4ac6acd5b); tests: bash packaging/tests/install-stack.test.sh PASS=344 FAIL=0 (clean detached worktree @ merge commit); MR note issuecomment-7977008118
+
+### 2026-12-23 发布：Kylin 交付目录替换（跨 05/06 两轮）
+
+合并后复核整包未变（`8,858,758,917B`，`shasum -a 256` == `.sha256` == `02b904d3…`），按 owner 12-23 发布决定与 chief 指示（`msg_ac4d5eb91769`）在 `kylin11`（root@192.168.12.26）执行替换，顺序为「备份 → 传输 → 校验 → 解包 → 三级校验」：
+
+| 项 | 旧（→ `*.prev-20261223`） | 新（现值） |
+|---|---|---|
+| `/root/nanobot-delivery-v0.4.2.tar.gz` | `8,882,507,105B` `3df7881540f4285906047d3bd92af1985ca6047d83815d7253ab732b69068dd0`（12-21 16:37） | `8,858,758,917B` `02b904d3b8a32a6493a50575c483455a8ba1e09b8d24997a5ef86c0ff5fdd22c`（12-23 11:05） |
+| `/root/nanobot-delivery-v0.4.2.tar.gz.sha256` | 内容为旧 sha | 内容为新 sha |
+| `/root/nanobot-delivery-v0.4.2/` | 8.3G；`main/` = linux `98e8d4e1…`(12-08) / macos `f8f5d41e…`(12-20) / extras `25df576b…`(12-08) | 8.3G；`main/` = linux `ac6af7ca…` / macos `11caa234…` / extras `1c46ce14…` |
+
+- 备份：tar、`.sha256`、目录分别 `mv` 为 `nanobot-delivery-v0.4.2.tar.gz.prev-20261223`、`…tar.gz.sha256.prev-20261223`、`nanobot-delivery-v0.4.2.prev-20261223`（回滚点，安装验收通过前不删）；旧 tar 重算 sha 仍为 `3df78815…`，备份内容完好
+- 传输与校验：`scp` rc0 → `sha256sum -c nanobot-delivery-v0.4.2.tar.gz.sha256` → `nanobot-delivery-v0.4.2.tar.gz: 成功`；`tar xzf` 解包出同名目录（仅 `LIBARCHIVE.xattr.com.apple.*` 扩展头告警，无害）
+- 三级清单：顶层 `SHA256SUMS` 34/34 OK、`main/SHA256SUMS` 3/3 OK、`voice/SHA256SUMS` 3/3 OK（`LC_ALL=C`）
+- 跨轮说明：本次替换同时补上 05 的网关会话隔离主包（`ac6af7ca…`/`11caa234…`）与 06 的 extras 修复（`1c46ce14…`），Kylin 由 12-21 版本跨两轮追平
+- 磁盘：替换后 `/` 305G 已用 / 622G 可用（新旧 tar + 新旧目录并存仍有余量）
+- 待办（不在本票）：964 描述由 qa-butler item 113 写成新 sha/大小与 extras 版本说明；安装验收通过后再删 `*.prev-20261223`
