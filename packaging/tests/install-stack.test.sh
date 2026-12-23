@@ -15,7 +15,7 @@ FIXTURE="$REPO/packaging/webui/tests/fixtures/protocol-v1.jsonl"
 [ -f "$FIXTURE" ] || { echo "missing $FIXTURE"; exit 1; }
 
 T="$(mktemp -d /tmp/istack-test-XXXXXX)"
-trap '[ -n "${MODEL_SERVER_PID:-}" ] && { kill "$MODEL_SERVER_PID" 2>/dev/null; wait "$MODEL_SERVER_PID" 2>/dev/null; }; [ -n "${KEEP:-}" ] && echo "kept: $T" || rm -rf "$T"' EXIT
+trap '[ -n "${MODEL_SERVER_PID:-}" ] && { kill "$MODEL_SERVER_PID" 2>/dev/null; wait "$MODEL_SERVER_PID" 2>/dev/null; }; [ -n "${GW_PID:-}" ] && kill -KILL "$GW_PID" 2>/dev/null; [ -n "${KEEP:-}" ] && echo "kept: $T" || rm -rf "$T"' EXIT
 BIN="$T/bin"; HOME_T="$T/home"; DLV="$T/delivery"
 mkdir -p "$BIN" "$HOME_T" "$DLV" "$T/tmp"
 export TMPDIR="$T/tmp"
@@ -24,6 +24,26 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS + 1)); echo "ok   $*"; }
 bad()  { FAIL=$((FAIL + 1)); echo "FAIL $*"; [ -f "$CASE/rc" ] && echo "     rc=$(cat "$CASE/rc")"; [ -f "$OUT" ] && tail -6 "$OUT" | sed "s/^/     /"; }
 check(){ if eval "$2"; then ok "$1"; else bad "$1 :: $2"; fi; }
+
+# proc_gone <pid>: the process exited (a zombie counts: it holds no port).
+proc_gone() { local s; s="$(ps -p "$1" -o stat= 2>/dev/null | tr -d ' ')"; [ -z "$s" ] && return 0; case "$s" in Z*) return 0 ;; esac; return 1; }
+
+# fake_gateway <cmdline> [stuck]: a live process in its own process group whose
+# command line looks like this instance's `nanobot gateway --background`
+# daemon; sets GW_PID. "stuck" ignores SIGTERM, so a stop that cannot work has
+# to be reported. fake_gateway_in_group leaves it in this script's group.
+fake_gateway() {
+  python3 - "$1" "${2:-}" <<'PYG' &
+import os, signal, sys
+os.setpgrp()
+if sys.argv[2] == "stuck":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+os.execv("/bin/sleep", [sys.argv[1], "300"])
+PYG
+  GW_PID=$!
+}
+fake_gateway_in_group() { ( exec -a "$1" sleep 300 ) & GW_PID=$!; }
+stop_fake_gateway() { [ -n "${GW_PID:-}" ] && { kill -KILL "$GW_PID" 2>/dev/null; wait "$GW_PID" 2>/dev/null; }; GW_PID=""; }
 
 # ---------------------------------------------------------------- stubs
 cat > "$BIN/uname" <<'EOF'
@@ -78,7 +98,19 @@ EOF
 cat > "$BIN/ss" <<'EOF'
 #!/bin/bash
 [ -n "${FAKE_FORBIDDEN_TOOLS_LOG:-}" ] && echo "ss $*" >> "$FAKE_FORBIDDEN_TOOLS_LOG"
-[ -n "${FAKE_SS_FILE:-}" ] && { echo "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process"; cat "$FAKE_SS_FILE"; }
+[ -n "${FAKE_SS_FILE:-}" ] || exit 0
+echo "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process"
+while IFS= read -r line; do
+  # A listener whose pid is gone no longer holds the socket: dropping the line
+  # models the port being released by the stopped process.
+  pid=""
+  case "$line" in *pid=*) pid="${line#*pid=}"; pid="${pid%%[,)]*}" ;; esac
+  if [ -n "$pid" ]; then
+    stat="$(ps -p "$pid" -o stat= 2>/dev/null | tr -d ' ')"
+    case "$stat" in ''|Z*) continue ;; esac
+  fi
+  printf '%s\n' "$line"
+done < "$FAKE_SS_FILE"
 exit 0
 EOF
 
@@ -137,13 +169,24 @@ EOF
 
 cat > "$BIN/lsof" <<'EOF'
 #!/bin/bash
-port=""
+port=""; terse=0
 for a in "$@"; do
-  case "$a" in -iTCP:*) port="${a#-iTCP:}" ;; esac
+  case "$a" in
+    -iTCP:*) port="${a#-iTCP:}" ;;
+    -t) terse=1 ;;
+  esac
 done
+[ -n "${FAKE_LSOF_LOG:-}" ] && echo "lsof $*" >> "$FAKE_LSOF_LOG"
 if [ -n "${FAKE_LSOF_BUSY:-}" ] && [ "$port" = "$FAKE_LSOF_BUSY" ]; then
+  pid="${FAKE_LSOF_PID:-4321}"
+  # A listener whose pid is gone no longer holds the socket: dropping the row
+  # models the port being released by the stopped process.
+  if [ -n "${FAKE_LSOF_PID:-}" ]; then
+    case "$(ps -p "$pid" -o stat= 2>/dev/null | tr -d ' ')" in ''|Z*) exit 1 ;; esac
+  fi
+  [ "$terse" = 1 ] && { printf '%s\n' "$pid"; exit 0; }
   echo "COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME"
-  echo "other 4321 test 5u IPv4 0x1 0t0 TCP *:${port} (LISTEN)"
+  echo "${FAKE_LSOF_CMD:-other} ${pid} test 5u IPv4 0x1 0t0 TCP *:${port} (LISTEN)"
   exit 0
 fi
 exit 1
@@ -228,9 +271,16 @@ cat > "\$P/bin/nanobot" <<'NB'
 #!/bin/bash
 echo "nanobot \$*" >> "\${FAKE_NANOBOT_LOG:-/dev/null}"
 case "\$1 \$2" in
-  "gateway --background") touch "\${FAKE_GW_RUNNING:-/dev/null}"; exit 0 ;;
-  "gateway stop") rm -f "\${FAKE_GW_RUNNING:-/dev/null}"; exit 0 ;;
-  "gateway restart") touch "\${FAKE_GW_RUNNING:-/dev/null}"; exit 0 ;;
+  "gateway --background") touch "\${FAKE_GW_RUNNING:-/dev/null}" ;;
+  "gateway stop")
+    # FAKE_GW_STOP: stop = exits and releases its ports; noop = cannot find the
+    # process (state file gone); stuck = the process ignores the stop.
+    case "\${FAKE_GW_STOP:-stop}" in
+      noop) ;;
+      stuck) exit 1 ;;
+      *) rm -f "\${FAKE_GW_RUNNING:-/dev/null}"; [ -n "\${FAKE_SS_FILE:-}" ] && rm -f "\$FAKE_SS_FILE" ;;
+    esac ;;
+  "gateway restart") touch "\${FAKE_GW_RUNNING:-/dev/null}" ;;
 esac
 exit 0
 NB
@@ -244,6 +294,7 @@ EOF
 
 reset_case() {
   stop_model_server
+  stop_fake_gateway
   CASE="$T/case-$1"
   mkdir -p "$CASE/home"
   export HOME="$CASE/home"
@@ -258,7 +309,9 @@ reset_case() {
   unset FAKE_OS FAKE_KERNEL FAKE_NO_GPU FAKE_NVIDIA FAKE_NVIDIA_NAME FAKE_NVIDIA_FREE_MB
   unset FAKE_NVIDIA_GPUS FAKE_LSPCI FAKE_LSPCI_NAME FAKE_MAC_NAME FAKE_MAC_VERSION FAKE_MAC_BUILD
   unset FAKE_MEM_BYTES FAKE_HW_MODEL FAKE_CPU_BRAND FAKE_DISPLAY_EMPTY FAKE_LSOF_BUSY
+  unset FAKE_LSOF_PID FAKE_LSOF_CMD FAKE_LSOF_LOG
   unset FAKE_MAC_IP FAKE_FORBIDDEN_TOOLS_LOG
+  unset FAKE_GW_STOP GW_PID
   unset TTS_DIR STT_DIR ASR_DIR ASR_MODEL_DIR
   unset NANOBOT_MODEL_API_KEY INSTALL_STACK_LOG
   unset UI_TEST_TTY UI_FORCE_TEXT UI_FORCE_WHIPTAIL WHIPTAIL_LOG WHIPTAIL_QUEUE
@@ -268,6 +321,26 @@ reset_case() {
 
 run_wiz() { # run_wiz <args...>
   ( cd "$DLV" && bash "$WIZ" "$@" < /dev/null > "$OUT" 2>&1 )
+  local rc=$?
+  echo "$rc" > "$CASE/rc"
+  echo "$rc"
+}
+
+# A sibling directory of symlinks to this packaging tree, minus one file, so a
+# case can exercise a delivery that lacks a module without touching the repo.
+shim_packaging() { # shim_packaging <dir> <omit-file-name>
+  local d="$1" omit="$2" f
+  mkdir -p "$d"
+  for f in "$REPO"/packaging/*; do
+    [ -e "$f" ] || continue
+    [ "$(basename "$f")" = "$omit" ] && continue
+    ln -s "$f" "$d/$(basename "$f")"
+  done
+}
+
+run_shim_wiz() { # run_shim_wiz <shim dir> <args...>
+  local d="$1"; shift
+  ( cd "$DLV" && bash "$d/install-stack.sh" "$@" < /dev/null > "$OUT" 2>&1 )
   local rc=$?
   echo "$rc" > "$CASE/rc"
   echo "$rc"
@@ -552,6 +625,108 @@ export TTS_DIR="$CASE/tts"
 check "purge exits 0"          '[ "$(run_wiz --uninstall --yes --purge --prefix "$CASE/prefix" --data-dir "$CASE/prefix/data")" = 0 ]'
 check "tts dir purged"         '[ ! -d "$CASE/tts" ]'
 check "prefix kept with data"  '[ -d "$CASE/prefix" ] && grep -q "未选择删除数据" "$OUT"'
+
+# 14a. the gateway daemon is stopped, both ports are rechecked, then files go
+reset_case uninstall-stop-gateway
+check "stop case install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --report-dir "$CASE/report")" = 0 ]'
+printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("nanobot-gateway",pid=1,fd=3))\nLISTEN 0 100 0.0.0.0:8765 0.0.0.0:* users:(("nanobot-gateway",pid=1,fd=3))\n' > "$CASE/ss.txt"
+export FAKE_SS_FILE="$CASE/ss.txt"
+: > "$FAKE_NANOBOT_LOG"
+check "uninstall stop case exits 0" '[ "$(run_wiz --uninstall --yes --purge --purge-data --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 0 ]'
+check "uninstall calls the installed gateway stop" 'grep -q "gateway stop" "$FAKE_NANOBOT_LOG"'
+check "uninstall stops before the port recheck" '[ -n "$(grep -n "停止网关" "$OUT" | head -1)" ] && [ "$(grep -n "停止网关" "$OUT" | head -1 | cut -d: -f1)" -lt "$(grep -n "网关端口已释放" "$OUT" | cut -d: -f1)" ]'
+check "uninstall rechecks ports before deleting" '[ "$(grep -n "网关端口已释放" "$OUT" | head -1 | cut -d: -f1)" -lt "$(grep -n "已删除 程序目录" "$OUT" | head -1 | cut -d: -f1)" ] && [ "$(grep -n "网关端口已释放" "$OUT" | head -1 | cut -d: -f1)" -lt "$(grep -n "已删除 数据目录" "$OUT" | head -1 | cut -d: -f1)" ]'
+check "uninstall deleted prefix and data" '[ ! -d "$CASE/prefix" ] && [ ! -d "$CASE/data" ]'
+
+# 14b. a gateway that survives the stop: non-zero exit, nothing deleted, Chinese hint
+reset_case uninstall-gateway-stuck
+check "stuck case install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --report-dir "$CASE/report")" = 0 ]'
+GW_CMD="python -m nanobot gateway --foreground --port 18790 --workspace $CASE/data/workspace --config $CASE/data/config.json"
+fake_gateway "$GW_CMD" stuck
+printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("nanobot-gateway",pid=%s,fd=3))\nLISTEN 0 100 0.0.0.0:8765 0.0.0.0:* users:(("nanobot-gateway",pid=%s,fd=3))\n' "$GW_PID" "$GW_PID" > "$CASE/ss.txt"
+export FAKE_SS_FILE="$CASE/ss.txt" FAKE_GW_STOP=stuck
+check "stuck uninstall exits 1" '[ "$(run_wiz --uninstall --yes --purge --purge-data --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ]'
+check "stuck uninstall keeps program and data" '[ -d "$CASE/prefix" ] && [ -d "$CASE/data" ] && [ -f "$CASE/data/config.json" ]'
+check "stuck uninstall deleted nothing" '! grep -q "已删除 程序目录" "$OUT" && ! grep -q "已删除 数据目录" "$OUT"'
+check "stuck uninstall reports pid and raw command line" 'grep -q "pid $GW_PID" "$OUT" && grep -qF -- "$GW_CMD" "$OUT"'
+check "stuck uninstall reports next steps" 'grep -q "kill $GW_PID" "$OUT" && grep -q "pm2 delete nanobot-gateway" "$OUT" && grep -q "systemctl stop nanobot-gateway" "$OUT"'
+check "stuck uninstall says it stopped the uninstall" 'grep -q "卸载未完成" "$OUT" && ! grep -q "卸载完成" "$OUT"'
+
+# 14c. the orphan that lost its state file: pid reverse-looked-up, verified, signalled
+reset_case uninstall-orphan-port
+check "orphan case install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --report-dir "$CASE/report")" = 0 ]'
+fake_gateway "python -m nanobot gateway --foreground --port 18790 --workspace $CASE/data/workspace --config $CASE/data/config.json"
+printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("nanobot-gateway",pid=%s,fd=3))\nLISTEN 0 100 0.0.0.0:8765 0.0.0.0:* users:(("nanobot-gateway",pid=%s,fd=3))\n' "$GW_PID" "$GW_PID" > "$CASE/ss.txt"
+export FAKE_SS_FILE="$CASE/ss.txt" FAKE_GW_STOP=noop
+check "orphan uninstall exits 0" '[ "$(run_wiz --uninstall --yes --purge --purge-data --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 0 ]'
+check "orphan pid was signalled" 'proc_gone "$GW_PID"'
+check "orphan stop is reported with its pid" 'grep -q "反查 pid $GW_PID" "$OUT"'
+check "orphan uninstall deleted prefix and data" '[ ! -d "$CASE/prefix" ] && [ ! -d "$CASE/data" ]'
+
+# 14c2. a gateway inside the uninstaller's own process group is stopped by pid only
+reset_case uninstall-gateway-same-group
+check "same group case install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --report-dir "$CASE/report")" = 0 ]'
+fake_gateway_in_group "python -m nanobot gateway --foreground --port 18790 --workspace $CASE/data/workspace --config $CASE/data/config.json"
+printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("nanobot-gateway",pid=%s,fd=3))\n' "$GW_PID" > "$CASE/ss.txt"
+export FAKE_SS_FILE="$CASE/ss.txt"
+check "same group uninstall exits 0" '[ "$(run_wiz --uninstall --yes --purge --purge-data --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 0 ]'
+check "same group signals the pid only" 'grep -q "同进程组，只向 pid $GW_PID" "$OUT" && proc_gone "$GW_PID"'
+check "same group uninstall deleted both dirs" '[ ! -d "$CASE/prefix" ] && [ ! -d "$CASE/data" ]'
+
+# 14c3. a foreign listener in the uninstaller's own process group is never signalled
+reset_case uninstall-foreign-same-group
+check "foreign same group case install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --report-dir "$CASE/report")" = 0 ]'
+fake_gateway_in_group "other-daemon-unrelated --port 18790"
+printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("other-daemon-unrelated",pid=%s,fd=3))\n' "$GW_PID" > "$CASE/ss.txt"
+export FAKE_SS_FILE="$CASE/ss.txt" FAKE_GW_STOP=noop
+check "foreign same group uninstall exits 1" '[ "$(run_wiz --uninstall --yes --purge --purge-data --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ]'
+check "foreign same group process survives" '! proc_gone "$GW_PID"'
+check "foreign same group keeps program and data" '[ -d "$CASE/prefix" ] && [ -d "$CASE/data" ]'
+check "foreign same group reports foreign pid" 'grep -q "pid $GW_PID 不属于本实例，未发送信号" "$OUT"'
+
+# 14d. --purge never deletes while this stack's gateway still holds the ports
+reset_case purge-gateway-busy
+mkdir -p "$CASE/tts"; export TTS_DIR="$CASE/tts"
+fake_gateway "python -m nanobot gateway --foreground --port 18790 --workspace $CASE/data/workspace --config $CASE/data/config.json"
+printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("nanobot-gateway",pid=%s,fd=3))\n' "$GW_PID" > "$CASE/ss.txt"
+export FAKE_SS_FILE="$CASE/ss.txt"
+check "busy purge exits 1" '[ "$(run_wiz --uninstall --yes --keep gateway --purge --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ]'
+check "busy purge skipped deletion" 'grep -q "跳过删除" "$OUT" && [ -d "$CASE/tts" ]'
+
+# 14e. the sourced stop chain is missing: uninstall refuses to delete anything
+reset_case uninstall-missing-stop-module
+check "missing module case install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --report-dir "$CASE/report")" = 0 ]'
+fake_gateway "python -m nanobot gateway --foreground --port 18790 --workspace $CASE/data/workspace --config $CASE/data/config.json"
+printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("nanobot-gateway",pid=%s,fd=3))\n' "$GW_PID" > "$CASE/ss.txt"
+export FAKE_SS_FILE="$CASE/ss.txt"
+shim_packaging "$CASE/wiz" install-stack-gateway-stop.sh
+check "missing module uninstall exits 1" '[ "$(run_shim_wiz "$CASE/wiz" --uninstall --yes --purge --purge-data --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ]'
+check "missing module keeps program and data" '[ -d "$CASE/prefix" ] && [ -d "$CASE/data" ] && [ -f "$CASE/data/config.json" ]'
+check "missing module deletes nothing" '! grep -q "已删除 程序目录" "$OUT" && ! grep -q "已删除 数据目录" "$OUT"'
+check "missing module says why it stopped" 'grep -q "缺少网关停止模块" "$OUT"'
+
+# 14f. macOS direct-CLI uninstall detects the OS before probing ports: a live
+# gateway that the stop chain cannot kill keeps both directories and exits 1.
+reset_case uninstall-macos-gateway-port
+export FAKE_OS=Darwin FAKE_ARCH=arm64
+export FAKE_FORBIDDEN_TOOLS_LOG="$CASE/forbidden-tools.log"; : > "$FAKE_FORBIDDEN_TOOLS_LOG"
+export FAKE_LSOF_LOG="$CASE/lsof.log"; : > "$FAKE_LSOF_LOG"
+mkdir -p "$CASE/prefix/python/bin" "$CASE/prefix/bin" "$CASE/data/workspace"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/nanobot"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/python"
+printf '{}' > "$CASE/data/config.json"
+printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/bin/nanobot"
+chmod +x "$CASE/prefix/python/bin/"* "$CASE/prefix/bin/nanobot"
+GW_CMD="python -m nanobot gateway --foreground --port 18790 --workspace $CASE/data/workspace --config $CASE/data/config.json"
+fake_gateway "$GW_CMD" stuck
+export FAKE_LSOF_BUSY=18790 FAKE_LSOF_PID="$GW_PID"
+check "mac uninstall live gateway exits 1" '[ "$(run_wiz --uninstall --yes --purge --purge-data --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ]'
+check "mac uninstall probes the port with lsof" 'grep -q -- "-iTCP:18790" "$FAKE_LSOF_LOG"'
+check "mac uninstall never reports the port as free" '! grep -q "网关端口已释放" "$OUT"'
+check "mac uninstall keeps program and data" '[ -d "$CASE/prefix" ] && [ -d "$CASE/data" ] && [ -f "$CASE/data/config.json" ]'
+check "mac uninstall deleted nothing" '! grep -q "已删除 程序目录" "$OUT" && ! grep -q "已删除 数据目录" "$OUT"'
+check "mac uninstall reports the live gateway" 'grep -q "无法停止本栈网关" "$OUT" && grep -q "pid $GW_PID" "$OUT"'
+check "mac uninstall does not fall back to the Linux probes" '[ ! -s "$FAKE_FORBIDDEN_TOOLS_LOG" ]'
 
 # 15. detection text: env_report is one renderer over the detection item model
 reset_case detect

@@ -194,7 +194,7 @@ copy_delivery() {
   if [ -n "$DELIVERY_SRC" ]; then
     local src="$DELIVERY_SRC"
     cp "$src/install-stack.sh" "$src/install-stack-driver.sh" "$src/install-stack-model-ui.sh" \
-       "$src/uninstall-stack.sh" "$DLV/"
+       "$src/install-stack-gateway-stop.sh" "$src/uninstall-stack.sh" "$DLV/"
     cp "$src/webui/start-installer-webui.sh" "$DLV/"
     mkdir -p "$DLV/webui" "$DLV/voice"
     cp -R "$src/webui/app" "$src/webui/server" "$DLV/webui/"
@@ -205,7 +205,7 @@ copy_delivery() {
   else
     local src="$REPO/packaging"
     cp "$src/install-stack.sh" "$src/install-stack-driver.sh" "$src/install-stack-model-ui.sh" \
-       "$src/uninstall-stack.sh" "$DLV/"
+       "$src/install-stack-gateway-stop.sh" "$src/uninstall-stack.sh" "$DLV/"
     cp "$src/webui/start-installer-webui.sh" "$DLV/"
     mkdir -p "$DLV/webui" "$DLV/voice"
     cp -R "$src/webui/app" "$src/webui/server" "$DLV/webui/"
