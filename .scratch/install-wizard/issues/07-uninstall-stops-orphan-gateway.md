@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/07-uninstall-stops-orphan-gateway
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/4（内网 MR，head `826bc4713`，base `sync/v0.4.2`）· GitHub PR https://github.com/ftlgithub/nanobot/pull/31（同一 head）
@@ -64,24 +64,25 @@
 - Review: review-butler 首评 2026-12-23 **REQUEST_CHANGES（建议）** → changes-requested（内网 MR !4 head `d32e06393`；正文 note `12459`，inline note `12457` @ `install-stack-gateway-stop.sh:54`、`12458` @ `install-stack.sh:13`）
 - QA: full（建议；返工复评后再进 QA）
 
-## 交接（review → dev）
+## 交接（review → qa）
 
-- 阶段：review → dev（返工；不合并、不进 QA）
-- 阻塞项 1：`packaging/install-stack-gateway-stop.sh:53-57` 同进程组分支用 `port_pid "$GW_PORT"` 反查 pid 后未做 `gw_pid_is_ours` 归属校验就 `gw_terminate "$pid"`，违反验收 3「校验命令行含 nanobot/gateway 且指向本实例后才发 SIGTERM；不匹配只提示不杀」。反证：14c2 换成 `other-daemon-unrelated` 仍 62/0 全绿且无关进程被杀、卸载删目录返回 0。修法：同组分支加 `gw_pid_is_ours "$pid"` 守卫，不匹配只提示不发信号并继续停止链。
-- 建议修 1：`packaging/install-stack.sh:13` + `purge_files:1740`，停止链模块缺失时 `gw_ports_busy` 未定义，`if gw_ports_busy` 把 127 当 false → 端口仍被占却删目录（末尾虽 rc=1，数据已没）；删模块探针 41/21。修法：入口 fail-closed 或 `purge_files` 先检查 `declare -F gw_ports_busy`。
-- 其余 6/7 验收通过；独立 worktree 实跑 `install-stack.test.sh` 368/0、`delivery.test.sh` 39/0，0 未解决线程（评审前）、`can_be_merged`、无 CI；交付模块随包装配与文档已核对。
-- QA: full（非测试 5 文件 176 行 > T0，含真机卸载行为）
-- 阶段（dev 返工收口 2026-12-23）：`in-progress` → `in-review`；阻塞项 1 与建议项 1 均已修（worktree head `826bc4713`，gitlab / origin 两 remote 同步，MR !4 与 PR #31 自动更新）。阻塞项 1：同进程组分支先 `gw_pid_is_ours` 守卫，不匹配只提示不发信号并继续停止链（新回归 14c3）；建议项 1：停止链模块缺失时入口兜底 + `purge_files` 用 `declare -F` 门禁 fail-closed，不删目录并 rc≠0（新回归 14e）。测试 `install-stack.test.sh` 378/0 连续 3 轮、`delivery.test.sh` 39/0；GitHub PR #31 threads 0、OPEN/MERGEABLE/CLEAN
-- 返工风险（已记入票面）：端口复查收紧为「18790/8765 上任一监听即视为未完成」，比票面「本栈网关占用」更严（保守，符合本次返工要求）；同机其它服务占这两个端口时卸载会失败且不删目录；Kylin 真机行为仍留 QA。内网 review notes `12457`/`12458`/`12459` 待 review 增量复评核对
+- 阶段：review → qa（增量复评通过，交 QA 真机复验；review 侧不合并）
+- MR：内网 MR !4 / GitHub PR #31，head `826bc4713` / base `sync/v0.4.2`（较退回版 `d32e06393` 增量 3 文件 +54/−6，全量 7 文件 +301/−35）
+- 上轮阻塞项 1 已修：`packaging/install-stack-gateway-stop.sh:64-71` 同进程组分支先 `gw_pid_is_ours "$pid"` 守卫，不匹配只提示不发信号并继续停止链（回归 14c3；反证去守卫 378/0→374/4 恰 4 条红）
+- 上轮建议项 1 已修：`packaging/install-stack.sh:13-14` 模块缺失时入口兜底 `stop_gateway` 返回 1，`purge_files:1741` 用 `! declare -F gw_ports_taken` fail-closed（回归 14e；反证去门禁 378/0→376/2 恰 2 条红）
+- 结论：增量复评 **APPROVE（建议）**，验收 7/7；GitHub review `6474055112`（COMMENTED，0 inline/0 未解决线程），内网 notes `12457`/`12458` 已回帖 resolve，review-gate pass；无 CI，MERGEABLE/CLEAN
+- 独立验证：隔离 worktree `install-stack.test.sh` 378/0、`delivery.test.sh` 39/0、`model-e2e.test.sh` 49/0/1；新模块进交付清单/文档/e2e 装配已核对
+- 遗留不阻塞：`purge_files:1741` 缺模块时统一文案仍写「网关仍占用端口」（Nit）；端口复查收紧为 18790/8765 任一监听即失败（保守，已记风险）；Kylin 真机端口反查与进程组行为留 QA
+- QA: full（非测试 5 文件 > T0，含真机卸载行为）
 
 ## Review Digest
-- 改动面：7 文件 +253/−35（`install-stack-gateway-stop.sh` 新增 106、`install-stack.sh` +52/−35、`install-stack.test.sh` +107、交付装配 3 处与 2 份文档）；MR !4 head `d32e06393` / base `sync/v0.4.2`（merge-base `125bf99dc`）
-- 风险点：同进程组 pid 反查缺少归属校验（Blocker）、停止链模块缺失时删除门禁 fail-open（Should-fix）、Kylin 真机端口反查与进程组行为未实测
-- 证据：独立 worktree `install-stack.test.sh` 368/0、`delivery.test.sh` 39/0；反证同组无关进程 62/0 被误杀、删模块 41/21 仍删目录；评审前 0 未解决线程、无 CI
-- 建议先测：同进程组 + 18790/8765 上放非本栈监听进程，核对不杀、不删、给中文提示；正常/孤儿/卡住网关三态与交付缺模块场景
+- 改动面：7 文件 +301/−35（`install-stack-gateway-stop.sh` 新增 110、`install-stack.sh` +53/−35、`install-stack.test.sh` +150、交付装配 3 处与 2 份文档）；head `826bc4713` / base `sync/v0.4.2`
+- 风险点：上轮 Blocker 1 / Should-fix 1 已修并经反证承重；端口复查收紧为任一监听即拒绝删除；Kylin 真机端口反查与进程组行为未实测
+- 证据：独立 worktree `install-stack.test.sh` 378/0、`delivery.test.sh` 39/0、`model-e2e.test.sh` 49/0/1；反证去同组归属守卫 4 红、去 `declare -F` 门禁 2 红，还原复绿；0 未解决线程、无 CI
+- 建议先测：同进程组 + 18790/8765 上放非本栈监听进程，核对不杀、不删、给中文提示；正常/孤儿/卡住网关三态与交付缺模块场景；Kylin 真机卸载
 - 已知未覆盖：Kylin 真机复验留 QA；端口 pid 不可见时按「归属未知 = 本栈」拒绝删除（票面风险已接受）
-- 建议结论：REQUEST_CHANGES（建议），正文 `12459` + 2 inline；返工后需增量复评
-- QA 建议：full（非测试 5 文件 176 行 > T0，含真机卸载行为）
+- 建议结论：APPROVE（建议），GitHub PR #31 review `6474055112`
+- QA 建议：full（非测试 5 文件 > T0，含真机卸载行为）
 
 ## Worker Report
 
