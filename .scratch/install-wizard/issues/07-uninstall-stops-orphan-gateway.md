@@ -18,7 +18,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:** https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/4（内网 MR，head `d32e06393`，base `sync/v0.4.2`）· GitHub PR https://github.com/ftlgithub/nanobot/pull/31（同一 head）
+**MR:** https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/4（内网 MR，head `826bc4713`，base `sync/v0.4.2`）· GitHub PR https://github.com/ftlgithub/nanobot/pull/31（同一 head）
 
 - [x] 复现场景可测：用 stub 的 `$PREFIX/bin/nanobot` 假装网关在跑（`FAKE_HEALTH_ALWAYS=1` + `ss` 输出显示 `nanobot-gateway` 占 18790），`--uninstall --yes --purge --purge-data` 断言：先停进程、再复查端口、最后才删 `DATA_DIR`/`PREFIX`。
 - [x] 停止链覆盖三种常驻方式：PM2 应用（`pm2 delete`，沿用现有归属校验）→ systemd 单元（`systemctl disable --now` + 删 unit）→ 兜底 `"$PREFIX/bin/nanobot" gateway stop --workspace "$WS_DIR" --config "$DATA_DIR/config.json"`。`$PREFIX/nbctl.sh` 存在时可以复用，但**不得是唯一手段**（当前 bug 就是它不存在时整段跳过）。
@@ -71,6 +71,8 @@
 - 建议修 1：`packaging/install-stack.sh:13` + `purge_files:1740`，停止链模块缺失时 `gw_ports_busy` 未定义，`if gw_ports_busy` 把 127 当 false → 端口仍被占却删目录（末尾虽 rc=1，数据已没）；删模块探针 41/21。修法：入口 fail-closed 或 `purge_files` 先检查 `declare -F gw_ports_busy`。
 - 其余 6/7 验收通过；独立 worktree 实跑 `install-stack.test.sh` 368/0、`delivery.test.sh` 39/0，0 未解决线程（评审前）、`can_be_merged`、无 CI；交付模块随包装配与文档已核对。
 - QA: full（非测试 5 文件 176 行 > T0，含真机卸载行为）
+- 阶段（dev 返工收口 2026-12-23）：`in-progress` → `in-review`；阻塞项 1 与建议项 1 均已修（worktree head `826bc4713`，gitlab / origin 两 remote 同步，MR !4 与 PR #31 自动更新）。阻塞项 1：同进程组分支先 `gw_pid_is_ours` 守卫，不匹配只提示不发信号并继续停止链（新回归 14c3）；建议项 1：停止链模块缺失时入口兜底 + `purge_files` 用 `declare -F` 门禁 fail-closed，不删目录并 rc≠0（新回归 14e）。测试 `install-stack.test.sh` 378/0 连续 3 轮、`delivery.test.sh` 39/0；GitHub PR #31 threads 0、OPEN/MERGEABLE/CLEAN
+- 返工风险（已记入票面）：端口复查收紧为「18790/8765 上任一监听即视为未完成」，比票面「本栈网关占用」更严（保守，符合本次返工要求）；同机其它服务占这两个端口时卸载会失败且不删目录；Kylin 真机行为仍留 QA。内网 review notes `12457`/`12458`/`12459` 待 review 增量复评核对
 
 ## Review Digest
 - 改动面：7 文件 +253/−35（`install-stack-gateway-stop.sh` 新增 106、`install-stack.sh` +52/−35、`install-stack.test.sh` +107、交付装配 3 处与 2 份文档）；MR !4 head `d32e06393` / base `sync/v0.4.2`（merge-base `125bf99dc`）
@@ -84,7 +86,7 @@
 ## Worker Report
 
 ```
-tests: install-stack.test.sh PASS=368 FAIL=0（连续 4 轮）；delivery.test.sh 39/0；model-e2e.test.sh 49/0/1
-tdd: 先红：5 个新用例未实现时 14 条断言全红（「calls the installed gateway stop」grep 为空、「stuck uninstall exits 1」实得 rc=0、「busy purge exits 1」实得 rc=0 且删了 tts 目录）；实现后 368/0 连续 4 轮；`rm -rf` 失败路径 harness 造不出不可删目录，改用一次性探针核对 remove_dir 返回 1、打印「删除失败」且目录保留，正常目录仍 rc=0
-design-delta: Design 为 n/a → 逐条对照票面 MR 勾选项：通过 6/6；偏差 2 项——(1) 停止链移入 install-stack-gateway-stop.sh（install-model-config spec「超限时移入共享模块或独立文件」，install-stack.sh 现 1999/2000 行）并同步交付装配；(2) 附带修 port_in_use/port_pid/pid_uses_data_dir 的 pipefail 误报，否则「端口仍被占就不许删」的门禁会说谎；未覆盖：安装器仍未把 nbctl.sh 装进 prefix（票面 Out of Scope）
+tests: install-stack.test.sh PASS=378 FAIL=0（连续 3 轮）；delivery.test.sh PASS=39 FAIL=0
+tdd: 14c3：红——修复前同进程组无关进程被 SIGTERM、卸载 rc=0 且删目录；绿——加 gw_pid_is_ours 守卫后进程存活、目录保留、rc=1、输出「不属于本实例，未发送信号」。14e：红——用 symlink shim 移走 sourced 模块后 rc=1 但仍删 prefix/data；绿——入口兜底 + purge 门禁后目录保留、rc=1、输出「缺少网关停止模块」
+design-delta: n/a（本票 Design 为 n/a）；返工未改验收契约，仅把端口复查收紧为 fail-closed（偏差已记入交接风险）
 ```
