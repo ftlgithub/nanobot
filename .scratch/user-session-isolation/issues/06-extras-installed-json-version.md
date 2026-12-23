@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/06-extras-installed-json-version
 
-> ✅
-**Status:** review-approved
+> 🚀
+**Status:** ready-to-merge
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/28（head `94fac7427`，base `sync/v0.4.2`）
@@ -53,8 +53,10 @@
 - QA 建议：full（非测试 2 文件 +60 行 > T0，产物重出与装后核对）
 
 ## 交接
-- 阶段：qa（review 复审收口 2026-12-23，APPROVE 建议）
+- 阶段：merge（qa 验收 PASS_WITH_RISK 2026-12-23，head `94fac7427`；交付落点 `/Users/ftl/.qa-nanobot-imc06-build/`）
 - MR：https://github.com/ftlgithub/nanobot/pull/28（head `94fac7427`，base `sync/v0.4.2` `9b548ddbd`）；OPEN / 与 base 零冲突，review `6472270345` COMMENTED @ head，0 未解决线程，代码/文档/测试 3 文件 +112/−18，仓库无 CI
+- QA 复核（本轮）：head 94fac7427 交付独立重算全过——外层 `02b904d3…`(8,858,758,917B) == 同名 `.sha256`、三级 34/3/3 全 OK、包内 extras `1c46ce14…`、main 两包 `ac6af7ca…`/`11caa234…` 含 `fork/user_session.py`（`_build_commit.txt=fa4dfb0ae`）；装后 `installed.json` == `pip show` == 包内 wheel（0.1.0/0.1.1/chart 0.2.0）
+- 合并注意事项：本票面文件与 base 有冲突（仅 `.scratch` 票面，代码零冲突），按 merge-butler 常法规整
 - 内网同源 MR：`cloud-ops/aiinfra/nanobot/projects/nanobot!2`（目标 `sync/v0.4.2`，worker 原报入口）。本舱 `glab` 只登录 gitlab.com，连不上 `git.dacentsoft.com:20443`，无法 API 复核；故把分支推到 github origin 并向 `sync/v0.4.2` 另开 PR #28 作为评审/合并入口（与 01–05 同口径）
 - 修法：pip 型 CLI 的版本改为从 staged wheel 文件名解析（写死 `0.1.2` 删除），`chart` 仍走 local 策略 `0.2.0`
 - 产物（gitignored，未进 MR）：统一落点 `/Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2` 原地刷新，`build-delivery.sh --check --out <该目录>` → 顶层 34 / main 3 / voice 3 全通；`main/` 三包：linux-x64 `223,820,897B` `ac6af7ca0070eaee8f38e6c0f0566b61d6cea8761302f6755854b3d48078df90`、macos-arm64 `106,033,342B` `11caa2341c48d7f00653da789c29966e1bab3857dbb2bb0b46fe36c98097bb6d`（沿用 05 重出、含网关会话隔离，本票不动）、extras `6,331,936B` `1c46ce144b46379c747604778d7393aa8a28c56678fc81dd9f01d65c14b3208a`（包内 wheel 仅 `0.1.1`(815a6cf0…) 与 `0.1.0`(492291f4…)，无 stale `0.1.2`；`installer.py` `b79d83b5…` 与 head 一致）。外层 `/Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2.tar.gz` 重打 `8,858,758,917B`、sha256 `02b904d3b8a32a6493a50575c483455a8ba1e09b8d24997a5ef86c0ff5fdd22c`（`.sha256` 已写，44 entry，内含 extras 实算一致）；05 原包留 `*.prev-05`，共享 checkout 旧主包混合整包已改名 `*.rejected-stale-main`
@@ -62,6 +64,30 @@
 - 不阻塞建议：① `packaging/tests/delivery.test.sh:131` 补「docs 表内三个 sha == `main/SHA256SUMS`」断言（当前换回 stale `98e8d4e1…` 仍 36/0）；② PR #28 描述产物段仍写旧外层 sha `3fdbe4e8…`，应更新为 `02b904d3…` 与 `.qa-nanobot-imc06-build`
 - 遗留风险：本机 node 装在 `~/.local/bin`，不在安装器固定的最小 PATH（`/usr/local/bin:/usr/bin:/bin`）内，装后核对时把 node 前置进子进程 PATH 才跑通；目标机把 Node 18+ 装到系统目录即可（非本票范围）。产物 8.3G/8.9G 属机外交付物，不在 MR 内
 - QA: full
+
+## QA Evidence
+
+- run 1797992664 · head `94fac7427` · 2026-12-23 11:0x
+- **结论：** PASS_WITH_RISK
+- **范围：** full（`qa-tier.sh suggest` → T1 / review_suggest=full / 非测试 2 文件 64 行；预算 3600s，elapsed ≈ 1300s 未超）
+
+| # | 验收标准 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | pip CLI 版本取自实际 wheel 文件名、无写死常量、`chart` 仍 local 0.2.0 | ✅ | `installer.py` diff（删常量 + `wheel_version()` 前置校验）；反证放回写死 `0.1.2` → 恰 4 红 |
+| 2 | 新测试伪 wheel `9.9.9`、单轮绿、不跑 pip/联网 | ✅ | `extras-installer.test.sh` PASS=7 FAIL=0 |
+| 3 | 交付文档不再出现 `0.1.2`、三 CLI 版本与验收点一致 | ✅ | 28 个刷新文件与 head 逐字节同；交付文本 `grep 0.1.2` 0 命中 |
+| 4 | 重出 extras 含新安装器与 `0.1.1` wheel（无 stale `0.1.2`） | ✅ | 包内 `installer.py` sha `b79d83b5…`==head；wheel 仅 `0.1.1`/`0.1.0`，METADATA 一致；包 sha `1c46ce14…` |
+| 5 | 交付刷新 + 外层重打 + sha 写 `.sha256` 与交接、三级清单全通 | ✅ | 外层 `02b904d3…`(8,858,758,917B) == `.sha256`；三层 34/3/3 独立重算全 OK；包内 `main/SHA256SUMS` = `ac6af7ca…`/`11caa234…`/`1c46ce14…`，抽出的 extras 实算 `1c46ce14…`；main 含 `fork/user_session.py` |
+| 6 | 装后核对 `installed.json` == `pip show` == 包内 wheel、`chart` 不变 | ✅ | 临时 prefix+data_dir 实装：`0.1.0`/`0.1.1`/`chart 0.2.0`（local，entry 不变），无 `0.1.2`，二次安装幂等 |
+
+- 复测（隔离 worktree @ `94fac7427`）：`extras-installer.test.sh` 7/0、`delivery.test.sh` 36/0；`install-stack.test.sh` 344/0（在 `676816679` 跑，两 head 间生产/测试代码 `git diff` 为空）
+- 过程留档：开工时票面 head `676816679` 的交付口径（共享 checkout `packaging/build/`）外层包已被改名 `*.rejected-stale-main`、其 `main/` 主包为 12-07/12-20 旧构建（无 `fork/user_session.py`）而文档称「本轮重建包含」→ 旧口径下 #5 不成立；dev 已在新 head 纠偏，按新 head 判 6/6
+- 证据：`~/.orca/bots/qa-butler/evidence/qa-usi06-676816679/`（SUMMARY.md / new-head-delivery-verify.log / delivery-sums.log / delivery-vs-head.log / outer-tar-members.log / extras-tar-verify.log / post-install-check.log / cp-hardcoded-0.1.2.log / install-stack-head.log / stale-main-finding.log / pr-28-state.log）
+
+**遗留风险：**
+- `packaging/build/nanobot-delivery-v0.4.2/` 仍留旧主包（`98e8d4e1…`/`f8f5d41e…`）+ `*.rejected-stale-main` 整包，目录名与交付目录同名，按其刷新会再次回退（建议改名/删除）
+- `delivery.test.sh` 未断言「docs 表内三 sha == `main/SHA256SUMS`」，把主包行换回 stale 值仍 36/0
+- `wheel_version()` 未运行时比对 wheel `METADATA`（票面 Out of Scope，实测一致）；本机 node 在 `~/.local/bin` 不在安装器最小 PATH；重装刷新 `installed_at`；仓库无 CI
 
 ## Worker Report
 
