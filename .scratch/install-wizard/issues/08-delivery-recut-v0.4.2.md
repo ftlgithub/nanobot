@@ -16,8 +16,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-delivery-recut-v0.4.2
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** #32 https://github.com/ftlgithub/nanobot/pull/32
@@ -91,6 +91,24 @@
 - 分支与 MR：`feat/08-delivery-recut-v0.4.2` → PR #32（base `sync/v0.4.2`）；仓库侧唯一改动是 `packaging/docs/语音交付说明.md` 的一行 sha。
 - 第二阶段（964 + Kylin）由 qa 执行；dev 未 ssh 真机、未动 964。
 - 2026-12-23 MONITOR 收口：补报的九行 `report-classify` `class=done route=close`、`report-check` rc=0，按 `done` 收口；dev 侧复核新外层包 `f90b7e67…` 与同名 `.sha256` 一致（8,858,756,034 B）、`voice/dct-nanobot.zip` 实测 `b2690dad…`、两个 `.prev-*` 均保留；item 143（等 owner 授权按 done 收口）因补报到位已消解。评审/合并注意：本票票面只以 `sync/v0.4.2` 为准（PR 分支上的票面改动已撤回，避免与收口提交撞车），分支净改动仅 `packaging/docs/语音交付说明.md` 一行 sha。
+
+## 交接（review → qa）
+
+- 阶段：review → qa（第一阶段交付包 R3 评审通过，交 QA 执行第二阶段 964 + Kylin 真机复验；review 侧不合并）
+- MR：GitHub PR #32，head `c0487a35f` / base `sync/v0.4.2`；仓库侧唯一有效改动 `packaging/docs/语音交付说明.md:11` 的 zip sha `9b2b4ba1…` → `b2690dad…`（PR 分支票面旧版按 `scratch-ticket` 取 main 版，由 merge-butler 归一）
+- 结论：首评 **APPROVE（建议）**，第一阶段 9/9 验收通过；GitHub review `6476130838`（COMMENTED @ head，0 inline/0 未解决线程），无 CI、MERGEABLE/CLEAN、`review-gate.sh` pass
+- 独立复核：`build-delivery.sh --check` 顶层 35 / main 3 / voice 3；`voice/dct-nanobot.zip` 实测 `b2690dad…` / 102,639,334 B / 121 条目、`user_id=`=1，与 chrome-extension 04 交接及 `dct-nanobot/dist/dct-nanobot.zip` 逐字节一致；外层包 `f90b7e67…` / 8,858,756,034 B / 45 条目，`.sha256` OK、两版 `.prev-*` 保留；隔离 worktree `delivery.test.sh` 40/0
+- 遗留不阻塞：`delivery.test.sh` 未钉住语音说明中的 zip sha（反证改回旧值仍 40/0，靠 `--check` 顶层文档哈希 + 三方比对兜底）；票面第 33 行「不含外层目录名」与实际 45 条目自 `nanobot-delivery-v0.4.2/` 起相左，以 dev 交接第 89 行为准
+- QA: full（第二阶段含 964 更新与 Kylin 真机卸载/扩展 zip 复验）
+
+## Review Digest
+- 改动面：仓库侧 1 文件 +1/−1（`packaging/docs/语音交付说明.md:11`）+ 票面旧版 1 文件 +33/−10；PR #32 head `c0487a35f` / base `sync/v0.4.2`
+- 风险点：仅文档 sha 一行入仓，交付目录/外层包在仓外，需 QA 按新 sha 替换 Kylin 与送测单 964
+- 证据：`--check` 35/3/3、zip `b2690dad…` 三方一致、外层 `f90b7e67…` 45 条目、隔离 worktree `delivery.test.sh` 40/0、0 未解决线程
+- 建议先测：Kylin 临时实例「停网关后卸载 rc=0」与「端口占住卸载非零保留目录」两侧；`voice/dct-nanobot.zip` 静态 `user_id=` 与 sha
+- 已知未覆盖：`delivery.test.sh` 无语音说明 zip sha 断言；第二阶段真机操作不在 PR 内
+- 建议结论：APPROVE（建议），GitHub PR #32 review `6476130838`
+- QA 建议：full（第二阶段含 964 + Kylin 真机卸载复验）
 
 ## Worker Report
 
