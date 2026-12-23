@@ -29,6 +29,7 @@ gw_port_busy() { # 0 while this stack's gateway holds the port; unreadable owner
   port_owned_by_gateway "$1"
 }
 gw_ports_busy() { gw_port_busy "$GW_PORT" || gw_port_busy "$WS_PORT"; }
+gw_ports_taken() { port_in_use "$GW_PORT" || port_in_use "$WS_PORT"; }
 
 gw_terminate() { # signal only this pid: the CLI's group signal would hit our own group
   local i
@@ -61,9 +62,12 @@ gw_stop_attempts() {
   remove_unit "$name"
   pid="$(port_pid "$GW_PORT")"
   if [ -n "$pid" ] && [ "$(ps -p "$pid" -o pgid= 2>/dev/null | tr -d ' ')" = "$(ps -p $$ -o pgid= 2>/dev/null | tr -d ' ')" ]; then
-    say "停止网关：与卸载脚本同进程组，只向 pid ${pid} 发 SIGTERM"
-    gw_terminate "$pid" || true
-    return 0
+    if gw_pid_is_ours "$pid"; then
+      say "停止网关：与卸载脚本同进程组，只向 pid ${pid} 发 SIGTERM"
+      gw_terminate "$pid" || true
+      return 0
+    fi
+    say "端口 ${GW_PORT} 的 pid ${pid} 不属于本实例，未发送信号：$(gw_cmdline "$pid")"
   fi
   if [ -x "$PREFIX/bin/nanobot" ]; then
     say "停止网关：$PREFIX/bin/nanobot gateway stop"
@@ -98,7 +102,7 @@ stop_gateway() {
   local i
   gw_stop_attempts || return 1
   for ((i = 0; i < 8; i++)); do
-    gw_ports_busy || { say "网关端口已释放（${GW_PORT}/${WS_PORT}）"; return 0; }
+    gw_ports_taken || { say "网关端口已释放（${GW_PORT}/${WS_PORT}）"; return 0; }
     sleep 0.5
   done
   gw_stop_failure

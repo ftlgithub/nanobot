@@ -314,6 +314,26 @@ run_wiz() { # run_wiz <args...>
   echo "$rc"
 }
 
+# A sibling directory of symlinks to this packaging tree, minus one file, so a
+# case can exercise a delivery that lacks a module without touching the repo.
+shim_packaging() { # shim_packaging <dir> <omit-file-name>
+  local d="$1" omit="$2" f
+  mkdir -p "$d"
+  for f in "$REPO"/packaging/*; do
+    [ -e "$f" ] || continue
+    [ "$(basename "$f")" = "$omit" ] && continue
+    ln -s "$f" "$d/$(basename "$f")"
+  done
+}
+
+run_shim_wiz() { # run_shim_wiz <shim dir> <args...>
+  local d="$1"; shift
+  ( cd "$DLV" && bash "$d/install-stack.sh" "$@" < /dev/null > "$OUT" 2>&1 )
+  local rc=$?
+  echo "$rc" > "$CASE/rc"
+  echo "$rc"
+}
+
 run_driver() {
   ( cd "$DLV" && bash "$WIZ" "$@" < /dev/null > "$OUT" 2> "$CASE/err" )
   local rc=$?
@@ -641,6 +661,17 @@ check "same group uninstall exits 0" '[ "$(run_wiz --uninstall --yes --purge --p
 check "same group signals the pid only" 'grep -q "同进程组，只向 pid $GW_PID" "$OUT" && proc_gone "$GW_PID"'
 check "same group uninstall deleted both dirs" '[ ! -d "$CASE/prefix" ] && [ ! -d "$CASE/data" ]'
 
+# 14c3. a foreign listener in the uninstaller's own process group is never signalled
+reset_case uninstall-foreign-same-group
+check "foreign same group case install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --report-dir "$CASE/report")" = 0 ]'
+fake_gateway_in_group "other-daemon-unrelated --port 18790"
+printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("other-daemon-unrelated",pid=%s,fd=3))\n' "$GW_PID" > "$CASE/ss.txt"
+export FAKE_SS_FILE="$CASE/ss.txt" FAKE_GW_STOP=noop
+check "foreign same group uninstall exits 1" '[ "$(run_wiz --uninstall --yes --purge --purge-data --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ]'
+check "foreign same group process survives" '! proc_gone "$GW_PID"'
+check "foreign same group keeps program and data" '[ -d "$CASE/prefix" ] && [ -d "$CASE/data" ]'
+check "foreign same group reports foreign pid" 'grep -q "pid $GW_PID 不属于本实例，未发送信号" "$OUT"'
+
 # 14d. --purge never deletes while this stack's gateway still holds the ports
 reset_case purge-gateway-busy
 mkdir -p "$CASE/tts"; export TTS_DIR="$CASE/tts"
@@ -649,6 +680,18 @@ printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("nanobot-gateway",pid=%s,fd
 export FAKE_SS_FILE="$CASE/ss.txt"
 check "busy purge exits 1" '[ "$(run_wiz --uninstall --yes --keep gateway --purge --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ]'
 check "busy purge skipped deletion" 'grep -q "跳过删除" "$OUT" && [ -d "$CASE/tts" ]'
+
+# 14e. the sourced stop chain is missing: uninstall refuses to delete anything
+reset_case uninstall-missing-stop-module
+check "missing module case install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --report-dir "$CASE/report")" = 0 ]'
+fake_gateway "python -m nanobot gateway --foreground --port 18790 --workspace $CASE/data/workspace --config $CASE/data/config.json"
+printf 'LISTEN 0 100 0.0.0.0:18790 0.0.0.0:* users:(("nanobot-gateway",pid=%s,fd=3))\n' "$GW_PID" > "$CASE/ss.txt"
+export FAKE_SS_FILE="$CASE/ss.txt"
+shim_packaging "$CASE/wiz" install-stack-gateway-stop.sh
+check "missing module uninstall exits 1" '[ "$(run_shim_wiz "$CASE/wiz" --uninstall --yes --purge --purge-data --prefix "$CASE/prefix" --data-dir "$CASE/data")" = 1 ]'
+check "missing module keeps program and data" '[ -d "$CASE/prefix" ] && [ -d "$CASE/data" ] && [ -f "$CASE/data/config.json" ]'
+check "missing module deletes nothing" '! grep -q "已删除 程序目录" "$OUT" && ! grep -q "已删除 数据目录" "$OUT"'
+check "missing module says why it stopped" 'grep -q "缺少网关停止模块" "$OUT"'
 
 # 15. detection text: env_report is one renderer over the detection item model
 reset_case detect

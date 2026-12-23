@@ -10,7 +10,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -f "$SCRIPT_DIR/install-stack-model-ui.sh" ]; then . "$SCRIPT_DIR/install-stack-model-ui.sh"
 else screen_model() { selected main && ui_msgbox "模型配置不可用" "缺少 install-stack-model-ui.sh，已跳过模型配置。"; return 0; }; model_plan_item() { printf '%s' '模型：未配置模型'; }; fi
-[ -f "$SCRIPT_DIR/install-stack-gateway-stop.sh" ] && . "$SCRIPT_DIR/install-stack-gateway-stop.sh"
+if [ -f "$SCRIPT_DIR/install-stack-gateway-stop.sh" ]; then . "$SCRIPT_DIR/install-stack-gateway-stop.sh"
+else gw_ports_busy() { return 0; }; stop_gateway() { printf 'install-stack: 缺少网关停止模块 install-stack-gateway-stop.sh，无法确认网关已停止；已中止卸载，未删除任何文件\n' >&2; return 1; }; fi
 
 WIZARD_VERSION="0.1.0"
 EXIT_OK=0
@@ -1737,7 +1738,7 @@ uninstall_one() {
 
 purge_files() {
   local c rc=0
-  if gw_ports_busy; then say "网关仍占用端口 ${GW_PORT}/${WS_PORT}，跳过删除（所有目录保持原样）"; return 1; fi
+  if ! declare -F gw_ports_taken >/dev/null || gw_ports_taken; then say "网关仍占用端口 ${GW_PORT}/${WS_PORT}，跳过删除（所有目录保持原样）"; return 1; fi
   for c in $UNINSTALL_PURGE; do
     case "$c" in
       gateway)
