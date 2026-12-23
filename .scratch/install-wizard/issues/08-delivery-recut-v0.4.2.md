@@ -91,6 +91,17 @@
 - 第二阶段（964 + Kylin）由 qa 执行；dev 未 ssh 真机、未动 964。
 - 2026-12-23 MONITOR 收口：补报的九行 `report-classify` `class=done route=close`、`report-check` rc=0，按 `done` 收口；dev 侧复核新外层包 `f90b7e67…` 与同名 `.sha256` 一致（8,858,756,034 B）、`voice/dct-nanobot.zip` 实测 `b2690dad…`、两个 `.prev-*` 均保留；item 143（等 owner 授权按 done 收口）因补报到位已消解。评审/合并注意：本票票面只以 `sync/v0.4.2` 为准（PR 分支上的票面改动已撤回，避免与收口提交撞车），分支净改动仅 `packaging/docs/语音交付说明.md` 一行 sha。
 
+### dev 返工 #1 收口（2026-12-23，qa FAIL P1 归属判定）
+
+- 阶段：qa → dev 返工 #1 → review（P1 修复完成，交 review 增量复评；第二阶段真机复验仍归 qa）
+- MR：GitHub PR #32 head `ffcc39b4e` / base `sync/v0.4.2`，OPEN / MERGEABLE / CLEAN、0 未解决线程；净改动 8 文件 +143/−64（`install-stack-gateway-stop.sh`、`install-stack.sh`、`install-stack-driver.sh`、`install-stack.test.sh` + 4 份文档），票面文件已回退 base 版、diff 无 `.scratch`（分支按票面要求 rebase，与远端旧历史分叉，已 `--force-with-lease` 推送并锁定旧 head `c0487a35f`）
+- 修复点：`install-stack-gateway-stop.sh` 新增 `instance_owns_path` / `pm2_app_owned`（路径必须落在本实例 `${PREFIX}/` 下；`PREFIX=/` 或判不明一律视为不属于本栈），`uninstall_one` 的 `tts`/`stt` 与 `purge_files` 的 TTS/STT 目录都先判归属，非本栈打印「不属于本栈，保留」并整体 `rc=0`
+- 回归：`install-stack.test.sh` 400/0（基线 385，新增 11a/11b/11c/11d 共 15 条：宿主 TTS 保留且 pm2 未 delete、本栈 TTS 照删、宿主 STT 保留、driver purge 计划不列宿主目录）；`delivery.test.sh` 40/0；`build-delivery.sh --check` 顶层 35 / main 3 / voice 3
+- 交付物 R4：外层包 `140f9cd8…`、8,858,756,181 B、45 条目、`tar -tzf` 断言 `._*` 条目 0、同名 `.sha256` 自检 OK；R3 `f90b7e67…`（8,858,756,034 B）改名 `.prev-20261223-3` 保留，R2/R1 两份 `.prev-*` 不动；`main/` 三包 `ac6af7ca…`/`11caa234…`/`1c46ce14…` 与 `voice/` 的 TTS `3bb77712…`、ASR `a7f4b417…`、扩展 zip `b2690dad…` 全部未变
+- 行为变化（已写入《测试验收指南》《交付说明》《INSTALL-STACK》）：TTS/STT 装在 `--prefix` 之外（含 `init_defaults` 默认的 `/opt/nanobot-tts-…`）时卸载一律保留——即票面要求的 fail-closed；`--keep tts` 且 TTS 在 prefix 内时 `purge gateway` 会连带删 prefix，属既有语义未改；systemd 单元仍按名称处理（票面只点名 PM2 应用与目录）
+- 复验建议（qa）：仍需按上一轮 P1 场景复跑——临时实例（`main` 即可）→ `--uninstall`（不带 `--keep`）→ 断言宿主 `nanobot-tts` 仍在、8081 健康、19 个既有 PM2 应用与 `dump.pm2` 不变；再跑 `--keep tts` 对照；额外可加一条 prefix 内 TTS 的正向用例（本栈 TTS 照删）
+- 遗留：第二阶段「不回归与红线」「送测单 964」仍未勾，qa 复验后回填；964 待 owner 登录禅道（`cd.dacentsoft.com:1443`）补描述，新 sha 为 R4 `140f9cd8…` / 8,858,756,181 B
+
 ## 交接（review → qa）
 
 - 阶段：review → qa（第一阶段交付包 R3 评审通过，交 QA 执行第二阶段 964 + Kylin 真机复验；review 侧不合并）
@@ -151,6 +162,6 @@
 
 ## Worker Report
 
-tests: delivery.test.sh 40/0；install-stack.test.sh 385/0；extras-installer.test.sh 7/0；model-e2e.test.sh 49/0（1 skip，缺 `NANOBOT_E2E_PYTHON`）；`build-delivery.sh --check` 顶层 35 / main 3 / voice 3 全通过
-tdd: 红→绿按票面 seam：刷新前 `build-delivery.sh --check` 报「缺少必需文件：install-stack-gateway-stop.sh」、旧 `语音交付说明.md` 的 zip sha `9b2b4ba1…` 与新 zip `b2690dad…` 不符；改后 `--check` 顶层 35/main 3/voice 3 通过，文档 sha == `voice/SHA256SUMS` == zip 实测，`delivery.test.sh` 40/40
-design-delta: n/a（票面 `**Design:**` 为 n/a）
+tests: bash packaging/tests/install-stack.test.sh -> PASS=400 FAIL=0（基线 385，新增 11a/11b/11c/11d 共 15 条）；bash packaging/tests/delivery.test.sh -> PASS=40 FAIL=0；bash packaging/build-delivery.sh --check --out /Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2 -> OK（顶层 35 / main 3 / voice 3）
+tdd: 入口 packaging/tests/install-stack.test.sh；先加 11a/11b/11c 后运行得 FAIL host tts preserve message / host tts app not deleted / host tts dir kept / host stt 同三条（宿主 tts 与 stt 被删、目录被 purge、无保留文案），修复后全绿；最终 400/0，install-stack.sh 行数守卫 1998 <= 2000
+design-delta: n/a（票面 Design 为 n/a）
