@@ -18,12 +18,12 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://github.com/ftlgithub/nanobot/pull/27
 
-- [ ] 重建后的 `main/` 离线包（linux-x64、macos-arm64、extras）包含网关会话隔离修复，安装后已启动网关具备 `/api/sessions?user_id=` 过滤、`new_chat.user_id` 关联、删除清理、fork 继承与启动 GC。
-- [ ] 交付目录经 `build-delivery.sh` 刷新脚本/WebUI/文档，顶层与 `main/`/`voice/` 的 `SHA256SUMS` 校验全部通过；`main/` 离线包为新构建产物。
-- [ ] 交付说明/测试验收指南包含会话隔离验收步骤：两个不同 user_id 连同一网关互不可见、删除后映射清理、不带 user_id 的 WebUI 仍正常、旧映射文件迁移提示。
-- [ ] 交付包冒烟：安装后启动网关，用两个 user_id 各建会话并验证列表隔离；记录版本号与新校验和。
+- [x] 重建后的 `main/` 离线包（linux-x64、macos-arm64、extras）包含网关会话隔离修复，安装后已启动网关具备 `/api/sessions?user_id=` 过滤、`new_chat.user_id` 关联、删除清理、fork 继承与启动 GC。
+- [x] 交付目录经 `build-delivery.sh` 刷新脚本/WebUI/文档，顶层与 `main/`/`voice/` 的 `SHA256SUMS` 校验全部通过；`main/` 离线包为新构建产物。
+- [x] 交付说明/测试验收指南包含会话隔离验收步骤：两个不同 user_id 连同一网关互不可见、删除后映射清理、不带 user_id 的 WebUI 仍正常、旧映射文件迁移提示。
+- [x] 交付包冒烟：安装后启动网关，用两个 user_id 各建会话并验证列表隔离；记录版本号与新校验和。
 
 **Part of:** `.scratch/user-session-isolation/spec.md`
 
@@ -36,3 +36,17 @@
 
 - 离线包构建耗时且产物体积大；`build-delivery.sh` 默认保留既有 `main/`，必须先重建 `main/` 再组装，否则交付包仍带旧网关代码。
 - 本票的 hold 已于 2026-12-23 由 owner 解除（批准发布）；产物构建与推送按本票发布节奏执行，仍不得在未获发布指令时自行领取。
+
+## 交接
+- 阶段：dev → review
+- MR：https://github.com/ftlgithub/nanobot/pull/27（head `4324ba645`，base `sync/v0.4.2`）；OPEN / MERGEABLE / CLEAN，review threads 0，改动 4 文件（`packaging/docs/交付说明.md`、`packaging/docs/测试交付说明.md`、`packaging/docs/测试验收指南.zh-CN.md`、`packaging/tests/delivery.test.sh`），无 CI
+- 产物（gitignored，未进 MR，留在 worktree）：`/Users/ftl/orca/workspaces/nanobot/05-delivery-repack/packaging/build/nanobot-delivery-v0.4.2`（8.3G）；`main/` linux-x64 213MB `ac6af7ca…`、macos-arm64 101MB `11caa234…`、extras 6.0MB `07369978…`；校验 `SHA256SUMS` 顶层 34 项、`main/` 3 项、`voice/` 3 项全通。交付去向（QA 构建区/外层 tar.gz）待 owner 给目标路径
+- 冒烟证据：装后真实 macOS 网关双 `user_id` 建会话、列表隔离、删除清理、无 `user_id` 全量均通过；3 个包内 wheel 均含 `filter_sessions`/`associate`/`get_owner`/`prune_user_session_map`（旧交付包为 0）
+- 遗留风险：本机内部资产源 `cli-anything-asset-historical-data` 为 0.1.1，而 `packaging/extras/installer.py` 的 `installed.json` 元数据仍写 0.1.2（按 wheel glob 安装、功能不受影响，但 `pip show` 与元数据版本不一致；该文件在本票模块外，未改）
+- 证据：worker 回报（install-stack 344/0、delivery 36/0、`build-delivery.sh --check` OK）
+
+## Worker Report
+
+tests: `bash packaging/tests/install-stack.test.sh` PASS=344 FAIL=0；`bash packaging/tests/delivery.test.sh` PASS=36 FAIL=0；`packaging/build-delivery.sh --check` OK（顶层 34、main/ 3、voice/ 3）
+tdd: `packaging/tests/delivery.test.sh` 新增 3 条文档断言，先红 PASS=33 FAIL=3（缺会话隔离步骤/旧映射迁移/交付说明摘要），补 docs 后绿 PASS=36 FAIL=0；安装后冒烟走已装 macOS 包：`/health` 200、双 `user_id` `new_chat` 写映射、`session.delete` 清映射，另有 17 项进程内检查（列表隔离/无 user_id 全量/临时会话/fork 继承/启动 GC）全过
+design-delta: n/a
