@@ -16,8 +16,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/08-delivery-recut-v0.4.2
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** #32 https://github.com/ftlgithub/nanobot/pull/32
@@ -152,13 +152,24 @@
 **遗留风险：** 红线未过（见 P1）；964 待 owner 登录后补；Kylin `/opt/nanobot-tts-…`、`/opt/nanobot-asr-…` 早在 14:14（早于本班）已被改名成 `*.prev-20261223`，ASR 当时也未在运行
 
 ## Review Digest
-- 改动面：仓库侧 1 文件 +1/−1（`packaging/docs/语音交付说明.md:11`）+ 票面旧版 1 文件 +33/−10；PR #32 head `c0487a35f` / base `sync/v0.4.2`
-- 风险点：仅文档 sha 一行入仓，交付目录/外层包在仓外，需 QA 按新 sha 替换 Kylin 与送测单 964
-- 证据：`--check` 35/3/3、zip `b2690dad…` 三方一致、外层 `f90b7e67…` 45 条目、隔离 worktree `delivery.test.sh` 40/0、0 未解决线程
-- 建议先测：Kylin 临时实例「停网关后卸载 rc=0」与「端口占住卸载非零保留目录」两侧；`voice/dct-nanobot.zip` 静态 `user_id=` 与 sha
-- 已知未覆盖：`delivery.test.sh` 无语音说明 zip sha 断言；第二阶段真机操作不在 PR 内
-- 建议结论：APPROVE（建议），GitHub PR #32 review `6476130838`
+- 改动面：8 文件 +143/−64（非测试 7 文件 +29/−16）；PR #32 head `ffcc39b4e` / base `sync/v0.4.2`，diff 无票面文件
+- 风险点：QA P1「临时实例卸载删宿主 `nanobot-tts`」已按 `${PREFIX}/` 归属 fail-closed 修复；`PREFIX=/` 与相对路径同样 fail-closed，systemd 单元仍按名称
+- 证据：`install-stack-gateway-stop.sh:16` `instance_owns_path`/`pm2_app_owned`，`install-stack.sh:1676/1731/1753`、`install-stack-driver.sh:231-232`；隔离 worktree `install-stack.test.sh` 400/0、`delivery.test.sh` 40/0；反证改 `instance_owns_path` 返回 0 → 383/17（8 条 P1 断言全红），还原 400/0
+- 交付物 R4 `--check` 顶层 35 / main 3 / voice 3；外层 `140f9cd8…` / 8,858,756,181 B / 45 条目无 `._*`；zip `b2690dad…` / `user_id=`=1；3 个安装脚本与 head 逐字节一致；0 未解决线程、无 CI、MERGEABLE/CLEAN
+- 建议先测：Kylin 临时实例 `--uninstall`（不带 `--keep`）→ 宿主 `nanobot-tts`/8081/19 PM2/`dump.pm2` 不变 + `--keep tts` 对照；`--purge` 宿主 TTS 目录保留
+- 已知未覆盖：systemd 同名单元归属、`PREFIX=/` 与相对前缀卸载、送测单 964（待 owner 登录禅道）
+- 建议结论：APPROVE（建议），GitHub PR #32 review `6477370293` @ `ffcc39b4e`
 - QA 建议：full（第二阶段含 964 + Kylin 真机卸载复验）
+
+## 交接（review → qa）
+
+- 阶段：review → qa（dev 返工 #1 的 P1 归属修复复评通过，交 QA 按复验建议重跑第二阶段；review 侧不合并）
+- MR：GitHub PR #32 head `ffcc39b4e` / base `sync/v0.4.2`，OPEN / MERGEABLE / CLEAN、0 未解决线程、无 CI
+- 结论：增量复评 **APPROVE（建议）**，无 Blocker；GitHub review `6477370293`（COMMENTED @ `ffcc39b4e`，0 inline）
+- 独立复核：隔离 worktree `install-stack.test.sh` 400/0、`delivery.test.sh` 40/0；反证仅 `instance_owns_path` 末行 `return 1`→`return 0` 得 383/17（11a/11b/11c/11d 中 8 条 P1 断言全红）、还原复绿；`build-delivery.sh --check` 35/3/3；R4 外层 `140f9cd8…` / 8,858,756,181 B / 45 条目、无 `._*`、`.sha256` OK，三份 `.prev-*` 保留；`voice/dct-nanobot.zip` `b2690dad…` / 102,639,334 B / `user_id=`=1；交付目录 3 脚本与 head 逐字节一致，`install-stack.sh` 1998 行
+- 不阻塞小问题：`PREFIX=/` 与相对路径 fail-closed（刻意保守）；`remove_unit` 仍按单元名（票面只点名 PM2 应用与目录）
+- 复验建议（qa）：临时实例（`main` 即可）→ `--uninstall`（不带 `--keep`）→ 断言宿主 `nanobot-tts` 仍在、8081 健康、19 个既有 PM2 应用与 `dump.pm2` 不变；再跑 `--keep tts` 对照；可加 prefix 内 TTS 正向用例（本栈 TTS 照删）；送测单 964 待 owner 登录禅道补描述（新 sha R4 `140f9cd8…` / 8,858,756,181 B）
+- QA: full
 
 ## Worker Report
 
