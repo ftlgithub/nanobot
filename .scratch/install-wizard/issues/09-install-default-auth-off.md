@@ -18,7 +18,7 @@
 **Status:** ready-to-merge
 **Assignee:** @me
 
-**MR:** https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/5
+**MR:** https://github.com/ftlgithub/nanobot/pull/33
 
 ## 默认值口径（本票要实现的语义，不要自行放宽或收紧）
 
