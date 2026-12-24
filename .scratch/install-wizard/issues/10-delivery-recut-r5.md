@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/10-delivery-recut-r5
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** n/a（本票无 repo 改动：交付物是 repo 外的交付目录与外层包，见 `## 交接` 第一阶段）
@@ -60,7 +60,7 @@
 
 ## 交接
 
-- 阶段：qa → merge
+- 阶段：merge → done（纯产物票 MR n/a，按 owner 拍板 QA PASS 直接收口）
 - 结论：PASS_WITH_RISK（full）；本票 repo 零 diff（MR `n/a`），交付物为 R5（外层 `fa6fa0ff…` / 8,858,759,926 B / 46 条目），两阶段全部验收项通过
 - 由来：owner 2026-12-24 在 chief item 147 选 A——09 `done` 后立即重出（R5）并更新 Kylin 与送测单 964。
 - 轮次：12-24 第 5 版（R1 `ddef62b6…`、R2 `02b904d3…`、R3 `f90b7e67…`、R4 `140f9cd8…`、R5 本票）；所有历史包与 `.prev-*` 都在 `/Users/ftl/.qa-nanobot-imc06-build/` 与 Kylin 上保留。
@@ -140,3 +140,7 @@ design-delta: n/a（票面 Design 为 n/a）
 - 探针自身两个口径 bug（marker 计数重复 echo、幂等重跑误断言必须重启）已在第二轮修正，非产品缺陷；为拿干净序列，临时实例做过一次「卸载 → 全新安装 → `--lan off` → 卸载」完整循环。
 
 **遗留风险：** 无阻塞项。回滚：Kylin 与本地均为 `mv <三件>{.prev-20261224-r4,}`；R4/R3/R2/R1 的 `.prev-*` 全部保留，清理待 owner 拍板。
+
+## Outcome
+
+MR n/a（纯产物票，无源码/脚本改动、分支 feat/10-delivery-recut-r5 相对 sync/v0.4.2 零 diff、产物在 repo 外）。按 owner 2026-12-23 拍板（纯产物票不必等 MR，按 QA PASS 直接收口）置 done。交付物 R5：外层 /Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2.tar.gz，sha256 fa6fa0ffb8c8200f65489cdc2646d3468f95c81f6d7756d7d74a4fb30f674c66 / 8,858,759,926 B / 46 条目；交付目录三级 SHA256SUMS 36/3/3，main 三包 + TTS/ASR + 扩展 zip b2690dad… 与 R4 逐字一致。QA Evidence（full，13/13 PASS_WITH_RISK，无阻塞项）：送测单 964 描述已更新，Kylin 已换 R5，真机验证「装完即用」（外部机器 bootstrap 200 + WS 可用）、「--lan off 收回」（403）、「卸载不回归」（PM2 20/20、dump.pm2 47668735… 同基线）；回滚方法与证据路径见 ## 交接。
