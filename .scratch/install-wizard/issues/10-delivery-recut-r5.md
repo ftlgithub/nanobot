@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/10-delivery-recut-r5
 
-> 🟡
-**Status:** in-progress
+> 🟣
+**Status:** in-review
 **Assignee:** @me
 
 **MR:** n/a（本票无 repo 改动：交付物是 repo 外的交付目录与外层包，见 `## 交接` 第一阶段）
