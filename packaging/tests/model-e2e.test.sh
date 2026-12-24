@@ -194,7 +194,7 @@ copy_delivery() {
   if [ -n "$DELIVERY_SRC" ]; then
     local src="$DELIVERY_SRC"
     cp "$src/install-stack.sh" "$src/install-stack-driver.sh" "$src/install-stack-model-ui.sh" \
-       "$src/install-stack-gateway-stop.sh" "$src/uninstall-stack.sh" "$DLV/"
+       "$src/install-stack-gateway-stop.sh" "$src/install-stack-config.sh" "$src/uninstall-stack.sh" "$DLV/"
     cp "$src/webui/start-installer-webui.sh" "$DLV/"
     mkdir -p "$DLV/webui" "$DLV/voice"
     cp -R "$src/webui/app" "$src/webui/server" "$DLV/webui/"
@@ -205,7 +205,7 @@ copy_delivery() {
   else
     local src="$REPO/packaging"
     cp "$src/install-stack.sh" "$src/install-stack-driver.sh" "$src/install-stack-model-ui.sh" \
-       "$src/install-stack-gateway-stop.sh" "$src/uninstall-stack.sh" "$DLV/"
+       "$src/install-stack-gateway-stop.sh" "$src/install-stack-config.sh" "$src/uninstall-stack.sh" "$DLV/"
     cp "$src/webui/start-installer-webui.sh" "$DLV/"
     mkdir -p "$DLV/webui" "$DLV/voice"
     cp -R "$src/webui/app" "$src/webui/server" "$DLV/webui/"
@@ -250,6 +250,9 @@ for f in nanobot python python3; do
   printf '#!/bin/bash\nexit 0\n' > "$P/python/bin/$f"
   chmod +x "$P/python/bin/$f"
 done
+mkdir -p "$P/python/lib/python3.12/site-packages/nanobot/webui"
+echo 'def is_local_browser_request(connection, headers):' > "$P/python/lib/python3.12/site-packages/nanobot/webui/http_utils.py"
+echo '    return False' >> "$P/python/lib/python3.12/site-packages/nanobot/webui/http_utils.py"
 echo "stub main installed"
 EOS
   chmod +x "$src/install.sh"
@@ -646,7 +649,7 @@ flow_expr "A: install task succeeded" "$CASE/flow.json" 'f["task"]["status"]=="s
 flow_expr "A: result page shows chosen provider/model" "$CASE/flow.json" 'f["state"]["screen"]=="result" and f["task"]["result"]["model"]=={"configured":True,"provider":"custom-127-0-0-1","preset":"qwen3-32b","model":"qwen3-32b","api_base":"'"$MODEL_URL"'","config_path":"'"$CASE/data/config.json"'"}'
 flow_expr "A: markdown report shows model" "$CASE/flow.json" 'f["report"]["status"]==200 and "provider：custom-127-0-0-1" in f["report"]["body"] and "model：qwen3-32b" in f["report"]["body"] and "apiBase：'"$MODEL_URL"'" in f["report"]["body"]'
 check_json "A: config wrote providers/presets/defaults" "$CASE/data/config.json" 'd["providers"]["custom-127-0-0-1"]["apiBase"]=="'"$MODEL_URL"'" and d["providers"]["custom-127-0-0-1"]["apiKey"]=="'"$SECRET"'" and d["providers"]["custom-127-0-0-1"]["api"]["preferredApi"]=="chat_completions" and d["modelPresets"]["qwen3-32b"]=={"model":"qwen3-32b","provider":"custom-127-0-0-1"} and d["agents"]["defaults"]["modelPreset"]=="qwen3-32b" and d["agents"]["defaults"]["model"]=="qwen3-32b" and d["agents"]["defaults"]["provider"]=="custom-127-0-0-1"'
-check_json "A: existing gateway/websocket/transcription/mcp fields kept" "$CASE/data/config.json" 'd["gateway"]["port"]==18831 and d["gateway"]["restartMode"]=="auto" and d["channels"]["websocket"]=={"enabled":True,"host":"127.0.0.1","port":18832} and d["transcription"]["provider"]=="local-whisper" and d["transcription"]["model"]=="whisper-medium" and d["tools"]["mcpServers"]["seed"]=={"command":"stub-mcp"} and d["tools"]["restrictToWorkspace"] is True and d["agents"]["defaults"]["temperature"]==0.2'
+check_json "A: existing gateway/websocket/transcription/mcp fields kept" "$CASE/data/config.json" 'd["gateway"]["port"]==18831 and d["gateway"]["restartMode"]=="auto" and d["channels"]["websocket"]=={"enabled":True,"host":"127.0.0.1","port":18832,"websocketRequiresToken":False} and d["transcription"]["provider"]=="local-whisper" and d["transcription"]["model"]=="whisper-medium" and d["tools"]["mcpServers"]["seed"]=={"command":"stub-mcp"} and d["tools"]["restrictToWorkspace"] is True and d["agents"]["defaults"]["temperature"]==0.2'
 check_json "A: extras config merged after model step" "$CASE/data/config.json" 'd["tools"]["mcpServers"]["nanobot-extras"]["args"][0].endswith("/bin/extras_mcp.py") and "modelPresets" in d'
 check "A: extras installed marker" '[ -f "$CASE/data/cli-apps/installed.json" ]'
 check "A: gateway started with the target config" '[ -f "$CASE/gw.running" ] && [ "$(cat "$CASE/gw.config")" = "$CASE/data/config.json" ] && grep -q "gateway --background" "$FAKE_NANOBOT_LOG"'

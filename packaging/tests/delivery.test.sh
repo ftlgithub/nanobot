@@ -164,7 +164,7 @@ build_rc=$?
 check "build-delivery exits 0" '[ "$build_rc" = 0 ]'
 
 check "root launcher, driver and uninstaller present" \
-  'for f in start-installer-webui.sh install-stack-driver.sh install-stack.sh uninstall-stack.sh; do [ -f "$OUT/$f" ] || exit 1; done'
+  'for f in start-installer-webui.sh install-stack-driver.sh install-stack.sh install-stack-config.sh uninstall-stack.sh; do [ -f "$OUT/$f" ] || exit 1; done'
 check "webui runtime assets and server present" \
   'for f in webui/start-installer-webui.sh webui/app/index.html webui/app/app.js webui/app/state.js webui/app/styles.css webui/server/__main__.py webui/server/http.py webui/server/auth.py webui/server/state.py webui/server/task.py; do [ -f "$OUT/$f" ] || exit 1; done'
 check "runtime files are executable where expected" \
@@ -203,6 +203,8 @@ check "acceptance guide documents legacy map migration on first start" \
   'grep -Fq "user_session_map.json" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "旧映射" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "只导入一次" "$OUT/测试验收指南.zh-CN.md"'
 check "delivery note summarizes user session isolation" \
   'grep -Fq "会话隔离" "$OUT/交付说明.md" && grep -Fq "/api/sessions?user_id=" "$OUT/交付说明.md"'
+check "docs pin default auth-off, open LAN and the --lan off withdrawal" \
+  'grep -Fq "websocketRequiresToken" "$OUT/docs/INSTALL-STACK.zh-CN.md" && grep -Fq "默认开放局域网访问（接口无鉴权，仅限可信内网" "$OUT/docs/INSTALL-STACK.zh-CN.md" && grep -Fq -- "--lan off" "$OUT/docs/INSTALL-STACK.zh-CN.md" && grep -Fq "websocketRequiresToken" "$OUT/docs/INSTALL-STACK.ai.md" && grep -Fq "默认开放局域网 bootstrap（接口无鉴权，仅限可信内网" "$OUT/docs/INSTALL-STACK.ai.md" && grep -Fq "websocketRequiresToken" "$OUT/交付说明.md" && grep -Fq "仅限可信内网" "$OUT/交付说明.md" && grep -Fq "websocketRequiresToken" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "bootstrap is localhost-only" "$OUT/测试验收指南.zh-CN.md" && grep -Fq -- "--lan off" "$OUT/测试验收指南.zh-CN.md"'
 check "acceptance guide documents voice unpack prerequisite before TTS/ASR" \
   'grep -Fq "测 TTS/ASR 前需先在目标机解压 voice 包到" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "tar -xzf nanobot-tts-linux-x64-metax-v0.4.2.tar.gz -C /opt/" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "tar -xzf nanobot-asr-linux-x64-metax-v0.4.2.tar.gz -C /opt/" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "仅测 main+extras 时不要勾选 TTS/ASR" "$OUT/测试验收指南.zh-CN.md" && grep -Fq "TTS 语音包" "$OUT/测试验收指南.zh-CN.md"'
 check "acceptance guide documents installed-vs-delivery reconcile before reinstall" \
@@ -218,7 +220,7 @@ check "delivery docs and guide contain no internal traces" \
 check "delivery note points testers to acceptance guide first" \
   'grep -Fq "测试人员先读" "$OUT/交付说明.md" && grep -Fq "[测试验收指南.zh-CN.md](测试验收指南.zh-CN.md)" "$OUT/交付说明.md"'
 check "top manifest covers new delivery files and excludes nested manifests" \
-  'for f in ./start-installer-webui.sh ./install-stack-driver.sh ./webui/app/index.html ./webui/app/state.js ./webui/server/__main__.py ./install-stack.sh ./uninstall-stack.sh ./交付说明.md ./测试验收指南.zh-CN.md ./main/测试交付说明.md; do grep -Fq "  $f" "$OUT/SHA256SUMS" || exit 1; done; ! grep -q "SHA256SUMS" "$OUT/SHA256SUMS"'
+  'for f in ./start-installer-webui.sh ./install-stack-driver.sh ./install-stack-config.sh ./webui/app/index.html ./webui/app/state.js ./webui/server/__main__.py ./install-stack.sh ./uninstall-stack.sh ./交付说明.md ./测试验收指南.zh-CN.md ./main/测试交付说明.md; do grep -Fq "  $f" "$OUT/SHA256SUMS" || exit 1; done; ! grep -q "SHA256SUMS" "$OUT/SHA256SUMS"'
 check "top manifest lists all package files and docs" \
   'for f in ./main/nanobot-offline-linux-x64-v${VERSION}.tar.gz ./main/nanobot-offline-macos-arm64-v${VERSION}.tar.gz ./main/nanobot-extras-v${VERSION}.tar.gz ./voice/nanobot-tts-linux-x64-metax-v${VERSION}.tar.gz ./voice/dct-nanobot.zip ./voice/install-voice.sh ./docs/INSTALL-WEBUI-WIZARD.zh-CN.md; do grep -Fq "  $f" "$OUT/SHA256SUMS" || exit 1; done'
 check "nested package manifests cover packages" \

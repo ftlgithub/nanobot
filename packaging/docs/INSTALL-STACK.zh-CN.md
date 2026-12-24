@@ -104,7 +104,7 @@ cd <交付目录>
 ```bash
 ./install-stack.sh --check                       # 只做环境检测
 ./install-stack.sh --yes --components main,tts,asr --pm2 \
-  --lan on --platform-url http://10.0.0.20    # 全自动安装
+  --platform-url http://10.0.0.20    # 全自动安装（网关局域网访问默认开放）
 
 # 非交互同时配置默认模型（API Key 只经环境变量传入，不进 argv）
 NANOBOT_MODEL_API_KEY='<模型服务 key>' ./install-stack.sh --yes \
@@ -119,7 +119,7 @@ NANOBOT_MODEL_API_KEY='<模型服务 key>' ./install-stack.sh --yes \
 - 模型配置（仅主程序）：向导在语音屏之后出现模型配置屏，可填 OpenAI 兼容模型服务 URL（如 `http://10.0.0.10:8000/v1`）、可选 API Key（`NANOBOT_MODEL_API_KEY` 环境变量传入，留空保留已有 key），点「获取模型列表」后选择默认模型；失败可重试、手填或「暂不配置」，不阻塞安装。非交互用 `--model-api-base` / `--model-id`，未提供时按已有配置默认值或未配置继续；安装的 `model` 步骤把选择合并写入目标 `config.json`（`providers`、`modelPresets`、`agents.defaults`），写前备份、内容相同不写。
 - macOS 上环境检测使用 `sw_vers` / `sysctl` / `system_profiler` / `lsof`，自动选择 `nanobot-offline-macos-arm64-v*.tar.gz`；`main` 与 `extras` 可安装，`tts` / `asr` 会标明 macOS 不支持及所需 Linux + MetaX 条件。
 - 无 `whiptail` 时自动降级为纯文本问答，Ubuntu/Kylin 均可运行。
-- 不会触碰主机上其他 PM2 应用；`--lan on` 会显式开放局域网 bootstrap（无鉴权，需配合防火墙白名单）。
+- 不会触碰主机上其他 PM2 应用。安装默认关闭网关认证：新配置写入 `"websocketRequiresToken": false`，并默认开放局域网访问（接口无鉴权，仅限可信内网，请配合防火墙来源白名单），网关在放行后重启，扩展装完即可从另一台机器连接。已有配置只在键缺失时补 `false`（写前备份为 `config.json.bak-install-stack-<时间戳>`，其它键不动）；键已是 `true` 时保留现场值，并在摘要/报告里提示改法。`--lan on` 强制开放（把 `true` 改为 `false`，改前备份）并确保放行补丁存在；`--lan off` 完整收回：移除放行补丁并把该键改回 `true`，回到「仅本机、需 token」。
 - 结束后终端会给出报告路径（默认 `/tmp/install-report-<时间戳>.md`），内含服务地址、扩展配置值与转写配置片段。
 
 ### 5.2 手工安装顺序（向导不可用时）
@@ -177,11 +177,11 @@ bash nanobot-extras-v0.4.2/install-extras.sh ~/dct-ai ~/dct-ai/workspace --data-
 ```json
 {
   "gateway": {"host": "0.0.0.0", "port": 18790},
-  "channels": {"websocket": {"enabled": true, "host": "127.0.0.1", "port": 8765}}
+  "channels": {"websocket": {"enabled": true, "host": "127.0.0.1", "port": 8765, "websocketRequiresToken": false}}
 }
 ```
 
-需要局域网访问时，把 `channels.websocket.host` 改成主机当前 IP（或 `0.0.0.0`），并在防火墙放行端口。
+安装器默认生成上面的配置（`websocketRequiresToken: false`），并给安装目录里的 `nanobot/webui/http_utils.py` 追加局域网 bootstrap 放行补丁（标记 `nanobot-install-stack: LAN bootstrap`）。两处必须同时生效，扩展才能从另一台机器先 `GET /webui/bootstrap` 拿到 `ws_url`/`api_token` 再连 WebSocket。需要局域网访问时，把 `channels.websocket.host` 改成主机当前 IP（或 `0.0.0.0`），并在防火墙放行端口；此时接口无鉴权，仅限可信内网。`--lan off` 会移除放行补丁并把该键改回 `true`，回到仅本机、需 token。
 
 模型二选一：云端 LLM 填 provider 与 key；本地模型填 OpenAI 兼容地址，例如：
 

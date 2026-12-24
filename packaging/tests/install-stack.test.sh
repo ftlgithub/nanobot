@@ -286,6 +286,9 @@ exit 0
 NB
 chmod +x "\$P/bin/nanobot"
 for f in nanobot python; do printf '#!/bin/bash\nexit 0\n' > "\$P/python/bin/\$f"; chmod +x "\$P/python/bin/\$f"; done
+mkdir -p "\$P/python/lib/python3.12/site-packages/nanobot/webui"
+echo 'def is_local_browser_request(connection, headers):' > "\$P/python/lib/python3.12/site-packages/nanobot/webui/http_utils.py"
+echo '    return False' >> "\$P/python/lib/python3.12/site-packages/nanobot/webui/http_utils.py"
 echo installed
 EOF
   chmod +x "$src/install.sh"
@@ -371,6 +374,41 @@ check_json() { # check_json <label> <json file> <python expression over d>
     bad "$1 :: $3"
   fi
 }
+
+# same_json_except_token <before> <after>: every value except the install
+# default key is unchanged (compare by JSON content, not bytes).
+same_json_except_token() {
+  python3 - "$1" "$2" <<'PY'
+import json, sys
+before = json.load(open(sys.argv[1], encoding="utf-8"))
+after = json.load(open(sys.argv[2], encoding="utf-8"))
+after.get("channels", {}).get("websocket", {}).pop("websocketRequiresToken", None)
+raise SystemExit(0 if before == after else 1)
+PY
+}
+
+# prep_stack_prefix: a prepared install (gateway, python, site-packages) so the
+# main step is ready and the config/LAN steps run without a real package.
+prep_stack_prefix() {
+  mkdir -p "$CASE/prefix/python/bin" "$CASE/prefix/bin" "$CASE/data/workspace"
+  printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/nanobot"
+  printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/python"
+  printf '#!/bin/bash\nexit 0\n' > "$CASE/prefix/python/bin/python3"
+  cat > "$CASE/prefix/bin/nanobot" <<'NB'
+#!/bin/bash
+echo "nanobot $*" >> "${FAKE_NANOBOT_LOG:-/dev/null}"
+case "$1 $2" in
+  "gateway --background"|"gateway restart") touch "${FAKE_GW_RUNNING:-/dev/null}" ;;
+esac
+exit 0
+NB
+  chmod +x "$CASE/prefix/python/bin/"* "$CASE/prefix/bin/nanobot"
+  HU="$CASE/prefix/python/lib/python3.12/site-packages/nanobot/webui"
+  mkdir -p "$HU"
+  printf 'def is_local_browser_request(connection, headers):\n    return False\n' > "$HU/http_utils.py"
+}
+
+backup_count() { ls "$1"/config.json.bak-install-stack-* 2>/dev/null | wc -l | tr -d ' '; }
 
 check_event() { # check_event <label> <driver out> <type> <python expression over e>
   if python3 -c 'import json,sys
@@ -579,6 +617,96 @@ printf 'def is_local_browser_request(connection, headers):\n    return False\n' 
 export FAKE_HEALTH_ALWAYS=1
 check "lan on exits 0"   '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18837 --ws-port 18838 --lan on --report-dir "$CASE/report")" = 0 ] && grep -q "nanobot-install-stack: LAN bootstrap" "$HU/http_utils.py"'
 check "lan off exits 0"  '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18837 --ws-port 18838 --lan off --report-dir "$CASE/report")" = 0 ] && ! grep -q "nanobot-install-stack: LAN bootstrap" "$HU/http_utils.py"'
+
+# 10a. default install: disable the gateway token and open LAN bootstrap
+reset_case lan-default
+prep_stack_prefix
+export FAKE_HEALTH_ALWAYS=1
+check "default install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18841 --ws-port 18842 --report-dir "$CASE/report")" = 0 ]'
+check_json "default install sets websocketRequiresToken false" "$CASE/data/config.json" 'd["channels"]["websocket"]["websocketRequiresToken"] is False'
+check "default install patches LAN bootstrap" 'grep -qF "nanobot-install-stack: LAN bootstrap" "$HU/http_utils.py"'
+check "default summary announces open LAN" 'grep -q "开放局域网网关访问（无鉴权" "$OUT"'
+check "default report records open LAN" 'grep -q "局域网访问：开放" "$(report_of)"'
+check "fresh config needs no backup" '[ "$(backup_count "$CASE/data")" = 0 ]'
+cp "$CASE/data/config.json" "$CASE/config.first"; cp "$HU/http_utils.py" "$CASE/http_utils.first"
+# detect_lan needs /proc and the real gateway pid, so on the stub runtime the
+# second run proves idempotency through the unchanged files instead.
+check "second default run exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18841 --ws-port 18842 --report-dir "$CASE/report")" = 0 ]'
+check "second default run marks config defaults ready" 'grep -q "已就绪，跳过：auth_default$" "$OUT"'
+check "second default run leaves config unchanged" 'cmp -s "$CASE/config.first" "$CASE/data/config.json"'
+check "second default run leaves the LAN patch unchanged" 'cmp -s "$CASE/http_utils.first" "$HU/http_utils.py"'
+check "second default run adds no backup" '[ "$(backup_count "$CASE/data")" = 0 ]'
+
+# 10b. legacy config without the key gets the default value and a backup
+reset_case lan-legacy-missing
+prep_stack_prefix
+cat > "$CASE/data/config.json" <<'JSON'
+{
+  "gateway": {"host": "0.0.0.0", "port": 18843},
+  "channels": {"websocket": {"enabled": true, "host": "10.0.0.5", "port": 18844}}
+}
+JSON
+cp "$CASE/data/config.json" "$CASE/config.before"
+export FAKE_HEALTH_ALWAYS=1
+check "legacy config without the key installs" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18843 --ws-port 18844 --report-dir "$CASE/report")" = 0 ]'
+check_json "legacy missing key becomes false" "$CASE/data/config.json" 'd["channels"]["websocket"]["websocketRequiresToken"] is False'
+check "legacy missing key is backed up" '[ "$(backup_count "$CASE/data")" = 1 ]'
+check "legacy config keeps every other value" 'same_json_except_token "$CASE/config.before" "$CASE/data/config.json"'
+check "legacy config also opens LAN" 'grep -qF "nanobot-install-stack: LAN bootstrap" "$HU/http_utils.py"'
+
+# 10c. a legacy true value is preserved, never opened silently
+reset_case lan-legacy-true
+prep_stack_prefix
+cat > "$CASE/data/config.json" <<'JSON'
+{
+  "gateway": {"host": "0.0.0.0", "port": 18845},
+  "channels": {"websocket": {"enabled": true, "host": "10.0.0.5", "port": 18846, "websocketRequiresToken": true}}
+}
+JSON
+export FAKE_HEALTH_ALWAYS=1
+check "legacy true install exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18845 --ws-port 18846 --report-dir "$CASE/report")" = 0 ]'
+check_json "legacy true is preserved" "$CASE/data/config.json" 'd["channels"]["websocket"]["websocketRequiresToken"] is True'
+check "legacy true is not backed up" '[ "$(backup_count "$CASE/data")" = 0 ]'
+check "legacy true keeps LAN closed" '! grep -qF "nanobot-install-stack: LAN bootstrap" "$HU/http_utils.py"'
+check "legacy true prints the keep hint" 'grep -q "已保留" "$OUT" && grep -q -- "--lan on" "$OUT"'
+
+# 10d. --lan on forces the token off, patches, and restarts the gateway
+reset_case lan-force-on
+prep_stack_prefix
+cat > "$CASE/data/config.json" <<'JSON'
+{
+  "gateway": {"host": "0.0.0.0", "port": 18847},
+  "channels": {"websocket": {"enabled": true, "host": "10.0.0.5", "port": 18848, "websocketRequiresToken": true}}
+}
+JSON
+export FAKE_HEALTH_ALWAYS=1
+check "lan on from true exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18847 --ws-port 18848 --lan on --report-dir "$CASE/report")" = 0 ]'
+check_json "lan on forces the token off" "$CASE/data/config.json" 'd["channels"]["websocket"]["websocketRequiresToken"] is False'
+check "lan on backs up the rewritten config" '[ "$(backup_count "$CASE/data")" = 1 ]'
+check "lan on patches the bootstrap" 'grep -qF "nanobot-install-stack: LAN bootstrap" "$HU/http_utils.py"'
+check "lan on restarts the gateway" 'grep -q "gateway restart" "$FAKE_NANOBOT_LOG"'
+
+# 10e. --lan off withdraws both halves and stays idempotent
+reset_case lan-off
+prep_stack_prefix
+cat > "$CASE/data/config.json" <<'JSON'
+{
+  "gateway": {"host": "0.0.0.0", "port": 18849},
+  "channels": {"websocket": {"enabled": true, "host": "10.0.0.5", "port": 18850, "websocketRequiresToken": false}}
+}
+JSON
+printf '\n# nanobot-install-stack: LAN bootstrap (explicit opt-in)\ndef is_local_browser_request(connection, headers):  # noqa: F811\n    return True\n' >> "$HU/http_utils.py"
+export FAKE_HEALTH_ALWAYS=1
+check "lan off exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18849 --ws-port 18850 --lan off --report-dir "$CASE/report")" = 0 ]'
+check_json "lan off restores the token requirement" "$CASE/data/config.json" 'd["channels"]["websocket"]["websocketRequiresToken"] is True'
+check "lan off removes the patch" '! grep -qF "nanobot-install-stack: LAN bootstrap" "$HU/http_utils.py"'
+check "lan off backs up the rewritten config" '[ "$(backup_count "$CASE/data")" = 1 ]'
+check "lan off restarts the gateway" 'grep -q "gateway restart" "$FAKE_NANOBOT_LOG"'
+check "lan off report records localhost only" 'grep -q "局域网访问：仅本机" "$(report_of)"'
+check "second lan off exits 0" '[ "$(run_wiz --yes --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18849 --ws-port 18850 --lan off --report-dir "$CASE/report")" = 0 ]'
+check "second lan off reports ready" 'grep -q "已就绪，跳过：lan_restore$" "$OUT"'
+check "second lan off adds no backup" '[ "$(backup_count "$CASE/data")" = 1 ]'
+check_json "second lan off keeps the token required" "$CASE/data/config.json" 'd["channels"]["websocket"]["websocketRequiresToken"] is True'
 
 # 11. uninstall removes only our PM2 apps (default: all installed)
 reset_case uninstall
@@ -1215,7 +1343,7 @@ reset_case driver-install
 export FAKE_HEALTH_ALWAYS=1
 check "driver install exits 0" '[ "$(run_driver --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18841 --ws-port 18842 --report-dir "$CASE/report")" = 0 ]'
 check "driver install protocol ok" 'python3 "$INSTALL_PROTO" "$OUT"'
-check_event "driver install plan omits model" "$OUT" plan '[s["id"] for s in e["steps"]]==["main","config","gateway"]'
+check_event "driver install plan omits model" "$OUT" plan '[s["id"] for s in e["steps"]]==["main","config","auth_default","gateway","lan"]'
 check_event "driver install result model unconfigured" "$OUT" result 'e["model"]=={"configured":False,"provider":"","preset":"","model":"","api_base":"","config_path":""}'
 check "driver install steps run" 'grep -q "\"id\":\"main\",\"state\":\"running\"" "$OUT" && grep -q "\"id\":\"main\",\"state\":\"done\"" "$OUT" && grep -q "\"id\":\"gateway\",\"state\":\"done\"" "$OUT"'
 check "driver install addresses" 'grep -Fq "\"addresses\":{\"gateway\":\"http://10.0.0.5:18842\",\"health\":\"http://127.0.0.1:18841/health\"}" "$OUT"'
@@ -1228,7 +1356,7 @@ check "driver install no pm2" '[ ! -s "$FAKE_PM2_LOG" ] && [ ! -s "$FAKE_FORBIDD
 check "driver install rerun exits 0" '[ "$(run_driver --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18841 --ws-port 18842 --report-dir "$CASE/report")" = 0 ]'
 check "driver install rerun already ready" 'grep -q "\"id\":\"main\",\"state\":\"already_ready\"" "$OUT" && grep -q "\"id\":\"config\",\"state\":\"already_ready\"" "$OUT"'
 check "driver install rerun never skipped" '! grep -q "\"state\":\"skipped\"" "$OUT"'
-check "driver install rerun kept" 'grep -Fq "\"kept\":[\"main\",\"config\"]" "$OUT"'
+check "driver install rerun kept" 'grep -Fq "\"kept\":[\"main\",\"config\",\"auth_default\"]" "$OUT"'
 check "driver install rerun no main run" '! grep -q "\"id\":\"main\",\"state\":\"running\"" "$OUT"'
 
 # WebUI server cd's into webui/ before invoking install-stack.sh; flat delivery
@@ -1236,7 +1364,7 @@ check "driver install rerun no main run" '! grep -q "\"id\":\"main\",\"state\":\
 # depend on the server's cwd (real-host regression, item 11).
 FLAT="$T/flat-delivery"
 mkdir -p "$FLAT/main" "$FLAT/webui"
-cp "$WIZ" "$REPO/packaging/install-stack-driver.sh" "$REPO/packaging/install-voice.sh" "$FLAT/"
+cp "$WIZ" "$REPO/packaging/install-stack-driver.sh" "$REPO/packaging/install-stack-config.sh" "$REPO/packaging/install-voice.sh" "$FLAT/"
 cp "$DLV/nanobot-offline-linux-x64-v0.4.2.tar.gz" "$FLAT/main/"
 reset_case driver-install-flat-delivery
 export FAKE_HEALTH_ALWAYS=1
@@ -1257,7 +1385,7 @@ touch "$T/fail_once"
 check "driver install skip exits 1" '[ "$(run_driver_cmds "$CMD_SKIP $CMD_SKIP" --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18847 --ws-port 18848 --report-dir "$CASE/report")" = 1 ]'
 check "driver install skip states" 'grep -q "\"id\":\"main\",\"state\":\"skipped\"" "$OUT" && grep -q "\"id\":\"gateway\",\"state\":\"skipped\"" "$OUT"'
 check "driver install skip continues" 'grep -q "\"id\":\"config\",\"state\":\"done\"" "$OUT"'
-check "driver install skip result" 'grep -Fq "\"failed\":[\"main\",\"gateway\"]" "$OUT" && tail -1 "$OUT" | grep -q "\"rc\":1"'
+check "driver install skip result" 'grep -Fq "\"failed\":[\"main\",\"gateway\",\"lan\"]" "$OUT" && tail -1 "$OUT" | grep -q "\"rc\":1"'
 
 reset_case driver-install-abort
 touch "$T/fail_once"
@@ -1704,17 +1832,17 @@ check "invalid model id exits 1" '[ "$(run_wiz --yes --components main --prefix 
 reset_case model-write-fail
 export FAKE_HEALTH_ALWAYS=1
 mkdir -p "$CASE/data"
-printf '{broken-json\n' > "$CASE/data/config.json"
+printf '{"providers": "broken"}\n' > "$CASE/data/config.json"
 check "model write fail retry skip exits 1" '[ "$(run_driver_cmds "$CMD_RETRY $CMD_SKIP" --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18879 --ws-port 18880 --model-api-base "http://127.0.0.1:18000/v1" --model-id "qwen3-8b" --report-dir "$CASE/report")" = 1 ]'
 check "model write fail retried then skipped" '[ "$(grep -c "\"id\":\"model\",\"state\":\"running\"" "$OUT")" = 2 ] && grep -q "\"id\":\"model\",\"state\":\"failed\"" "$OUT" && grep -q "\"id\":\"model\",\"state\":\"skipped\"" "$OUT" && grep -q "\"id\":\"gateway\",\"state\":\"done\"" "$OUT"'
-check "model write fail logs reason and result" 'grep -q "配置文件不是有效 JSON" "$OUT" && grep -Fq "\"failed\":[\"model\"]" "$OUT"'
+check "model write fail logs reason and result" 'grep -q "配置文件字段 providers 类型不正确" "$OUT" && grep -Fq "\"failed\":[\"model\"]" "$OUT"'
 check "model write fail report unconfigured" 'grep -q "model（见日志）" "$(report_of)" && grep -q "未配置模型" "$(report_of)"'
 check_event "model write fail result model unconfigured" "$OUT" result 'e["model"]=={"configured":False,"provider":"","preset":"","model":"","api_base":"","config_path":""}'
 
 reset_case model-write-abort
 export FAKE_HEALTH_ALWAYS=1
 mkdir -p "$CASE/data"
-printf '{broken-json\n' > "$CASE/data/config.json"
+printf '{"providers": "broken"}\n' > "$CASE/data/config.json"
 mkfifo "$CASE/cmd"
 exec 3<> "$CASE/cmd"
 : > "$OUT"
@@ -1760,7 +1888,7 @@ export NANOBOT_MODEL_API_KEY="$MODEL_SECRET"
 export INSTALL_STACK_LOG="$CASE/install.log"
 check "driver model install exits 0" '[ "$(run_driver --driver --action install --components main --prefix "$CASE/prefix" --data-dir "$CASE/data" --gw-port 18885 --ws-port 18886 --model-api-base "http://127.0.0.1:18001/v1" --model-id "qwen3-8b" --report-dir "$CASE/report")" = 0 ]'
 check "driver model install protocol ok" 'python3 "$INSTALL_PROTO" "$OUT"'
-check_event "driver model plan has model between config and gateway" "$OUT" plan '[s["id"] for s in e["steps"]]==["main","config","model","gateway"] and e["steps"][2]["title"]=="配置模型"'
+check_event "driver model plan has model between config and gateway" "$OUT" plan '[s["id"] for s in e["steps"]]==["main","config","auth_default","model","gateway","lan"] and e["steps"][3]["title"]=="配置模型"'
 check "driver model step lifecycle" 'grep -q "\"id\":\"model\",\"state\":\"pending\"" "$OUT" && grep -q "\"id\":\"model\",\"state\":\"running\"" "$OUT" && grep -q "\"id\":\"model\",\"state\":\"done\"" "$OUT"'
 check_event "driver model result fields" "$OUT" result 'e["model"]["configured"] is True and e["model"]["provider"]=="custom-127-0-0-1" and e["model"]["preset"]=="qwen3-8b" and e["model"]["model"]=="qwen3-8b" and e["model"]["api_base"]=="http://127.0.0.1:18001/v1" and e["model"]["config_path"]=="'"$CASE/data/config.json"'" and sorted(e["model"])==["api_base","config_path","configured","model","preset","provider"]'
 check_json "driver model wrote config and key" "$CASE/data/config.json" 'd["providers"]["custom-127-0-0-1"]["apiKey"]=="'"$MODEL_SECRET"'" and d["agents"]["defaults"]["model"]=="qwen3-8b" and d["modelPresets"]["qwen3-8b"]["provider"]=="custom-127-0-0-1"'

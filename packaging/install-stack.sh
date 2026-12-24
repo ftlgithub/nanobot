@@ -12,6 +12,8 @@ if [ -f "$SCRIPT_DIR/install-stack-model-ui.sh" ]; then . "$SCRIPT_DIR/install-s
 else screen_model() { selected main && ui_msgbox "模型配置不可用" "缺少 install-stack-model-ui.sh，已跳过模型配置。"; return 0; }; model_plan_item() { printf '%s' '模型：未配置模型'; }; fi
 if [ -f "$SCRIPT_DIR/install-stack-gateway-stop.sh" ]; then . "$SCRIPT_DIR/install-stack-gateway-stop.sh"
 else gw_ports_busy() { return 0; }; stop_gateway() { printf 'install-stack: 缺少网关停止模块 install-stack-gateway-stop.sh，无法确认网关已停止；已中止卸载，未删除任何文件\n' >&2; return 1; }; instance_owns_path() { return 1; }; pm2_app_owned() { return 1; }; fi
+if [ -f "$SCRIPT_DIR/install-stack-config.sh" ]; then . "$SCRIPT_DIR/install-stack-config.sh"
+else LAN_MARKER="# nanobot-install-stack: LAN bootstrap"; auth_intent() { printf 'keep'; }; auth_plan_item() { printf '配置网关认证：缺少模块 install-stack-config.sh，已跳过'; }; lan_report_text() { printf '未配置（缺少模块 install-stack-config.sh）'; }; detect_auth_default() { return 0; }; run_auth_default() { return 1; }; lan_marker_present() { return 1; }; detect_lan() { return 0; }; run_lan() { return 1; }; detect_lan_restore() { return 0; }; run_lan_restore() { return 1; }; fi
 
 WIZARD_VERSION="0.1.0"
 EXIT_OK=0
@@ -43,7 +45,9 @@ ASR_GPU=1
 ASR_PORT=9100
 TTS_PORT="${TTS_PORT:-8081}"
 REPORT_DIR=""
-LAN_MODE="ask"         # ask | on | off | none
+LAN_MODE="auto"        # auto（装完即开放）| on | off
+LAN_CHOSEN=0           # 1 once the interactive menu resolved LAN_MODE
+CFG_CREATED=0          # 1 when the config step created config.json in this run
 PLATFORM_URL=""
 REPORT_FILE=""
 RESIDENT_MODE="${RESIDENT_MODE:-}"   # pm2 | manual
@@ -276,7 +280,7 @@ usage() {
   --asr-dir DIR         ASR 安装目录
   --asr-model-dir DIR   ASR 模型目录
   --resident MODE       常驻方式：pm2 或 manual（默认 manual）
-  --lan on|off          开放/关闭局域网网关访问（默认不改变现状；开放后接口无鉴权，仅限可信内网）
+  --lan on|off          局域网网关访问：默认开放（扩展开箱可用；接口无鉴权，仅限可信内网，请配合防火墙来源白名单）；--lan off 关闭并还原为仅本机
   --platform-url URL    动环平台地址（写入扩展配置与报告）
   --model-api-base URL  模型服务 API Base URL（如 http://<host>:<port>/v1）
   --model-id MODEL      默认模型名称
@@ -390,7 +394,7 @@ validate_args() {
   case "$TTS_HOST" in 127.0.0.1|0.0.0.0|localhost) ;; *) usage_error "无效的 TTS 绑定地址：$TTS_HOST" ;; esac
   case "$ASR_GPU" in ''|*[!0-9]*) usage_error "无效的 GPU 编号：$ASR_GPU" ;; esac
   case "$RESIDENT_MODE" in ''|pm2|manual) ;; *) usage_error "无效的常驻方式：${RESIDENT_MODE}（pm2|manual）" ;; esac
-  case "$LAN_MODE" in ask|on|off|none) ;; *) usage_error "无效的局域网选项：${LAN_MODE}（on|off）" ;; esac
+  case "$LAN_MODE" in ask|auto|on|off|none) ;; *) usage_error "无效的局域网选项：${LAN_MODE}（on|off）" ;; esac
   case "$COMPONENTS" in
     *[!a-z,]*|'') usage_error "无效的组件列表：$COMPONENTS" ;;
   esac
@@ -914,7 +918,7 @@ check_field() {
       case "$value" in ''|pm2|manual) ;; *) FIELD_REASON="无效的常驻方式：${value}（pm2|manual）"; return 1 ;; esac
       ;;
     lan_mode)
-      case "$value" in ask|on|off|none) ;; *) FIELD_REASON="无效的局域网选项：${value}（on|off）"; return 1 ;; esac
+      case "$value" in ask|auto|on|off|none) ;; *) FIELD_REASON="无效的局域网选项：${value}（on|off）"; return 1 ;; esac
       ;;
     components)
       case "$value" in *[!a-z,]*|'') FIELD_REASON="无效的组件列表：${value}"; return 1 ;; esac
@@ -1045,16 +1049,16 @@ ${METAX_IMAGE}
   fi
 
   if selected main; then
-    if [ "$LAN_MODE" = "ask" ] && [ "$NONINTERACTIVE" = 0 ] && [ -t 0 ]; then
-      choice="$(ui_menu "局域网访问" "是否允许局域网中的浏览器扩展访问本网关？开放后接口无鉴权，请配合防火墙来源白名单。" \
-        keep "保持现状" on "开放局域网访问" off "关闭并还原为仅本机")"
+    case "$LAN_MODE" in ask|none) LAN_MODE="auto" ;; esac
+    if [ "$LAN_MODE" = "auto" ] && [ "$LAN_CHOSEN" = 0 ] && [ "$NONINTERACTIVE" = 0 ] && [ -t 0 ]; then
+      choice="$(ui_menu "局域网访问" "默认开放，装完扩展即可连接。开放后接口无鉴权，请配合防火墙来源白名单。" \
+        on "开放局域网访问（默认，装完即可用）" auto "保持现状（按已有 config.json；无配置时开放）" off "关闭并还原为仅本机")"
       case "$choice" in
-        on) LAN_MODE="on" ;;
-        off) LAN_MODE="off" ;;
-        *) LAN_MODE="none" ;;
+        on|auto|off) LAN_MODE="$choice" ;;
+        *) LAN_MODE="on" ;;
       esac
+      LAN_CHOSEN=1
     fi
-    [ "$LAN_MODE" = "ask" ] && LAN_MODE="none"
   fi
   return 0
 }
@@ -1064,6 +1068,7 @@ build_plan() {
   if selected main; then
     PLAN_ITEMS+=("安装主程序 → ${PREFIX}（端口 ${GW_PORT}/${WS_PORT}）")
     PLAN_ITEMS+=("初始化配置 → ${DATA_DIR}/config.json（缺失才创建，修改前备份）")
+    PLAN_ITEMS+=("$(auth_plan_item)")
     PLAN_ITEMS+=("$(model_plan_item)")
   fi
   selected extras && PLAN_ITEMS+=("安装 extras → ${PREFIX}/workspace")
@@ -1076,16 +1081,20 @@ build_plan() {
   elif selected main; then
     PLAN_ITEMS+=("启动网关 → nbctl 后台守护进程")
   fi
-  if selected main && [ "$LAN_MODE" = "on" ]; then
-    PLAN_ITEMS+=("开放局域网网关访问（无鉴权；需防火墙来源白名单）")
-  elif selected main && [ "$LAN_MODE" = "off" ]; then
-    PLAN_ITEMS+=("还原网关为仅本机访问")
+  if selected main; then
+    case "$(auth_intent)" in
+      open) PLAN_ITEMS+=("开放局域网网关访问（无鉴权；需防火墙来源白名单）") ;;
+      off) PLAN_ITEMS+=("还原网关为仅本机访问（移除放行补丁，websocketRequiresToken 改回 true）") ;;
+      keep) PLAN_ITEMS+=("保留现有局域网设置：websocketRequiresToken 已是 true，未开放 bootstrap；如需扩展开箱可用请改为 false 或重跑 --lan on") ;;
+    esac
   fi
 }
 
 impact_note() {
   if [ "$MODE" = "uninstall" ]; then
     printf '仅删除本栈应用与所选目录；不修改其他 PM2 应用与 dump.pm2。'
+  elif selected main && [ "$(auth_intent)" = "open" ]; then
+    printf '仅新增/更新上述应用；不修改其他 PM2 应用与 dump.pm2。默认开放局域网网关访问，接口无鉴权，仅限可信内网。'
   else
     printf '仅新增/更新上述应用；不修改其他 PM2 应用与 dump.pm2。'
   fi
@@ -1202,18 +1211,20 @@ run_extras() {
 detect_config() { [ -f "$DATA_DIR/config.json" ]; }
 run_config() {
   mkdir -p "$DATA_DIR/workspace"
-  local ip
+  local ip token=false
   ip="$(host_ip)"
+  if [ "$(auth_intent)" = "off" ]; then token=true; fi
   say "生成最小配置：$DATA_DIR/config.json（gateway ${GW_PORT} / ws ${ip}:${WS_PORT}）"
   cat > "$DATA_DIR/config.json" <<EOF
 {
   "gateway": {"host": "0.0.0.0", "port": ${GW_PORT}},
-  "channels": {"websocket": {"enabled": true, "host": "${ip}", "port": ${WS_PORT}}}
+  "channels": {"websocket": {"enabled": true, "host": "${ip}", "port": ${WS_PORT}, "websocketRequiresToken": ${token}}}
 }
 EOF
   if command -v python3 >/dev/null 2>&1; then
     python3 -m json.tool "$DATA_DIR/config.json" >/dev/null || return 1
   fi
+  CFG_CREATED=1
   say "提示：模型配置由 model 步骤合并写入（--model-api-base/--model-id；也可在 WebUI → 设置 → 模型 中修改）"
 }
 
@@ -1352,111 +1363,20 @@ run_asr() {
     "$ASR_DIR/start-asr.sh" start
 }
 
-# ---- LAN access (explicit opt-in)
-LAN_MARKER="# nanobot-install-stack: LAN bootstrap"
-
-http_utils_path() {
-  local p=""
-  if [ -x "$PREFIX/python/bin/python3" ]; then
-    p="$("$PREFIX/python/bin/python3" -c 'import nanobot.webui.http_utils as m; print(m.__file__)' 2>/dev/null || true)"
-  fi
-  if [ -z "$p" ] || [ ! -f "$p" ]; then
-    p="$(ls "$PREFIX"/python/lib/python3.*/site-packages/nanobot/webui/http_utils.py 2>/dev/null | head -1 || true)"
-  fi
-  [ -n "$p" ] && printf '%s' "$p"
-}
-
-lan_marker_present() {
-  local f
-  f="$(http_utils_path)" || return 1
-  [ -n "$f" ] && grep -qF "$LAN_MARKER" "$f"
-}
-
-proc_start_epoch() {
-  local pid="$1" ticks btime hz
-  [ -n "$pid" ] && [ -r "/proc/$pid/stat" ] || return 1
-  ticks="$(awk '{print $22}' "/proc/$pid/stat")"
-  btime="$(awk '/^btime/{print $2}' /proc/stat)"
-  hz="$(getconf CLK_TCK 2>/dev/null || echo 100)"
-  echo $((btime + ticks / hz))
-}
-
-file_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null; }
-
-# Ready only when patched AND the running gateway started after the patch.
-detect_lan() {
-  local f pstart mtime
-  lan_marker_present || return 1
-  [ "$(http_code "http://127.0.0.1:${GW_PORT}/health")" = "200" ] || return 0
-  f="$(http_utils_path)" || return 1
-  pstart="$(proc_start_epoch "$(port_pid "$GW_PORT")")" || return 1
-  mtime="$(file_mtime "$f")" || return 1
-  [ "$pstart" -ge "$mtime" ]
-}
-
-restart_gateway_if_running() {
-  [ "$(http_code "http://127.0.0.1:${GW_PORT}/health")" = "200" ] || return 0
-  if [ "$RESIDENT_MODE" = "pm2" ] && command -v pm2 >/dev/null 2>&1; then
-    pm2 restart "${PM2_NS:-nanobot}-gateway" >/dev/null || return 1
-  elif [ -x "$PREFIX/nbctl.sh" ]; then
-    NANOBOT_PREFIX="$PREFIX" NANOBOT_DATA_DIR="$DATA_DIR" bash "$PREFIX/nbctl.sh" restart >/dev/null || return 1
-  else
-    if ! "$PREFIX/bin/nanobot" gateway restart --port "$GW_PORT" \
-        --workspace "$WS_DIR" --config "$DATA_DIR/config.json" >/dev/null 2>&1; then
-      "$PREFIX/bin/nanobot" gateway stop >/dev/null 2>&1 || true
-      "$PREFIX/bin/nanobot" gateway --background --port "$GW_PORT" \
-        --workspace "$WS_DIR" --config "$DATA_DIR/config.json" || return 1
-    fi
-  fi
-  wait_http "http://127.0.0.1:${GW_PORT}/health" 200 180
-}
-
-run_lan() {
-  local f
-  f="$(http_utils_path)" || { say "找不到已安装的 nanobot.webui.http_utils"; return 1; }
-  [ -n "$f" ] || return 1
-  if ! grep -qF "$LAN_MARKER" "$f"; then
-    cp -p "$f" "$f.bak-install-stack-$(date +%Y%m%d-%H%M%S)"
-    cat >> "$f" <<'PY'
-
-# nanobot-install-stack: LAN bootstrap (explicit opt-in)
-# Allows /webui/bootstrap from non-loopback peers. The WebSocket handshake is
-# still governed by channels.websocket.websocketRequiresToken. Remove this
-# block (or run install-stack.sh --lan off) to restore the default.
-def is_local_browser_request(connection, headers):  # noqa: F811
-    return True
-PY
-    say "已开放局域网 bootstrap（原文件已备份）"
-  fi
-  restart_gateway_if_running
-}
-
-# Ready (= skip) only when the patch is already absent.
-detect_lan_restore() { ! lan_marker_present; }
-
-run_lan_restore() {
-  local f
-  f="$(http_utils_path)" || return 1
-  [ -n "$f" ] || return 1
-  # Truncate at the marker line (the block is always appended at the end).
-  awk -v marker="$LAN_MARKER" 'index($0, marker) { exit } { print }' "$f" > "$f.tmp" \
-    && mv "$f.tmp" "$f"
-  say "已还原为仅本机访问"
-  restart_gateway_if_running
-}
-
 build_steps() {
   STEPS=()
   MODEL_NOTE=""
   if selected main; then
-    STEPS+=(main config)
+    STEPS+=(main config auth_default)
     if ! command -v python3 >/dev/null 2>&1; then MODEL_NOTE="未配置模型（缺少 python3，已跳过模型配置）"
     elif [ ! -f "$SCRIPT_DIR/webui/model_config.py" ]; then MODEL_NOTE="未配置模型（缺少模型配置模块，已跳过）"
     elif [ -n "$MODEL_API_BASE" ] && [ -n "$MODEL_ID" ]; then STEPS+=(model)
     else MODEL_NOTE="未配置模型"; fi
     STEPS+=(gateway)
-    [ "$LAN_MODE" = "on" ] && STEPS+=(lan)
-    [ "$LAN_MODE" = "off" ] && STEPS+=(lan_restore)
+    case "$(auth_intent)" in
+      open) STEPS+=(lan) ;;
+      off) STEPS+=(lan_restore) ;;
+    esac
   fi
   selected extras && STEPS+=(extras)
   selected tts && STEPS+=(tts)
@@ -1603,7 +1523,7 @@ write_report() {
     echo "- 时间：$(date '+%Y-%m-%d %H:%M:%S %Z')"
     echo "- 主机：$(hostname)（$(host_ip)）"
     echo "- 常驻方式：${RESIDENT_MODE:-n/a}"
-    echo "- 局域网访问：${LAN_MODE}"
+    echo "- 局域网访问：$(lan_report_text)"
     echo "- 日志：${LOG_FILE}"
     echo
     echo "## 环境"
