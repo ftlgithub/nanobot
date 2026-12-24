@@ -18,7 +18,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/5
 
 ## 默认值口径（本票要实现的语义，不要自行放宽或收紧）
 
@@ -67,3 +67,12 @@
 - 代码锚点：`packaging/install-stack.sh` 的 `LAN_MODE="ask"`（:46）、`--help` 文案（:279）、交互菜单与 `ask→none`（:1048–1057）、`run_config`（:1203）、`LAN_MARKER`（:1356）、`run_lan`/`run_lan_restore`（:1414/:1437）、plan 条目（:1066、:1079–1083）；`packaging/webui/app/state.js:100`；`packaging/install-stack-driver.sh` 的 `lan` 步骤文案（:206/:250）。
 - 下游：R3 重出票 `install-wizard/08` 已于 2026-12-23 合并（R4 交付包已上 Kylin、964 已更新），**而 R4 里没有本票的默认值改动**；本票 `done` 之后需要新开一版重出票（R5，Blocked by 本票）才能把「装完即可用」带进交付包。
 - 需要对方：只改安装器/向导/文档/测试，不要改产品代码；`--lan off` 要完整收回（补丁 + 配置键），不要只做一半。
+- 交付：branch `feat/09-install-default-auth-off`（head `09ba5414f`），MR !5 → `sync/v0.4.2`；install-stack 436/0、delivery 41/0、model-e2e 49/0/1、webui state 62、webui python 103 全绿。
+- 偏差：为守 install-stack.sh ≤2000 行与「不在向导内联 JSON 合并」结构守卫，网关访问/认证默认值逻辑抽到新模块 `packaging/install-stack-config.sh`，并同步 `build-delivery.sh`、model-e2e 夹具与 flat-delivery 用例。
+- 未覆盖：Kylin 真机两向复验（外部 `/webui/bootstrap` 200、`--lan off` 后 403）与 R5 重出，按票面 Out of Scope 交下游 `install-wizard/10`。
+
+## Worker Report
+
+tests: install-stack 436/0；delivery 41/0；model-e2e 49/0/1；webui state 62；webui python 103
+tdd: seam=bash packaging/tests/install-stack.test.sh。先加 10a–10e 用例（默认安装/键缺失/键为 true/--lan on/--lan off+幂等），实测 18 项红：websocketRequiresToken 未写入、无备份、无 auth_default 步骤、无 LAN 补丁、摘要/报告无开放条目、网关未 restart；实现后同一命令 PASS=436 FAIL=0，另跑 delivery/model-e2e/webui 全绿
+design-delta: Design=n/a（票面写 n/a）。按模块逐项：install-stack.sh 的 LAN_MODE 默认值、plan/summary/help/交互菜单、新增配置默认值步骤、report 与 run_config 通过；webui/app/state.js 的 lan_mode 空值标签通过；install-stack-driver.sh 的 lan 步骤 detail/impact 通过（并新增 auth_default 标题/详情）；install-stack.test.sh 与 delivery.test.sh 通过；四处文档通过。唯一偏差：为通过既有「install-stack.sh ≤2000 行」与「不在向导内联 JSON 合并」结构守卫，把网关访问/认证默认值逻辑抽到新模块 packaging/install-stack-config.sh，并同步 build-delivery.sh（交付必需文件/manifest/权限）、model-e2e 夹具与 flat-delivery 用例
