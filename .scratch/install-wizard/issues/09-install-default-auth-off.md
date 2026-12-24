@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/09-install-default-auth-off
 
-> 🚀
-**Status:** ready-to-merge
+> 🟢
+**Status:** done
 **Assignee:** @me
 
 **MR:** https://github.com/ftlgithub/nanobot/pull/33
@@ -70,7 +70,7 @@
 
 ## 交接（qa → merge）
 
-- 阶段：qa → merge（QA 已完成 full 验收，无 P0/P1；P2/P3 不阻塞）
+- 阶段：merge → done
 - MR：内网 MR !5 head `09ba5414f` / base `sync/v0.4.2`，OPEN、`merge_status=can_be_merged`、无冲突、`blocking_discussions_resolved=true`、无 CI；QA 结论走普通 note（非 DiscussionNote），未留可 resolve 线程
 - 结论：**PASS_WITH_RISK (full) 10/10**；head 自测 `install-stack.test.sh` 436/0、`delivery.test.sh` 41/0、`model-e2e` 49/0/1、webui 62/64/39 全绿；三组反证承重（`auth_intent` 恒 keep → 9 红、`--lan off` 不改键 → 4 红、去掉放行后重启 → 1 红）
 - 独立验证：不依赖 dev 测试桩的三套探针 48/0 + 42/0 + 26/0；行为口径（新装默认 `websocketRequiresToken=false` + 放行补丁 + 网关重启、旧配置键缺失/为 `true`、`--lan on|off`、二次运行幂等、菜单/`--help`/driver/WebUI 文案、四份文档）逐条对照
@@ -112,3 +112,7 @@
 tests: install-stack 436/0；delivery 41/0；model-e2e 49/0/1；webui state 62；webui python 103
 tdd: seam=bash packaging/tests/install-stack.test.sh。先加 10a–10e 用例（默认安装/键缺失/键为 true/--lan on/--lan off+幂等），实测 18 项红：websocketRequiresToken 未写入、无备份、无 auth_default 步骤、无 LAN 补丁、摘要/报告无开放条目、网关未 restart；实现后同一命令 PASS=436 FAIL=0，另跑 delivery/model-e2e/webui 全绿
 design-delta: Design=n/a（票面写 n/a）。按模块逐项：install-stack.sh 的 LAN_MODE 默认值、plan/summary/help/交互菜单、新增配置默认值步骤、report 与 run_config 通过；webui/app/state.js 的 lan_mode 空值标签通过；install-stack-driver.sh 的 lan 步骤 detail/impact 通过（并新增 auth_default 标题/详情）；install-stack.test.sh 与 delivery.test.sh 通过；四处文档通过。唯一偏差：为通过既有「install-stack.sh ≤2000 行」与「不在向导内联 JSON 合并」结构守卫，把网关访问/认证默认值逻辑抽到新模块 packaging/install-stack-config.sh，并同步 build-delivery.sh（交付必需文件/manifest/权限）、model-e2e 夹具与 flat-delivery 用例
+
+## Outcome
+
+MR !33 merged by merge-butler at df69158; tests: bash packaging/tests/install-stack.test.sh PASS
