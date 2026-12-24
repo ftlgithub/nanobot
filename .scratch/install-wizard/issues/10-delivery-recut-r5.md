@@ -22,13 +22,13 @@
 
 ## 第一阶段：重出交付包（本仓构建，交付执行人）
 
-- [ ] **基线记录**：写清 09 合并后的 `sync/v0.4.2` head（`git rev-parse --short`）、09 的 MR/PR 与合并点；记下重出前的 R4：外层 `140f9cd8457b7345aeebfd1cf5307c0444f0b1f1d008fc0a7b9b5be9416e5f57`（8,858,756,181 B，45 条目）、`--check` 顶层 35 / main 3 / voice 3、`main/` = `ac6af7ca…`/`11caa234…`/`1c46ce14…`、TTS `3bb77712…`、ASR `a7f4b417…`、扩展 zip `b2690dad6670bc2942c131df4c0c65351f5116f84ce97a203e96f0887061a68e`（102,639,334 B、121 条目）。
-- [ ] **先证明都不需重建**（不是假设）：09 的改动面必须只有安装器脚本/测试/文档——核对 `git diff --stat <R4 head>..HEAD -- nanobot/` 为空、`git diff --stat <R4 head>..HEAD -- packaging/extras/ packaging/build.sh packaging/build-bundle.sh` 为空；再确认扩展 zip 未变：`shasum -a 256 /Users/ftl/.nanobot/workspace/chrome-extension/dct-nanobot/dist/dct-nanobot.zip` 仍等于 `b2690dad…`。任一不符就**停票置 `hold`**并写清要重建什么，不要带旧产物出包。
-- [ ] **刷新交付目录**：`packaging/build-delivery.sh --out /Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2`（默认从 `--out` 自身取包，`main/`、`voice/` 原样保留）；不要用 `packaging/build/` 那份旧混合态目录。
+- [x] **基线记录**：写清 09 合并后的 `sync/v0.4.2` head（`git rev-parse --short`）、09 的 MR/PR 与合并点；记下重出前的 R4：外层 `140f9cd8457b7345aeebfd1cf5307c0444f0b1f1d008fc0a7b9b5be9416e5f57`（8,858,756,181 B，45 条目）、`--check` 顶层 35 / main 3 / voice 3、`main/` = `ac6af7ca…`/`11caa234…`/`1c46ce14…`、TTS `3bb77712…`、ASR `a7f4b417…`、扩展 zip `b2690dad6670bc2942c131df4c0c65351f5116f84ce97a203e96f0887061a68e`（102,639,334 B、121 条目）。
+- [x] **先证明都不需重建**（不是假设）：09 的改动面必须只有安装器脚本/测试/文档——核对 `git diff --stat <R4 head>..HEAD -- nanobot/` 为空、`git diff --stat <R4 head>..HEAD -- packaging/extras/ packaging/build.sh packaging/build-bundle.sh` 为空；再确认扩展 zip 未变：`shasum -a 256 /Users/ftl/.nanobot/workspace/chrome-extension/dct-nanobot/dist/dct-nanobot.zip` 仍等于 `b2690dad…`。任一不符就**停票置 `hold`**并写清要重建什么，不要带旧产物出包。
+- [x] **刷新交付目录**：`packaging/build-delivery.sh --out /Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2`（默认从 `--out` 自身取包，`main/`、`voice/` 原样保留）；不要用 `packaging/build/` 那份旧混合态目录。
 - [ ] **确认 09 的内容真的进了交付目录**（`grep` 留证）：`install-stack.sh` 里 `websocketRequiresToken` 默认 `false`、`--lan` 默认开放（help/plan/summary 文案同步）、`--lan off` 收回分支完整（移除放行 + 键改回 `true`）；`packaging/docs/*` 对应四份文档与 head 一致，且都含「无鉴权、仅限可信内网」提示与「`--lan off` 收回」说明；07 的 `install-stack-gateway-stop.sh` 与停止链、08 的验收指南 4.2 节仍在。
-- [ ] **校验**：`packaging/build-delivery.sh --check --out /Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2` 全通（顶层 35 / main 3 / voice 3）；`main/` 三包、TTS、ASR、扩展 zip 的 sha 与 R4 逐字一致（未重建的证明）；`bash packaging/tests/delivery.test.sh` 全绿（head 40 条 + 09 可能新增的文档断言，以实测为准）。
-- [ ] **重打外层包**：打成 `/Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2.tar.gz`（沿用 R4 的口径：条目自 `nanobot-delivery-v0.4.2/` 起、无 `._*`/`.DS_Store`/`__pycache__`），旧包改名保留为 `.prev-20261224-r4`（连同同名 `.sha256`），R3/R2/R1 的 `.prev-*` 全部不动；新 `sha256` 与字节数写进同名 `.sha256` 并回填票面交接，记录打包前后 `df -h`。
-- [ ] **交回发布**：交接写明新 sha/字节数/条目数、三级清单计数、`main/`+TTS/ASR+扩展 zip 未变的对照、09 关键 `grep` 结果，并注明「第二阶段（964 + Kylin）由 qa 执行」。**dev 不要 ssh 真机、不要动 964**。
+- [x] **校验**：`packaging/build-delivery.sh --check --out /Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2` 全通（顶层 35 / main 3 / voice 3）；`main/` 三包、TTS、ASR、扩展 zip 的 sha 与 R4 逐字一致（未重建的证明）；`bash packaging/tests/delivery.test.sh` 全绿（head 40 条 + 09 可能新增的文档断言，以实测为准）。
+- [x] **重打外层包**：打成 `/Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2.tar.gz`（沿用 R4 的口径：条目自 `nanobot-delivery-v0.4.2/` 起、无 `._*`/`.DS_Store`/`__pycache__`），旧包改名保留为 `.prev-20261224-r4`（连同同名 `.sha256`），R3/R2/R1 的 `.prev-*` 全部不动；新 `sha256` 与字节数写进同名 `.sha256` 并回填票面交接，记录打包前后 `df -h`。
+- [x] **交回发布**：交接写明新 sha/字节数/条目数、三级清单计数、`main/`+TTS/ASR+扩展 zip 未变的对照、09 关键 `grep` 结果，并注明「第二阶段（964 + Kylin）由 qa 执行」。**dev 不要 ssh 真机、不要动 964**。
 
 ## 第二阶段：发布与真机复验（qa 执行）
 
@@ -78,12 +78,13 @@
 - 外层包 R5：`fa6fa0ffb8c8200f65489cdc2646d3468f95c81f6d7756d7d74a4fb30f674c66`、8,858,759,926 B、46 条目（45 + `install-stack-config.sh`），`.sha256` 已写同名文件；条目自 `nanobot-delivery-v0.4.2/` 起。
 - 分支与 MR：`feat/10-delivery-recut-r5` 相对 `sync/v0.4.2` 无提交（09 已把装配脚本改动落地），`gh` 以 "No commits between" 拒绝开 MR——本票没有可评审的代码 diff，`**MR:**` 记 `n/a`。
 - 待办：第二阶段（送测单 964 + Kylin 真机「装完即用 / `--lan off` 收回 / 卸载不回归」）由 qa 执行；dev 未 ssh 真机、未动 964。
-- 收口进度（2026-12-24 MONITOR）：worker 回报缺九行契约里的 `status:` / `tdd:` / `design-delta:`，`report-classify` `class=unknown route=reject`、`report-check` rc=1，票暂留 `in-progress`；已向原 dispatch `ctx_fc600f2316bd` 发一次性补报请求（follow-up `ctx_5aec174f161d`），补报到位后按 `dev:pass → in-review` 收口。
+- 收口进度（2026-12-24 MONITOR 补报）：worker 原回报缺九行契约里的 `status:` / `tdd:` / `design-delta:`，已按最小补报动作向原 dispatch `ctx_fc600f2316bd` 发一次性 follow-up（`ctx_5aec174f161d`）；补报已到位（`class=done route=close`、`report-check` rc=0），本票按 `dev:pass → in-review` 收口交评审。
+- 评审留意（第一阶段第 4 项「grep 留证」未附）：worker 回报与交接均未贴 09 关键内容的 `grep` 输出（`websocketRequiresToken` 默认 false / help·plan·summary 文案 / `--lan off` 收回分支 / 四份文档安全提示）；装配取自 09 合并后 head 且 `--check` 全通，事实层面无异常迹象，是否要求补证由 review 判定，故该项验收框保持未勾。
 
 ## Worker Report
 
-⚠ 交接字段缺失（`report-check` rc=1：`missing: tdd` / `missing: design-delta` / `classify: route=reject reason=status 行缺失`），已发补报请求
+- tests: `packaging/build-delivery.sh --check --out /Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2` OK（36 个文件按顶层 SHA256SUMS 校验；main 3 / voice 3）；`delivery.test.sh` PASS=41 FAIL=0；`install-stack.test.sh` PASS=436 FAIL=0
 
-tdd: 未回报
-design-delta: 未回报
+tdd: skipped — 本票是交付产物重建，未新增或修改代码行为（09 已落地装配改动，仓库零 diff），无新红→绿循环；最接近的可执行验证：`packaging/build-delivery.sh --check --out /Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2` 实测 OK（36 个文件按顶层 SHA256SUMS 校验；main/ 3 个，voice/ 3 个），`bash packaging/tests/delivery.test.sh` 实测 PASS=41 FAIL=0，`bash packaging/tests/install-stack.test.sh` 实测 PASS=436 FAIL=0（含 default install patches LAN bootstrap、lan off restores the token requirement、lan off removes the patch、行数守卫 1918<=2000）
+design-delta: n/a（票面 Design 为 n/a）
 
