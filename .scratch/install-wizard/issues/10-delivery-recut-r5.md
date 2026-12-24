@@ -12,8 +12,11 @@
 
 **测试 seam:** `packaging/build-delivery.sh --check`（三级 `SHA256SUMS`，预期顶层 35、main 3、voice 3）、`bash packaging/tests/delivery.test.sh`（当前 head 40 条）、Kylin 真机「全新安装临时实例 → 外部机器 bootstrap 200 → `--lan off` 后 403」
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/10-delivery-recut-r5
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
