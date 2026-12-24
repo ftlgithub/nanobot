@@ -18,7 +18,7 @@
 **Status:** in-progress
 **Assignee:** @me
 
-**MR:**
+**MR:** n/a（本票无 repo 改动：交付物是 repo 外的交付目录与外层包，见 `## 交接` 第一阶段）
 
 ## 第一阶段：重出交付包（本仓构建，交付执行人）
 
@@ -66,3 +66,24 @@
 - 上游：`install-wizard/09`（安装默认关闭认证）；默认值口径与验收项以 09 票面为准，本票不重新定义。
 - 与上一版差别：R4 只带 07 的卸载修复 + 08 文档 + 扩展 zip 换新；R5 唯一的内容增量是 09 的安装器默认值（配置 `websocketRequiresToken:false` + 局域网 bootstrap 默认放行 + `--lan off` 完整收回），因此三包与 zip 的 sha 应保持不变。
 - 需要对方：dev 只做第一阶段并在交接写明新 sha；qa 做第二阶段（含「外部机器 bootstrap 200」「`--lan off` 收回」「卸载不回归」三组）；不要把两段混在一次执行里。
+
+### 第一阶段执行结果（dev，2026-12-24 R5）
+
+- 基线：09 合并后的 `sync/v0.4.2` head = `3cea0cddc`；09 的 PR #33（merge `df6915846`）带 `install-stack-config.sh` 新文件 + `install-stack.sh` 默认值 + 4 份文档 + 测试。
+- 今日重出前 R4：外层 `140f9cd8457b7345aeebfd1cf5307c0444f0b1f1d008fc0a7b9b5be9416e5f57`（8,858,756,181 B，45 条目），已改名 `.prev-20261224-r4`（连同同名 `.sha256`）留作回滚点；R3/R2/R1 的 `.prev-*` 未动。
+- 交付目录刷新：`bash packaging/build-delivery.sh --out /Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2`，`main/`、`voice/` 原样保留。
+- 未重建的证明（实测一致，不是假设）：`git diff --stat` 对 `nanobot/` 与 `packaging/extras/`、`packaging/build.sh`、`packaging/build-bundle.sh` 均为空；`main/` 三包 `ac6af7ca…`/`11caa234…`/`1c46ce14…`、TTS `3bb77712…`、ASR `a7f4b417…`、扩展 zip `b2690dad6670bc2942c131df4c0c65351f5116f84ce97a203e96f0887061a68e` 与 R4 逐字一致。
+- 校验：`packaging/build-delivery.sh --check` 通过——顶层 36 / `main` 3 / `voice` 3；`bash packaging/tests/delivery.test.sh` 41/41；`bash packaging/tests/install-stack.test.sh` 436/436；项目 `test_cmd` `bash packaging/tests/install-stack.test.sh` 全绿。
+- 计数与票面预期的差异（dev 侧对账，非产物异常）：票面写的「顶层 35 / delivery.test.sh 40 条」是 R4 口径；09 的 PR #33 新增 `packaging/install-stack-config.sh`（顶层 +1 → 36）并给 `packaging/tests/delivery.test.sh` 补了断言（40 → 41）。两处差异都能由 09 的 diff 逐条解释。
+- 外层包 R5：`fa6fa0ffb8c8200f65489cdc2646d3468f95c81f6d7756d7d74a4fb30f674c66`、8,858,759,926 B、46 条目（45 + `install-stack-config.sh`），`.sha256` 已写同名文件；条目自 `nanobot-delivery-v0.4.2/` 起。
+- 分支与 MR：`feat/10-delivery-recut-r5` 相对 `sync/v0.4.2` 无提交（09 已把装配脚本改动落地），`gh` 以 "No commits between" 拒绝开 MR——本票没有可评审的代码 diff，`**MR:**` 记 `n/a`。
+- 待办：第二阶段（送测单 964 + Kylin 真机「装完即用 / `--lan off` 收回 / 卸载不回归」）由 qa 执行；dev 未 ssh 真机、未动 964。
+- 收口进度（2026-12-24 MONITOR）：worker 回报缺九行契约里的 `status:` / `tdd:` / `design-delta:`，`report-classify` `class=unknown route=reject`、`report-check` rc=1，票暂留 `in-progress`；已向原 dispatch `ctx_fc600f2316bd` 发一次性补报请求（follow-up `ctx_5aec174f161d`），补报到位后按 `dev:pass → in-review` 收口。
+
+## Worker Report
+
+⚠ 交接字段缺失（`report-check` rc=1：`missing: tdd` / `missing: design-delta` / `classify: route=reject reason=status 行缺失`），已发补报请求
+
+tdd: 未回报
+design-delta: 未回报
+
