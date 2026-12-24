@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/09-install-default-auth-off
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/5
@@ -59,17 +59,25 @@
 - 旧配置里键为 `true` 时保留现场值是刻意的（不覆盖别人的安全设置），但会让人误以为「装了没生效」——提示文案必须写清怎么改，否则现场又回到手工排查。
 - `packaging/tests/delivery.test.sh` 已到 40 条（07/08 的断言都在里面）：新增文档断言时按现有 `check "..."` 风格追加，跑全量确认没有打红别人的用例。
 
-## 交接
+## Review Digest
+- 改动面：12 文件 +445/−137（非测试 9 文件 +299/−124）；MR !5 head `09ba5414f` / base `sync/v0.4.2`，diff 无票面文件、无 `nanobot/` 产品代码
+- 风险点：`auth_intent` 单一意图同时驱动 `websocketRequiresToken` 与 `http_utils.py` 放行补丁；默认开放等于放宽 `is_local_browser_request` 的全部调用方，仅限可信内网，`--lan off` 双向收回
+- 证据：验收 10/10 逐条核对；隔离 worktree `install-stack.test.sh` 436/0、`delivery.test.sh` 41/0、`model-e2e.test.sh` 49/0/1、`test_state.mjs` 62/62、webui python 103 OK；反证 `auth_intent` 恒 `keep` → 414/22，去 `run_lan` 重启 → 恰 1 红，均还原复绿；0 未解决线程、无 CI、`review-gate.sh` pass
+- 建议先测：新装默认 `websocketRequiresToken=false` + marker + 摘要/报告开放条目；旧配置键缺失/键 `true`/`--lan on`/`--lan off`/二次运行幂等（10a–10e）；交付目录含 `install-stack-config.sh` 与四处文档断言
+- 已知未覆盖：`state.js:602` WebUI 确认摘要仍写「网关保持现状」、另三份交付文档仍写「默认保持现状」（不阻塞，见交接）；Kylin 真机双向 200/403 与 R5 重出按 Out of Scope 归 `install-wizard/10`
+- 建议结论：APPROVE（建议），MR !5 review note `12560` @ `09ba5414f`
+- QA 建议：full（非测试 9 文件 +299/−124 > T0，含安装器默认安全策略变更）
 
-- 阶段：spec → dev
-- 由来：owner 2026-12-24 拍板「安装的时候默认关闭认证」；契约正本 `.scratch/install-webui/intake/20261224-1030-install-default-auth-off.md`（chief 转达）。
-- 现场证据：2026-12-24 10:07 Kylin 全新安装到 `/root/dct-ai`，外部机器 `GET http://<kylin>:8765/webui/bootstrap` → `403 bootstrap is localhost-only`；12-21 可用的旧配置里是手工写的 `"websocketRequiresToken": false` 且跑过 `--lan on`（qa 证据 `evidence/kylin-delivery-02b904d3/config-before.json`）。当天已手工恢复（网关 10:27 重启，bootstrap 200），但重装会再丢。
-- 代码锚点：`packaging/install-stack.sh` 的 `LAN_MODE="ask"`（:46）、`--help` 文案（:279）、交互菜单与 `ask→none`（:1048–1057）、`run_config`（:1203）、`LAN_MARKER`（:1356）、`run_lan`/`run_lan_restore`（:1414/:1437）、plan 条目（:1066、:1079–1083）；`packaging/webui/app/state.js:100`；`packaging/install-stack-driver.sh` 的 `lan` 步骤文案（:206/:250）。
-- 下游：R3 重出票 `install-wizard/08` 已于 2026-12-23 合并（R4 交付包已上 Kylin、964 已更新），**而 R4 里没有本票的默认值改动**；本票 `done` 之后需要新开一版重出票（R5，Blocked by 本票）才能把「装完即可用」带进交付包。
-- 需要对方：只改安装器/向导/文档/测试，不要改产品代码；`--lan off` 要完整收回（补丁 + 配置键），不要只做一半。
-- 交付：branch `feat/09-install-default-auth-off`（head `09ba5414f`），MR !5 → `sync/v0.4.2`；install-stack 436/0、delivery 41/0、model-e2e 49/0/1、webui state 62、webui python 103 全绿。
-- 偏差：为守 install-stack.sh ≤2000 行与「不在向导内联 JSON 合并」结构守卫，网关访问/认证默认值逻辑抽到新模块 `packaging/install-stack-config.sh`，并同步 `build-delivery.sh`、model-e2e 夹具与 flat-delivery 用例。
-- 未覆盖：Kylin 真机两向复验（外部 `/webui/bootstrap` 200、`--lan off` 后 403）与 R5 重出，按票面 Out of Scope 交下游 `install-wizard/10`。
+## 交接（review → qa）
+
+- 阶段：review → qa（首评 APPROVE 建议，无 Blocker；review 侧不合并，merge 归 merge-butler）
+- MR：内网 MR !5 head `09ba5414f` / base `sync/v0.4.2`，OPEN、无冲突、0 未解决线程、无 CI、review note `12560`（`## 评审结论：APPROVE（建议）`）
+- 结论：**APPROVE（建议）**；10/10 验收逐条核对通过；两处反证确认新用例承重（22 红 / 1 红），还原复绿
+- 独立复核：隔离 worktree 实跑 `install-stack.test.sh` 436/0、`delivery.test.sh` 41/0、`model-e2e.test.sh` 49/0/1、`test_state.mjs` 62/62、webui python 103 OK，与 Worker Report 一致；`review-gate.sh` rc=0 pass
+- 不阻塞建议修：`packaging/webui/app/state.js:602` 的 `facts()` 对 `lan_mode=""` 仍输出「网关保持现状」，与参数页新标签「默认（开放局域网访问）」及实际默认开放矛盾（`test_state.mjs:314,1492` 同钉旧文案）；`INSTALL-WIZARD.zh-CN.md:43,125`、`INSTALL-WEBUI-WIZARD.zh-CN.md:129`、`CONFIG-STACK.zh-CN.md:227` 仍写「默认保持现状」（票面四份文档之外）
+- 不阻塞 Nit：`delivery.test.sh:207` 文档断言只 grep `websocketRequiresToken` 未钉 `false` 取值；备份名按秒时间戳，同秒连续改键会覆盖前一份 `.bak-install-stack-*`
+- 复验建议（qa）：按票面验收 1–9 与 `测试验收指南.zh-CN.md` 第 12 项；真机 Kylin 外部机器 `/webui/bootstrap` 200、`--lan off` 后 403/需 token 与 R5 重出按 Out of Scope 留 `install-wizard/10`
+- QA: full
 
 ## Worker Report
 
