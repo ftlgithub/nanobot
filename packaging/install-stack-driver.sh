@@ -201,6 +201,7 @@ driver_step_title() {
   case "$1" in
     main) printf '安装主程序' ;;
     config) printf '初始化配置' ;;
+    auth_default) printf '配置默认值' ;;
     model) printf '配置模型' ;;
     gateway) printf '启动网关' ;;
     lan) printf '开放局域网访问' ;;
@@ -245,10 +246,11 @@ driver_step_detail() {
   case "$1" in
     main) printf '安装到 %s' "$PREFIX" ;;
     config) printf '%s' "$CFG" ;;
+    auth_default) printf 'channels.websocket.websocketRequiresToken（缺失才写，改前备份）' ;;
     model) printf '%s → %s（模型：%s）' "${MODEL_API_BASE:-未指定 URL}" "$CFG" "${MODEL_ID:-未指定}" ;;
     gateway) printf '健康检查 http://127.0.0.1:%s/health（常驻：%s）' "$GW_PORT" "$RESIDENT_MODE" ;;
-    lan) printf '开放后接口无鉴权，仅限可信内网' ;;
-    lan_restore) printf '还原为仅本机访问' ;;
+    lan) printf '开放后接口无鉴权，仅限可信内网；网关重启后生效' ;;
+    lan_restore) printf '移除放行补丁并把 websocketRequiresToken 改回 true；网关重启后生效' ;;
     extras) printf '安装到 %s' "$WS_DIR" ;;
     tts) printf '%s（端口 %s，绑定 %s）' "$TTS_DIR" "$TTS_PORT" "$TTS_HOST" ;;
     asr) printf '容器 qwen3-asr（GPU%s，端口 %s）' "$ASR_GPU" "$ASR_PORT" ;;

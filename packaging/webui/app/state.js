@@ -102,7 +102,7 @@ export const FIELDS = [
     type: "select",
     card: "voice",
     options: [
-      { value: "", label: "默认（保持现状）" },
+      { value: "", label: "默认（开放局域网访问）" },
       { value: "on", label: "开放" },
       { value: "off", label: "关闭并还原" },
     ],

@@ -95,7 +95,7 @@ sha256sum -c SHA256SUMS        # Linux；macOS 用 shasum -a 256 -c
 cd <交付目录>
 ./install-stack.sh --check                       # 只检测，不改文件
 ./install-stack.sh --yes --components main,tts,asr --pm2 \
-  --lan on --platform-url <平台URL>               # 全自动
+  --platform-url <平台URL>                        # 全自动（局域网访问默认开放）
 ```
 
 成功判据：退出码 0；末行 `RESULT: components=... steps=... failed=0 report=<路径>`；报告含服务地址、扩展配置值与转写片段。
@@ -103,7 +103,7 @@ cd <交付目录>
 - 交互模式直接运行 `./install-stack.sh`（无 whiptail 时自动纯文本）。
 - 在交付根目录运行（`install-stack.sh` 位于根目录）：脚本会在 `main/`、`voice/` 中查找安装包；macOS 自动选择 `nanobot-offline-macos-<arch>-v*.tar.gz`，`--check` 中 main/extras 可安装、TTS/ASR 显示 macOS 原因。
 - 向导不会下载模型/镜像；ASR 的厂商镜像与模型目录须提前就位。
-- 不带 `--lan` 时保持网关现有访问策略；`--lan on` 才会开放局域网 bootstrap（无鉴权，需防火墙白名单）。
+- 默认关闭网关认证：全新安装写入 `channels.websocket.websocketRequiresToken: false`，并默认开放局域网 bootstrap（接口无鉴权，仅限可信内网，须配防火墙来源白名单），装完扩展即可从另一台机器连接。已有配置只在键缺失时补 `false`（写前备份，其它键不动），键为 `true` 时保留现场值并在摘要里提示改法；`--lan on` 强制改为 `false` 且确保放行补丁存在，`--lan off` 移除放行补丁并把该键改回 `true`。
 
 ### 5.2 手工安装主包
 
