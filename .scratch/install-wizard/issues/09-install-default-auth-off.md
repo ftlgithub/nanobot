@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/09-install-default-auth-off
 
-> ✅
-**Status:** review-approved
+> 🚀
+**Status:** ready-to-merge
 **Assignee:** @me
 
 **MR:** https://git.dacentsoft.com:20443/cloud-ops/aiinfra/nanobot/projects/nanobot/-/merge_requests/5
@@ -30,16 +30,16 @@
 
 ## 验收
 
-- [ ] **新装默认**：`--yes --components main --prefix <tmp>/prefix --data-dir <tmp>/data ...`（不带 `--lan`）跑完后，`python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["channels"]["websocket"]["websocketRequiresToken"])' <tmp>/data/config.json` 输出 `False`；`http_utils.py` 里存在 `nanobot-install-stack: LAN bootstrap` 标记；网关启动时间晚于补丁写入时间（沿用 `detect_lan` 的判定）。
-- [ ] **旧配置·键缺失**：预置一份没有该键的 `config.json`，装完键变为 `false`、生成了 `.bak-install-stack-*` 备份、其它键与顺序语义不变（内容按 JSON 比较，不按字节比较）。
-- [ ] **旧配置·键为 `true`**：保留 `true` 不动、无额外备份，输出里有明确提示与改法；此时不得静默放行（放行仍按 `--lan` 口径决定，避免「配置说关了、补丁却开着」）。
-- [ ] **`--lan on` 强制开放**：既有 `true` 被改为 `false`（有备份）、补丁存在、网关重启。
-- [ ] **`--lan off` 完整收回**：补丁移除 + 键变回 `true`（有备份）+ 网关重启；连续执行 `--lan off` 两次不报错、不产生多余备份。
-- [ ] **幂等**：连续两次默认安装，第二次「配置默认值 + 局域网放行」都判为已就绪并跳过（日志/报告可见），`config.json` 与 `http_utils.py` 的标记不变。
-- [ ] **文案与入口一致**：`--help` 的 `--lan` 说明（现 `:279`「默认不改变现状」）改为默认开放并提示「接口无鉴权、仅限可信内网」；交互式菜单默认项与「保持现状」选项的处理符合上面的口径；plan/summary/report 的局域网条目与实际执行一致（默认开放时摘要里必须出现「开放局域网网关访问（无鉴权…）」）；`install-stack-driver.sh` 的 `lan` 步骤 detail/impact 文案同步；WebUI 参数页 `lan_mode` 的空值标签（现 `packaging/webui/app/state.js:100`「默认（保持现状）」）改为「默认（开放局域网访问）」。
-- [ ] **测试**：`packaging/tests/install-stack.test.sh` 增加覆盖上面 1–6 的用例（含备份文件存在性、键值断言、第二次运行的幂等断言），全量 `bash packaging/tests/install-stack.test.sh` 全绿（基线 368，新增后数字以实测为准）；`bash packaging/tests/delivery.test.sh` 全绿（基线 40）。
-- [ ] **文档**：`INSTALL-STACK.zh-CN.md`（`--lan` 默认值、LAN 小节、安全提示）、`INSTALL-STACK.ai.md`（同口径的代理指令）、`交付说明.md`（安装默认行为一句话 + 安全边界）、`测试验收指南.zh-CN.md`（验收项：装后 config 键为 false、外部机器 `/webui/bootstrap` 返回 200；`--lan off` 后回到 403/需 token）四处同步；并在 `delivery.test.sh` 增加一条文档断言，钉住「`websocketRequiresToken` 默认 `false`」「局域网默认开放」「`--lan off` 收回」「无鉴权仅限可信内网」这几处关键表述。
-- [ ] **不越界**：不改 `nanobot/` 产品代码（网关仍然只在 `tokenIssueSecret`/`token` 或本机请求时放行 bootstrap，本票靠安装器写配置 + 打放行补丁），不重建 `main/` 离线包，不改 Kylin 现场，不重出交付包。
+- [x] **新装默认**：`--yes --components main --prefix <tmp>/prefix --data-dir <tmp>/data ...`（不带 `--lan`）跑完后，`python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["channels"]["websocket"]["websocketRequiresToken"])' <tmp>/data/config.json` 输出 `False`；`http_utils.py` 里存在 `nanobot-install-stack: LAN bootstrap` 标记；网关启动时间晚于补丁写入时间（沿用 `detect_lan` 的判定）。
+- [x] **旧配置·键缺失**：预置一份没有该键的 `config.json`，装完键变为 `false`、生成了 `.bak-install-stack-*` 备份、其它键与顺序语义不变（内容按 JSON 比较，不按字节比较）。
+- [x] **旧配置·键为 `true`**：保留 `true` 不动、无额外备份，输出里有明确提示与改法；此时不得静默放行（放行仍按 `--lan` 口径决定，避免「配置说关了、补丁却开着」）。
+- [x] **`--lan on` 强制开放**：既有 `true` 被改为 `false`（有备份）、补丁存在、网关重启。
+- [x] **`--lan off` 完整收回**：补丁移除 + 键变回 `true`（有备份）+ 网关重启；连续执行 `--lan off` 两次不报错、不产生多余备份。
+- [x] **幂等**：连续两次默认安装，第二次「配置默认值 + 局域网放行」都判为已就绪并跳过（日志/报告可见），`config.json` 与 `http_utils.py` 的标记不变。
+- [x] **文案与入口一致**：`--help` 的 `--lan` 说明（现 `:279`「默认不改变现状」）改为默认开放并提示「接口无鉴权、仅限可信内网」；交互式菜单默认项与「保持现状」选项的处理符合上面的口径；plan/summary/report 的局域网条目与实际执行一致（默认开放时摘要里必须出现「开放局域网网关访问（无鉴权…）」）；`install-stack-driver.sh` 的 `lan` 步骤 detail/impact 文案同步；WebUI 参数页 `lan_mode` 的空值标签（现 `packaging/webui/app/state.js:100`「默认（保持现状）」）改为「默认（开放局域网访问）」。
+- [x] **测试**：`packaging/tests/install-stack.test.sh` 增加覆盖上面 1–6 的用例（含备份文件存在性、键值断言、第二次运行的幂等断言），全量 `bash packaging/tests/install-stack.test.sh` 全绿（基线 368，新增后数字以实测为准）；`bash packaging/tests/delivery.test.sh` 全绿（基线 40）。
+- [x] **文档**：`INSTALL-STACK.zh-CN.md`（`--lan` 默认值、LAN 小节、安全提示）、`INSTALL-STACK.ai.md`（同口径的代理指令）、`交付说明.md`（安装默认行为一句话 + 安全边界）、`测试验收指南.zh-CN.md`（验收项：装后 config 键为 false、外部机器 `/webui/bootstrap` 返回 200；`--lan off` 后回到 403/需 token）四处同步；并在 `delivery.test.sh` 增加一条文档断言，钉住「`websocketRequiresToken` 默认 `false`」「局域网默认开放」「`--lan off` 收回」「无鉴权仅限可信内网」这几处关键表述。
+- [x] **不越界**：不改 `nanobot/` 产品代码（网关仍然只在 `tokenIssueSecret`/`token` 或本机请求时放行 bootstrap，本票靠安装器写配置 + 打放行补丁），不重建 `main/` 离线包，不改 Kylin 现场，不重出交付包。
 
 **Part of:** `.scratch/install-wizard/spec.md`（story 31 与「默认关闭网关认证」实现决定）
 
@@ -68,16 +68,44 @@
 - 建议结论：APPROVE（建议），MR !5 review note `12560` @ `09ba5414f`
 - QA 建议：full（非测试 9 文件 +299/−124 > T0，含安装器默认安全策略变更）
 
-## 交接（review → qa）
+## 交接（qa → merge）
 
-- 阶段：review → qa（首评 APPROVE 建议，无 Blocker；review 侧不合并，merge 归 merge-butler）
-- MR：内网 MR !5 head `09ba5414f` / base `sync/v0.4.2`，OPEN、无冲突、0 未解决线程、无 CI、review note `12560`（`## 评审结论：APPROVE（建议）`）
-- 结论：**APPROVE（建议）**；10/10 验收逐条核对通过；两处反证确认新用例承重（22 红 / 1 红），还原复绿
-- 独立复核：隔离 worktree 实跑 `install-stack.test.sh` 436/0、`delivery.test.sh` 41/0、`model-e2e.test.sh` 49/0/1、`test_state.mjs` 62/62、webui python 103 OK，与 Worker Report 一致；`review-gate.sh` rc=0 pass
-- 不阻塞建议修：`packaging/webui/app/state.js:602` 的 `facts()` 对 `lan_mode=""` 仍输出「网关保持现状」，与参数页新标签「默认（开放局域网访问）」及实际默认开放矛盾（`test_state.mjs:314,1492` 同钉旧文案）；`INSTALL-WIZARD.zh-CN.md:43,125`、`INSTALL-WEBUI-WIZARD.zh-CN.md:129`、`CONFIG-STACK.zh-CN.md:227` 仍写「默认保持现状」（票面四份文档之外）
-- 不阻塞 Nit：`delivery.test.sh:207` 文档断言只 grep `websocketRequiresToken` 未钉 `false` 取值；备份名按秒时间戳，同秒连续改键会覆盖前一份 `.bak-install-stack-*`
-- 复验建议（qa）：按票面验收 1–9 与 `测试验收指南.zh-CN.md` 第 12 项；真机 Kylin 外部机器 `/webui/bootstrap` 200、`--lan off` 后 403/需 token 与 R5 重出按 Out of Scope 留 `install-wizard/10`
-- QA: full
+- 阶段：qa → merge（QA 已完成 full 验收，无 P0/P1；P2/P3 不阻塞）
+- MR：内网 MR !5 head `09ba5414f` / base `sync/v0.4.2`，OPEN、`merge_status=can_be_merged`、无冲突、`blocking_discussions_resolved=true`、无 CI；QA 结论走普通 note（非 DiscussionNote），未留可 resolve 线程
+- 结论：**PASS_WITH_RISK (full) 10/10**；head 自测 `install-stack.test.sh` 436/0、`delivery.test.sh` 41/0、`model-e2e` 49/0/1、webui 62/64/39 全绿；三组反证承重（`auth_intent` 恒 keep → 9 红、`--lan off` 不改键 → 4 红、去掉放行后重启 → 1 红）
+- 独立验证：不依赖 dev 测试桩的三套探针 48/0 + 42/0 + 26/0；行为口径（新装默认 `websocketRequiresToken=false` + 放行补丁 + 网关重启、旧配置键缺失/为 `true`、`--lan on|off`、二次运行幂等、菜单/`--help`/driver/WebUI 文案、四份文档）逐条对照
+- 不阻塞·建议修（P2，可另开小票）：`keep` 路径不收回既有放行补丁——「先默认开放、后手改 `true`、再跑安装器」时补丁仍在、局域网 `/webui/bootstrap` 仍 200 并下发 `token`/`api_token`，而报告/摘要都写「未开放 bootstrap / 未开放局域网设置」。修法：`keep` 时若 `lan_marker_present` 要么一并收回，要么如实标注
+- 不阻塞·P3：① macOS 上 `detect_lan` 依赖 `/proc`，`lan` 步永不判就绪，二次安装会多重启一次网关（补丁/配置不变；Linux 真机归 `install-wizard/10`）② 文档称「摘要/报告里提示改法」，报告行实际没有改法 ③ 文档示例 config 仍写 `"host": "127.0.0.1"` 却称「安装器默认生成上面的配置」（安装器写 `host_ip`）
+- 证据：`~/.orca/bots/qa-butler/evidence/qa-nb-iw09-09ba5414f/`（`SUMMARY.md` + 三套探针源码与输出 + 各套件日志 + 反证日志 + `mr-5.json`）
+- 未覆盖（按票面 Out of Scope 归 `install-wizard/10`）：Kylin 真机「外部机器 `/webui/bootstrap` 200 / `--lan off` 后 403」双向、R5 重出交付包、送测单 964 更新
+
+## QA Evidence
+
+- run `1798086443` · head `09ba5414f` · 2026-12-24 · tier full（`qa-tier.sh suggest`=T1 + review `full`，只升不降；预算 3600s，elapsed ≈1 700s）
+- **结论：** PASS_WITH_RISK
+- **范围：** full（10/10 验收逐条；本机黑盒 + 函数级独立探针；三组反证；四份文档 ↔ 行为对照；范围边界核对）
+- 隔离环境：head `/Users/ftl/.qa-nanobot-iw09-09ba5414f`、base `68e4f75cd` `/Users/ftl/.qa-nanobot-iw09-base`、反证 `/Users/ftl/.qa-nanobot-iw09-cp`
+
+| # | 验收标准 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 新装默认：`websocketRequiresToken=false` + `http_utils.py` 放行标记 + 网关启动晚于补丁 | ✅ | probe-b B1.1–B1.10（真跑向导：键/标记/摘要/报告/步骤结果/重启/无备份）；probe-a A1.1–A1.12（含 `detect_lan` 门关顺序三种分支） |
+| 2 | 旧配置·键缺失：补 `false` + `.bak-install-stack-*` + 其它键不变 | ✅ | probe-a A2.1–A2.8（JSON 比较、备份字节、权限 640 保留）、A2b.1（`channels` 缺层自动补）、probe-b — |
+| 3 | 旧配置·键 `true`：保留、无备份、有提示与改法、不静默放行 | ✅ | probe-a A3.1–A3.5（steps 不含 lan、计划项带改法）、probe-b B3.1–B3.7（无补丁、报告「保留现有设置」）；**残留补丁场景见下方 P2** |
+| 4 | `--lan on` 强制开放：`true`→`false`（有备份）+ 补丁 + 网关重启 | ✅ | probe-a A4.1–A4.5、probe-b B5.1–B5.4（备份里仍是 `true`） |
+| 5 | `--lan off` 完整收回 + 连跑两次不报错不多备份 | ✅ | probe-a A5.1–A5.8（补丁移除后源码可 parse、函数体唯一）、probe-b B4.1–B4.7（报告「仅本机」、第二次两步入 both ready） |
+| 6 | 幂等：第二次默认安装两步入「已就绪、跳过」，配置与标记不变 | ✅（Linux 口径）/ ⚠️ macOS `lan` 步不判就绪（P3） | probe-a A6.1–A6.4（门关判定为真时不重写/不备份/不重启/标记不翻倍）、probe-b B2.1–B2.6 + NOTE B2.5 |
+| 7 | 文案与入口一致：`--help`、交互菜单默认项/保持现状、plan/summary/report、driver、WebUI `lan_mode` 标签 | ✅ | probe-c C1.1–C1.8（pty 下回车取默认=开放、`保持现状`→读现有 config、非交互不弹）、C2.1–C2.4、C3.1–C3.3、C4.1–C4.2；probe-b B1.4/B1.5/B3.5/B3.6 |
+| 8 | 测试：`install-stack.test.sh` 覆盖 1–6 且全绿、`delivery.test.sh` 全绿 | ✅ 436/0 · 41/0 | `iw09-install-stack-head.log`、`iw09-delivery-head.log`；另 `model-e2e` 49/0/1、webui 62/62+64+39；反证 cpA 427/9、cpB 432/4、cpC 435/1 |
+| 9 | 文档四处同步 + `delivery.test.sh` 文档断言钉住关键表述 | ✅ | probe-c C5.1–C5.5、C5.7；交付目录断言在 `delivery.test.sh:206`（41 条全绿）；P3 见下 |
+| 10 | 不越界：不改 `nanobot/`、不重建 `main/` 离线包、不重出交付包 | ✅ | probe-c C6.1–C6.3（`git diff base...head -- nanobot/` 空、`main/ voice/` 空、新模块进 `build-delivery.sh` 三处） |
+
+**验证方式（不信任自测）**
+
+- 三套独立探针不复用 dev 测试桩：`probe-a.sh` 直接 source head 的 `install-stack.sh`+`install-stack-config.sh`（只桩 `http_code`/`proc_start_epoch`/`restart`）48/0；`probe-b.sh` 真跑向导 7 个场景 42/0；`probe-c.sh` 26/0（pty 交互菜单 + 文案/文档/边界）。
+- 反证证明新行为承重：`auth_intent` 恒 `keep` → 9 红（默认安装不再开放）；`--lan off` 的 `off` 分支 no-op → 4 红；去掉放行后的 `restart_gateway_if_running` → 1 红；三组均还原复绿。
+- base 对照：`68e4f75cd` 的 `install-stack.sh` 只在补丁注释里出现该键、从不写入 config；base `install-stack` 400/0、`delivery` 40/0（票面写的基线 368 是写票时数字，本票 base 已含 07/08）。
+
+**遗留风险：** 见交接里 P2（keep 路径不收回既有放行补丁、报告称「未开放 bootstrap」却局域网可 bootstrap 并下发 token/api_token；绕过办法 `--lan off`）与三条 P3（macOS `lan` 步不判就绪会多重启一次；报告缺少文档承诺的改法提示；文档示例 config 的 `host` 与安装器实际写入不一致）。阻塞项：无。
 
 ## Worker Report
 
