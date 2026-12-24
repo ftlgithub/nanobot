@@ -12,8 +12,11 @@
 
 **测试 seam:** `bash packaging/tests/install-stack.test.sh`（黑盒桩运行时，基线 368/0；现有 LAN 用例在第 10 节 `reset_case lan`，`:580`/`:581`）、`bash packaging/tests/delivery.test.sh`（基线 40 条）、装后 `python3 -c` 读 `config.json` 断言键值
 
-> 🔵
-**Status:** ready-for-agent
+**Worktree:** /Users/ftl/orca/workspaces/nanobot/09-install-default-auth-off
+
+> 🟡
+**Status:** in-progress
+**Assignee:** @me
 
 **MR:**
 
