@@ -14,8 +14,8 @@
 
 **Worktree:** /Users/ftl/orca/workspaces/nanobot/10-delivery-recut-r5
 
-> 🟣
-**Status:** in-review
+> ✅
+**Status:** review-approved
 **Assignee:** @me
 
 **MR:** n/a（本票无 repo 改动：交付物是 repo 外的交付目录与外层包，见 `## 交接` 第一阶段）
@@ -25,7 +25,7 @@
 - [x] **基线记录**：写清 09 合并后的 `sync/v0.4.2` head（`git rev-parse --short`）、09 的 MR/PR 与合并点；记下重出前的 R4：外层 `140f9cd8457b7345aeebfd1cf5307c0444f0b1f1d008fc0a7b9b5be9416e5f57`（8,858,756,181 B，45 条目）、`--check` 顶层 35 / main 3 / voice 3、`main/` = `ac6af7ca…`/`11caa234…`/`1c46ce14…`、TTS `3bb77712…`、ASR `a7f4b417…`、扩展 zip `b2690dad6670bc2942c131df4c0c65351f5116f84ce97a203e96f0887061a68e`（102,639,334 B、121 条目）。
 - [x] **先证明都不需重建**（不是假设）：09 的改动面必须只有安装器脚本/测试/文档——核对 `git diff --stat <R4 head>..HEAD -- nanobot/` 为空、`git diff --stat <R4 head>..HEAD -- packaging/extras/ packaging/build.sh packaging/build-bundle.sh` 为空；再确认扩展 zip 未变：`shasum -a 256 /Users/ftl/.nanobot/workspace/chrome-extension/dct-nanobot/dist/dct-nanobot.zip` 仍等于 `b2690dad…`。任一不符就**停票置 `hold`**并写清要重建什么，不要带旧产物出包。
 - [x] **刷新交付目录**：`packaging/build-delivery.sh --out /Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2`（默认从 `--out` 自身取包，`main/`、`voice/` 原样保留）；不要用 `packaging/build/` 那份旧混合态目录。
-- [ ] **确认 09 的内容真的进了交付目录**（`grep` 留证）：`install-stack.sh` 里 `websocketRequiresToken` 默认 `false`、`--lan` 默认开放（help/plan/summary 文案同步）、`--lan off` 收回分支完整（移除放行 + 键改回 `true`）；`packaging/docs/*` 对应四份文档与 head 一致，且都含「无鉴权、仅限可信内网」提示与「`--lan off` 收回」说明；07 的 `install-stack-gateway-stop.sh` 与停止链、08 的验收指南 4.2 节仍在。
+- [x] **确认 09 的内容真的进了交付目录**（`grep` 留证，dev 未附；review 已在交付目录独立复核，见 `## Review Digest`）：`install-stack.sh` 里 `websocketRequiresToken` 默认 `false`、`--lan` 默认开放（help/plan/summary 文案同步）、`--lan off` 收回分支完整（移除放行 + 键改回 `true`）；`packaging/docs/*` 对应四份文档与 head 一致，且都含「无鉴权、仅限可信内网」提示与「`--lan off` 收回」说明；07 的 `install-stack-gateway-stop.sh` 与停止链、08 的验收指南 4.2 节仍在。
 - [x] **校验**：`packaging/build-delivery.sh --check --out /Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2` 全通（顶层 35 / main 3 / voice 3）；`main/` 三包、TTS、ASR、扩展 zip 的 sha 与 R4 逐字一致（未重建的证明）；`bash packaging/tests/delivery.test.sh` 全绿（head 40 条 + 09 可能新增的文档断言，以实测为准）。
 - [x] **重打外层包**：打成 `/Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2.tar.gz`（沿用 R4 的口径：条目自 `nanobot-delivery-v0.4.2/` 起、无 `._*`/`.DS_Store`/`__pycache__`），旧包改名保留为 `.prev-20261224-r4`（连同同名 `.sha256`），R3/R2/R1 的 `.prev-*` 全部不动；新 `sha256` 与字节数写进同名 `.sha256` 并回填票面交接，记录打包前后 `df -h`。
 - [x] **交回发布**：交接写明新 sha/字节数/条目数、三级清单计数、`main/`+TTS/ASR+扩展 zip 未变的对照、09 关键 `grep` 结果，并注明「第二阶段（964 + Kylin）由 qa 执行」。**dev 不要 ssh 真机、不要动 964**。
@@ -87,4 +87,20 @@
 
 tdd: skipped — 本票是交付产物重建，未新增或修改代码行为（09 已落地装配改动，仓库零 diff），无新红→绿循环；最接近的可执行验证：`packaging/build-delivery.sh --check --out /Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2` 实测 OK（36 个文件按顶层 SHA256SUMS 校验；main/ 3 个，voice/ 3 个），`bash packaging/tests/delivery.test.sh` 实测 PASS=41 FAIL=0，`bash packaging/tests/install-stack.test.sh` 实测 PASS=436 FAIL=0（含 default install patches LAN bootstrap、lan off restores the token requirement、lan off removes the patch、行数守卫 1918<=2000）
 design-delta: n/a（票面 Design 为 n/a）
+
+## Review Digest
+- 改动面：repo 零 diff（MR n/a）；交付目录 `/Users/ftl/.qa-nanobot-imc06-build/nanobot-delivery-v0.4.2` + 外层 R5 `fa6fa0ffb8c8200f65489cdc2646d3468f95c81f6d7756d7d74a4fb30f674c66`（8,858,759,926 B、46 条目 = R4 + `install-stack-config.sh`），`.prev-20261224-r4` 与 R3/R2/R1 未动
+- 验收：第一阶段 7 项逐条核对通过；dev 未附的第 4 项 grep 留证由 review 在交付目录独立复核（`install-stack-config.sh:17-36,125-138,140-235` 默认 `false`/open、`--lan off` 移除放行补丁 + 键改回 `true` + 重启；`install-stack.sh:283,1054,1086-1088,1097` help/菜单/plan/summary 同步；4 份文档 sha 与 head 一致且均含「无鉴权、仅限可信内网」「`--lan off`」；`install-stack-gateway-stop.sh` 5046 B 与验收指南 4.2 节在）
+- 产物：`--check` 顶层 36 / main 3 / voice 3；R4→R5 顶层清单仅 8 处哈希变化，与 09 合并 `df6915846` 的 diff 逐条对应；`main/` 三包 `ac6af7ca…`/`11caa234…`/`1c46ce14…`、`voice/` TTS `3bb77712…`/ASR `a7f4b417…`、扩展 zip `b2690dad…` 与 R4 逐字一致；`df6915846..HEAD` 对 `nanobot/`、`packaging/extras/`、`build.sh`、`build-bundle.sh` diff 为空
+- 测试（review 实跑）：`bash packaging/tests/delivery.test.sh` 41/0；`bash packaging/tests/install-stack.test.sh` 436/0
+- 风险点：默认开放无鉴权（仅限可信内网），`--lan off` 收回须在第二阶段真机验证；MR n/a 故 `review-gate.sh` 的 `no-mr` 不适用（无 review thread 可 unresolved）
+- 建议结论：APPROVE（建议），无 Blocker，交 QA；QA 建议：full（8.8G 包 + Kylin 真机新装/外部 bootstrap 200/`--lan off` 403/卸载不回归，无 CI/MR）
+
+## 交接（review → qa）
+
+- 阶段：review → qa
+- 结论：APPROVE（建议），第一阶段 7/7 通过；原缺口「grep 留证」已由 review 独立复核补齐，无 Blocker；第二阶段（送测单 964 + Kylin 真机）交 qa 执行
+- 复核证据：`--check` 36/3/3；R5 外层 `fa6fa0ff…` 8,858,759,926 B / 46 条目；R4→R5 差异仅 09 涉及的 8 个文件（`install-stack-config.sh` 新增 + `install-stack.sh`、`install-stack-driver.sh`、`webui/app/state.js`、四份文档），三包/TTS/ASR/扩展 zip 均未重建；`delivery.test.sh` 41/0、`install-stack.test.sh` 436/0
+- 提醒：票面 `**MR:** n/a`，`review-gate.sh --ticket` 返回 `no-mr`（无 review thread），故本票以裸状态形式置 `review-approved`，非跳过门禁
+- QA: full
 
