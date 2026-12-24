@@ -1,0 +1,66 @@
+# 09: 安装默认关闭网关认证（新增默认值 `websocketRequiresToken:false` + 局域网 bootstrap 默认开放）
+
+**What to build:** 现在全新安装（`install-stack.sh --yes --components main`）生成的 `$DATA_DIR/config.json` 只有 `gateway.host` 与 `channels.websocket.host/port`，没有 `websocketRequiresToken`（代码默认 `true`）；`--lan` 默认 `ask`，非交互等价 `none`，因此不跑局域网 bootstrap 放行补丁。两处叠加的结果是：装完网关从另一台机器访问 `/webui/bootstrap` 必然 403 `bootstrap is localhost-only`，扩展装好也连不上（2026-12-24 Kylin 全新安装实测；12-21 那次是靠手工改 `websocketRequiresToken:false` 再手工跑 `--lan on` 才通的，重装即丢）。本票把「装完即可用」变成安装器的默认行为：新配置写入 `"websocketRequiresToken": false`，局域网 bootstrap 放行改为默认步骤，`--lan off` 作为显式收回（移除放行并把该键改回 `true`）；已有配置只在键缺失时补默认值、键存在则保留现场设置；同步向导文案、WebUI 参数页默认标签、`--help`、文档与测试。注意扩展侧 `content/websocket.js` 是**无条件**先 `GET /webui/bootstrap` 再拿 `ws_url`/`api_token` 连 WS 的，所以只关 token 不够、只打补丁也不够，两处必须同时生效。
+
+**Blocked by:** None (can start immediately)
+
+**Surface:** backend
+
+**Design:** n/a
+
+**模块:** `packaging/install-stack.sh`（`LAN_MODE` 默认值、`run_config`/新增配置默认值步骤、`run_lan`/`run_lan_restore`、plan/summary/help 文案）、`packaging/webui/app/state.js`（`lan_mode` 选项文案）、`packaging/install-stack-driver.sh`（`lan` 步骤 detail/impact）、`packaging/tests/install-stack.test.sh`、`packaging/tests/delivery.test.sh`、`packaging/docs/INSTALL-STACK.zh-CN.md`、`INSTALL-STACK.ai.md`、`交付说明.md`、`测试验收指南.zh-CN.md`
+
+**测试 seam:** `bash packaging/tests/install-stack.test.sh`（黑盒桩运行时，基线 368/0；现有 LAN 用例在第 10 节 `reset_case lan`，`:580`/`:581`）、`bash packaging/tests/delivery.test.sh`（基线 40 条）、装后 `python3 -c` 读 `config.json` 断言键值
+
+> 🔵
+**Status:** ready-for-agent
+
+**MR:**
+
+## 默认值口径（本票要实现的语义，不要自行放宽或收紧）
+
+- **全新安装（无 `--lan` 参数，含 `--yes` 与非交互）**：`config.json` 写入 `"websocketRequiresToken": false`；同一轮里默认执行局域网 bootstrap 放行（等价的 `lan` 步骤），网关在放行后重启。
+- **已有 `config.json` 复用/升级**：只在该键**缺失**时补 `false`（写前备份 `config.json.bak-install-stack-<ts>`，其它键不动，写入后用 `json.tool` 校验）；键已存在则**保留现场值**——是 `true` 就不改，只在输出里明确提示「检测到 `websocketRequiresToken: true`，已保留；如需扩展开箱可用请改为 `false` 或重跑 `--lan on`」。
+- **显式 `--lan on`**：把该键确保为 `false`（改前备份），并确保放行补丁存在（现状的 marker 逻辑与 `detect_lan` 的「补丁晚于网关启动」判定保持不变）。
+- **显式 `--lan off`**：移除放行补丁**并**把该键改回 `true`（改前备份），网关重启；`--lan off` 之后系统应回到「仅本机、需 token」的状态。`detect_lan_restore` 的语义不变。
+- **幂等**：重复运行不产生多余备份、不改动已符合默认值的内容；第二次运行 `--yes --components main` 应在「配置默认值」这一步判为已就绪而跳过。
+
+## 验收
+
+- [ ] **新装默认**：`--yes --components main --prefix <tmp>/prefix --data-dir <tmp>/data ...`（不带 `--lan`）跑完后，`python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["channels"]["websocket"]["websocketRequiresToken"])' <tmp>/data/config.json` 输出 `False`；`http_utils.py` 里存在 `nanobot-install-stack: LAN bootstrap` 标记；网关启动时间晚于补丁写入时间（沿用 `detect_lan` 的判定）。
+- [ ] **旧配置·键缺失**：预置一份没有该键的 `config.json`，装完键变为 `false`、生成了 `.bak-install-stack-*` 备份、其它键与顺序语义不变（内容按 JSON 比较，不按字节比较）。
+- [ ] **旧配置·键为 `true`**：保留 `true` 不动、无额外备份，输出里有明确提示与改法；此时不得静默放行（放行仍按 `--lan` 口径决定，避免「配置说关了、补丁却开着」）。
+- [ ] **`--lan on` 强制开放**：既有 `true` 被改为 `false`（有备份）、补丁存在、网关重启。
+- [ ] **`--lan off` 完整收回**：补丁移除 + 键变回 `true`（有备份）+ 网关重启；连续执行 `--lan off` 两次不报错、不产生多余备份。
+- [ ] **幂等**：连续两次默认安装，第二次「配置默认值 + 局域网放行」都判为已就绪并跳过（日志/报告可见），`config.json` 与 `http_utils.py` 的标记不变。
+- [ ] **文案与入口一致**：`--help` 的 `--lan` 说明（现 `:279`「默认不改变现状」）改为默认开放并提示「接口无鉴权、仅限可信内网」；交互式菜单默认项与「保持现状」选项的处理符合上面的口径；plan/summary/report 的局域网条目与实际执行一致（默认开放时摘要里必须出现「开放局域网网关访问（无鉴权…）」）；`install-stack-driver.sh` 的 `lan` 步骤 detail/impact 文案同步；WebUI 参数页 `lan_mode` 的空值标签（现 `packaging/webui/app/state.js:100`「默认（保持现状）」）改为「默认（开放局域网访问）」。
+- [ ] **测试**：`packaging/tests/install-stack.test.sh` 增加覆盖上面 1–6 的用例（含备份文件存在性、键值断言、第二次运行的幂等断言），全量 `bash packaging/tests/install-stack.test.sh` 全绿（基线 368，新增后数字以实测为准）；`bash packaging/tests/delivery.test.sh` 全绿（基线 40）。
+- [ ] **文档**：`INSTALL-STACK.zh-CN.md`（`--lan` 默认值、LAN 小节、安全提示）、`INSTALL-STACK.ai.md`（同口径的代理指令）、`交付说明.md`（安装默认行为一句话 + 安全边界）、`测试验收指南.zh-CN.md`（验收项：装后 config 键为 false、外部机器 `/webui/bootstrap` 返回 200；`--lan off` 后回到 403/需 token）四处同步；并在 `delivery.test.sh` 增加一条文档断言，钉住「`websocketRequiresToken` 默认 `false`」「局域网默认开放」「`--lan off` 收回」「无鉴权仅限可信内网」这几处关键表述。
+- [ ] **不越界**：不改 `nanobot/` 产品代码（网关仍然只在 `tokenIssueSecret`/`token` 或本机请求时放行 bootstrap，本票靠安装器写配置 + 打放行补丁），不重建 `main/` 离线包，不改 Kylin 现场，不重出交付包。
+
+**Part of:** `.scratch/install-wizard/spec.md`（story 31 与「默认关闭网关认证」实现决定）
+
+## Out of Scope
+
+- 改网关产品默认（例如给 `websocketRequiresToken` 换默认值，或给 `is_local_browser_request` 加正式配置开关）——那会动 `nanobot/` 源码、要重建 `main/` 离线包，需另立产品票。
+- 用 `tokenIssueSecret` 做局域网鉴权的方案（扩展现在不带任何认证头请求 `/webui/bootstrap`，走这条路要同时改扩展，属另一件事）。
+- 重建离线包与重出交付包、更新送测单 964 与 Kylin 上传：本票只改安装器与文档；R3 重出票（`install-wizard/08`）已于 2026-12-23 合并（交付包 R4 `140f9cd8…`），**不含本票改动**，需要时另开一版重出票（R5）把它带上。
+- 真机复验：本票只做本机黑盒测试；Kylin 上「装完外部机器 `/webui/bootstrap` 200、`--lan off` 后回到 403」两个方向留给下一版重出票的 qa 阶段。
+- 12-23 那次「LAN bootstrap 403 不动」的历史决定：已被 owner 2026-12-24 的新口径覆盖，不需要回滚任何旧票（那张票当时已删除）。
+
+## 风险
+
+- 放行补丁替换的是**共享函数** `is_local_browser_request`（`nanobot/webui/http_utils.py`），它同时被 `settings_routes` 的仅本机动作与 `ws_http` 的若干本地判定使用：默认开放等于把这些判定也放宽到局域网。这是 owner 要的「开箱可用」的直接代价，必须在四处文档里写明「接口无鉴权、仅限可信内网、配合防火墙白名单」，且 `--lan off` 必须真的收回。
+- 补丁写在 `$PREFIX/python/.../site-packages/nanobot/webui/http_utils.py`：重装或升级 wheel 会覆盖它，所以只能在「每次安装」时重打（现有 marker + `detect_lan` 已按此设计，本票不要把补丁挪到一次性脚本里）。
+- 只改配置或只打补丁都不成立：仅 `websocketRequiresToken:false` 时 `/webui/bootstrap` 仍 403（`ws_http.py` 的 localhost-only 分支与 token 无关），仅打补丁时扩展仍走 token 流程且可能 401。验收里两处都要断言。
+- 旧配置里键为 `true` 时保留现场值是刻意的（不覆盖别人的安全设置），但会让人误以为「装了没生效」——提示文案必须写清怎么改，否则现场又回到手工排查。
+- `packaging/tests/delivery.test.sh` 已到 40 条（07/08 的断言都在里面）：新增文档断言时按现有 `check "..."` 风格追加，跑全量确认没有打红别人的用例。
+
+## 交接
+
+- 阶段：spec → dev
+- 由来：owner 2026-12-24 拍板「安装的时候默认关闭认证」；契约正本 `.scratch/install-webui/intake/20261224-1030-install-default-auth-off.md`（chief 转达）。
+- 现场证据：2026-12-24 10:07 Kylin 全新安装到 `/root/dct-ai`，外部机器 `GET http://<kylin>:8765/webui/bootstrap` → `403 bootstrap is localhost-only`；12-21 可用的旧配置里是手工写的 `"websocketRequiresToken": false` 且跑过 `--lan on`（qa 证据 `evidence/kylin-delivery-02b904d3/config-before.json`）。当天已手工恢复（网关 10:27 重启，bootstrap 200），但重装会再丢。
+- 代码锚点：`packaging/install-stack.sh` 的 `LAN_MODE="ask"`（:46）、`--help` 文案（:279）、交互菜单与 `ask→none`（:1048–1057）、`run_config`（:1203）、`LAN_MARKER`（:1356）、`run_lan`/`run_lan_restore`（:1414/:1437）、plan 条目（:1066、:1079–1083）；`packaging/webui/app/state.js:100`；`packaging/install-stack-driver.sh` 的 `lan` 步骤文案（:206/:250）。
+- 下游：R3 重出票 `install-wizard/08` 已于 2026-12-23 合并（R4 交付包已上 Kylin、964 已更新），**而 R4 里没有本票的默认值改动**；本票 `done` 之后需要新开一版重出票（R5，Blocked by 本票）才能把「装完即可用」带进交付包。
+- 需要对方：只改安装器/向导/文档/测试，不要改产品代码；`--lan off` 要完整收回（补丁 + 配置键），不要只做一半。

@@ -44,6 +44,7 @@ labels: [ready-for-agent]
 28. 作为 AI 代理，我想向导输出稳定的摘要和报告文件，这样我能解析结果并向用户汇报。
 29. 作为实施人员，我想在向导结束后从报告中找到日志路径和失败项说明，这样我能事后排查。
 30. 作为维护者，我想向导只调用现有脚本而不复制安装逻辑，这样修复安装脚本时向导自动受益。
+31. 作为现场实施人员，我想装完就能直接用扩展连网关，不用再手工改 `websocketRequiresToken` 或补跑 `--lan on`，这样重装/清装之后不会再撞到 `/webui/bootstrap` 403。
 
 ## Implementation Decisions
 
@@ -59,6 +60,7 @@ labels: [ready-for-agent]
 - **日志与报告**：日志写入 `/tmp/install-stack-<时间戳>.log`；报告写入 `/tmp/install-report-<时间戳>.md`（可覆盖目录）。报告包含：环境摘要、执行步骤与状态、服务地址、扩展四项配置值、网关转写 JSON 片段、失败项与日志路径。
 - **无破坏性原则**：向导不删除已有安装或用户数据，不停止非本栈服务，不修改 GPU0 上的服务。
 - **幂等**：重复运行时检测已安装/已运行状态并跳过；配置复用时提示而非覆盖。
+- **默认关闭网关认证（2026-12-24 owner 拍板）**：全新安装默认写入 `channels.websocket.websocketRequiresToken: false` 并默认应用局域网 bootstrap 放行（`--lan` 默认 `on`），扩展开箱即可连网关；`--lan off` 是显式收回（移除放行并把该键改回 `true`）。已有配置只在键缺失时补 `false`、键已存在则保留现场值；显式 `--lan on` 允许把 `true` 改成 `false`（改前备份）。文档必须同时写明「网关接口此时无鉴权，仅限可信内网」。
 
 ## Testing Decisions
 
