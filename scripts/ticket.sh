@@ -564,6 +564,9 @@ local_blockers_done() {
     [Nn]one*) return 0 ;;
   esac
 
+  raw="${raw//、/,}"
+  raw="${raw//，/,}"
+  raw="${raw//；/;}"
   local IFS=',;'
   for ref in $raw; do
     ref="$(printf '%s' "$ref" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
@@ -605,6 +608,9 @@ local_skip_reason() {
     case "$raw" in
       [Nn]one*) ;;
       *)
+        raw="${raw//、/,}"
+        raw="${raw//，/,}"
+        raw="${raw//；/;}"
         local IFS=',;'
         for ref in $raw; do
           ref="$(printf '%s' "$ref" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
@@ -985,25 +991,34 @@ print("\n".join([
 PY
 }
 
-# review 置 review-approved 前置闸（item 88）：复用 scripts/review-gate.sh 查未 resolve review thread。
+# review 置 review-approved / QA 置 ready-to-merge 前置闸（item 88，2026-12-23 扩到 QA）：
+# 复用 scripts/review-gate.sh 查未 resolve review thread。QA 自己的验收说明也是可 resolve
+# 的 discussion（GitLab `orca bot reply` 生成的 DiscussionNote），不 resolve 会在 merge 门禁
+# 被打回 changes-requested 卡住整条链路，所以前置到 QA 收口这一刻拦住。
 # 有未 resolve（rc=1）或查询失败/无凭据（rc=3）都拒绝写票（不静默放行、不假装有线程）。
 review_gate_precheck() { # <node> <target> <project> <ticket-id>
   local node="$1" target="$2" project="$3" id="$4" gate="${REVIEW_GATE_BIN:-}" ticket out rc candidate
-  [ "$node" = "review" ] && [ "$target" = "review-approved" ] || return 0
+  if [ "$node" = "review" ] && [ "$target" = "review-approved" ]; then
+    :
+  elif [ "$node" = "qa" ] && [ "$target" = "ready-to-merge" ]; then
+    :
+  else
+    return 0
+  fi
   if [ -z "$gate" ]; then
     for candidate in "$SCRIPT_DIR/review-gate.sh" "${ORCA_BIN_DIR:-$HOME/.orca/bin}/review-gate.sh"; do
       if [ -f "$candidate" ]; then gate="$candidate"; break; fi
     done
   fi
   [ -n "$gate" ] && [ -f "$gate" ] ||
-    die "review-gate.sh 不存在（${gate:-}）；拒绝置 review-approved（先 sync-runtime 安装 review-gate.sh）"
+    die "review-gate.sh 不存在（${gate:-}）；拒绝置 ${target}（先 sync-runtime 安装 review-gate.sh）"
   ticket="$(local_find_by_id "$id" 2>/dev/null || true)"
-  [ -n "$ticket" ] && [ -f "$ticket" ] || die "review-gate：找不到票 ${id}，拒绝置 review-approved"
+  [ -n "$ticket" ] && [ -f "$ticket" ] || die "review-gate：找不到票 ${id}，拒绝置 ${target}"
   out="$(bash "$gate" --ticket "$ticket" --repo "$project" 2>&1)"; rc=$?
   if [ "$rc" -ne 0 ]; then
     printf '%s\n' "$out" >&2
     if [ "$rc" -eq 1 ]; then
-      die "review-gate 拦截：仍有未 resolve review thread，拒绝置 review-approved（先 resolve thread，或改 changes-requested）"
+      die "review-gate 拦截：仍有未 resolve review thread，拒绝置 ${target}（节点 ${node}；先 resolve 自己发的说明帖/评审线程，或改 changes-requested）"
     fi
     die "review-gate 查询失败（rc=${rc}）：不静默放行；先解决凭据/API 后重试，或改 changes-requested"
   fi
