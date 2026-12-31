@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DOSUN 东升 · 耘智管家产品一页纸（深空暗黑版）</title>
+<style>
+  /* Host / Viewer Chrome (respects Orca theme tokens with ordinary-browser fallbacks) */
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    padding: 18px 16px 32px;
+    background: var(--background, #0a0f1c);
+    color: var(--foreground, #e2e8f0);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .viewer-shell {
+    max-width: 960px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .viewer-toolbar {
+    width: 100%;
+    max-width: 794px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--card, #111827);
+    color: var(--card-foreground, #e2e8f0);
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.22));
+    border-radius: var(--radius, 10px);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  }
+
+  .toolbar-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .toolbar-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--foreground, #f8fafc);
+  }
+
+  .toolbar-hint {
+    font-size: 11px;
+    color: var(--muted-foreground, #94a3b8);
+  }
+
+  .toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tb-btn {
+    appearance: none;
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.3));
+    background: var(--secondary, #1e293b);
+    color: var(--secondary-foreground, #e2e8f0);
+    border-radius: calc(var(--radius, 8px) - 1px);
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    font-family: inherit;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .tb-btn:hover {
+    background: var(--accent, #334155);
+    color: var(--accent-foreground, #ffffff);
+    border-color: var(--ring, #64748b);
+  }
+
+  .tb-btn.primary {
+    background: linear-gradient(135deg, #0284c7 0%, #38bdf8 100%);
+    border-color: #38bdf8;
+    color: #04101e;
+    font-weight: 700;
+  }
+
+  .tb-btn.primary:hover {
+    background: linear-gradient(135deg, #0369a1 0%, #0ea5e9 100%);
+    border-color: #0ea5e9;
+    color: #ffffff;
+  }
+
+  .tb-btn.active {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: #38bdf8;
+    color: #7dd3fc;
+  }
+
+  /* Responsive scale container for exact A4 sheet (794 × 1123 px @ 96dpi) */
+  .poster-stage {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .poster-scale-box {
+    position: relative;
+    width: 794px;
+    height: 1123px;
+    flex: 0 0 auto;
+  }
+
+  /* Fixed-palette A4 poster canvas — DOSUN Deep Space Dark */
+  .poster-sheet {
+    --dk-cyan: #38bdf8;
+    --dk-mint: #2dd4bf;
+    --dk-indigo: #818cf8;
+    --dk-title: #f8fafc;
+    --dk-body: #cbd5e1;
+    --dk-muted: #94a3b8;
+
+    width: 794px;
+    height: 1123px;
+    transform-origin: top left;
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 68% 36% at 50% 58%, rgba(56, 189, 248, 0.18) 0%, rgba(99, 102, 241, 0.08) 46%, rgba(6, 10, 20, 0) 78%),
+      radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.1) 0%, rgba(6, 10, 20, 0) 34%),
+      radial-gradient(circle at 86% 8%, rgba(129, 140, 248, 0.11) 0%, rgba(6, 10, 20, 0) 34%),
+      linear-gradient(180deg, #060b16 0%, #091224 44%, #0d1930 62%, #081020 84%, #050a14 100%);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(148, 163, 184, 0.16);
+    border-radius: 3px;
+    display: flex;
+    flex-direction: column;
+    padding: 40px 54px 30px;
+    color: var(--dk-body);
+  }
+
+  .poster-top-stripe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #0284c7 0%, #38bdf8 42%, #2dd4bf 70%, #818cf8 100%);
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
+    z-index: 2;
+  }
+
+  .poster-sheet.is-editing [contenteditable="true"] {
+    outline: 1.5px dashed rgba(56, 189, 248, 0.65);
+    outline-offset: 4px;
+    border-radius: 4px;
+    background: rgba(56, 189, 248, 0.08);
+    cursor: text;
+  }
+
+  .poster-sheet.is-editing [contenteditable="true"]:focus {
+    outline-style: solid;
+    outline-color: #38bdf8;
+    background: rgba(15, 23, 42, 0.78);
+  }
+
+  .poster-bg-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .poster-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  /* Header Brand Mark */
+  .brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 24px;
+  }
+
+  .dosun-mark {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .brand-tag {
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    color: #64748b;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  /* Hero Title */
+  .hero-header {
+    text-align: center;
+    margin-bottom: 20px;
+  }
+
+  .hero-title {
+    margin: 0;
+    font-size: 54px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: 0.06em;
+    color: #f1f5f9;
+  }
+
+  .hero-subtitle {
+    margin: 8px 0 0;
+    font-size: 27px;
+    font-weight: 400;
+    line-height: 1.24;
+    letter-spacing: 0.08em;
+    color: #e2e8f0;
+  }
+
+  .hero-en {
+    margin: 7px 0 0;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.24em;
+    color: rgba(56, 189, 248, 0.72);
+    text-transform: uppercase;
+  }
+
+  /* Lead Paragraph */
+  .lead-copy {
+    margin: 0 auto 24px;
+    max-width: 644px;
+    font-size: 14.5px;
+    line-height: 1.82;
+    letter-spacing: 0.015em;
+    color: var(--dk-body);
+    text-align: left;
+  }
+
+  .lead-copy strong {
+    color: #7dd3fc;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  /* Center Visual Composition */
+  .hero-visual {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: 0;
+    margin-bottom: 14px;
+  }
+
+  /* Dark NOC Glass Window */
+  .app-window {
+    width: 636px;
+    background: #0b1324;
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 10px;
+    box-shadow:
+      0 24px 56px rgba(0, 0, 0, 0.55),
+      0 0 36px rgba(56, 189, 248, 0.11);
+    overflow: hidden;
+    position: relative;
+    z-index: 2;
+  }
+
+  .app-topbar {
+    height: 30px;
+    padding: 0 12px;
+    background: linear-gradient(180deg, #13203a 0%, #0f192e 100%);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #94a3b8;
+  }
+
+  .app-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .win-dots {
+    display: flex;
+    gap: 4px;
+  }
+
+  .win-dots span {
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  .app-brand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 600;
+    color: #f1f5f9;
+  }
+
+  .app-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.14);
+    color: #6ee7b7;
+    font-size: 9px;
+    font-weight: 600;
+    border: 1px solid rgba(52, 211, 153, 0.35);
+  }
+
+  .status-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #34d399;
+    box-shadow: 0 0 6px #34d399;
+  }
+
+  .app-body {
+    display: grid;
+    grid-template-columns: 98px 1fr 196px;
+    height: 264px;
+    background: #0a1222;
+  }
+
+  .app-sidebar {
+    background: #0d1629;
+    border-right: 1px solid rgba(148, 163, 184, 0.12);
+    padding: 9px 7px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .nav-group-label {
+    font-size: 8px;
+    color: #64748b;
+    padding: 3px 6px 2px;
+    letter-spacing: 0.04em;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4.5px 6px;
+    border-radius: 5px;
+    font-size: 9.2px;
+    color: #94a3b8;
+  }
+
+  .nav-item .nav-dot {
+    width: 4.5px;
+    height: 4.5px;
+    border-radius: 1.5px;
+    background: #334155;
+    flex: 0 0 auto;
+  }
+
+  .nav-item.active {
+    background: rgba(56, 189, 248, 0.14);
+    color: #7dd3fc;
+    font-weight: 600;
+  }
+
+  .nav-item.active .nav-dot {
+    background: #38bdf8;
+    box-shadow: 0 0 5px #38bdf8;
+  }
+
+  .app-main {
+    padding: 9px 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .dash-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .dash-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #f1f5f9;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .dash-badge {
+    font-size: 8px;
+    font-weight: 600;
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 3px;
+    padding: 0.5px 4px;
+  }
+
+  .dash-time {
+    font-size: 8.2px;
+    color: #64748b;
+  }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .kpi-card {
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    border-radius: 6px;
+    padding: 6px 8px;
+  }
+
+  .kpi-label {
+    font-size: 7.8px;
+    color: #94a3b8;
+    margin-bottom: 2px;
+  }
+
+  .kpi-val {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #f8fafc;
+    line-height: 1.15;
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
+  }
+
+  .kpi-val small {
+    font-size: 8px;
+    font-weight: 500;
+    color: #94a3b8;
+  }
+
+  .kpi-val.warn {
+    color: #fbbf24;
+  }
+
+  .kpi-sub {
+    font-size: 7.2px;
+    color: #38bdf8;
+    margin-top: 1px;
+  }
+
+  .kpi-sub.amber {
+    color: #f59e0b;
+  }
+
+  .chart-card {
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    border-radius: 6px;
+    padding: 7px 9px 6px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chart-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 8.2px;
+    color: #cbd5e1;
+    font-weight: 600;
+    margin-bottom: 3px;
+  }
+
+  .chart-legend {
+    display: flex;
+    gap: 8px;
+    font-weight: 400;
+    font-size: 7.5px;
+    color: #94a3b8;
+  }
+
+  .chart-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .legend-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  .device-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+  }
+
+  .dev-pill {
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    border-radius: 5px;
+    padding: 4px 5px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 7.6px;
+    color: #cbd5e1;
+    white-space: nowrap;
+  }
+
+  .dev-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #34d399;
+    flex: 0 0 auto;
+  }
+
+  .dev-dot.amber {
+    background: #fbbf24;
+  }
+
+  /* Right Docked AI Agent Panel */
+  .agent-panel {
+    background: #0f172a;
+    border-left: 1.5px solid rgba(56, 189, 248, 0.28);
+    padding: 8px 9px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .agent-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 5px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  }
+
+  .agent-id {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 9.8px;
+    font-weight: 700;
+    color: #f8fafc;
+  }
+
+  .agent-avatar {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #0ea5e9 0%, #2dd4bf 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #06101e;
+    flex: 0 0 auto;
+  }
+
+  .agent-voice-tag {
+    font-size: 7.2px;
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.26);
+    padding: 1px 5px;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+
+  .scene-chips {
+    display: flex;
+    gap: 4px;
+  }
+
+  .scene-chip {
+    flex: 1;
+    text-align: center;
+    font-size: 7.5px;
+    padding: 2.5px 3px;
+    border-radius: 4px;
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    color: #cbd5e1;
+    font-weight: 500;
+  }
+
+  .chat-msg-user {
+    align-self: flex-end;
+    max-width: 92%;
+    background: rgba(56, 189, 248, 0.15);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #e0f2fe;
+    padding: 5px 7px;
+    border-radius: 7px 7px 2px 7px;
+    font-size: 8px;
+    line-height: 1.45;
+  }
+
+  .chat-msg-bot {
+    background: rgba(30, 41, 59, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 7px 7px 7px 2px;
+    padding: 5.5px 7px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .nav-ack-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    align-self: flex-start;
+    background: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    color: #6ee7b7;
+    font-size: 7.2px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 999px;
+  }
+
+  .bot-text {
+    font-size: 7.8px;
+    line-height: 1.45;
+    color: #cbd5e1;
+  }
+
+  .bot-text strong {
+    color: #f8fafc;
+  }
+
+  .bot-mini-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 26px;
+    padding: 3px 5px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 4px;
+  }
+
+  .bot-mini-bars span {
+    flex: 1;
+    border-radius: 1.5px 1.5px 0 0;
+    background: rgba(56, 189, 248, 0.28);
+  }
+
+  .bot-mini-bars span.hi {
+    background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  }
+
+  .agent-input {
+    margin-top: auto;
+    height: 24px;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-radius: 999px;
+    padding: 0 4px 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(15, 23, 42, 0.92);
+    font-size: 7.6px;
+    color: #64748b;
+  }
+
+  .input-send {
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #06101e;
+  }
+
+  /* Overlapping Appliance Render */
+  .appliance-wrap {
+    margin-top: -12px;
+    position: relative;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .lock-badge {
+    margin-top: 2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 11px 4px 5px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(56, 189, 248, 0.36);
+    box-shadow: 0 4px 16px rgba(56, 189, 248, 0.16);
+    font-size: 10px;
+    font-weight: 600;
+    color: #7dd3fc;
+    letter-spacing: 0.04em;
+  }
+
+  .lock-icon-circle {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: rgba(56, 189, 248, 0.16);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Bottom Five Feature Pillars */
+  .pillars-grid {
+    margin-top: auto;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+    padding-top: 6px;
+  }
+
+  .pillar {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .pillar-halo {
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.2) 0%, rgba(56, 189, 248, 0.06) 62%, rgba(56, 189, 248, 0.01) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 12px;
+  }
+
+  .pillar-disc {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #13213c 0%, #0b1426 100%);
+    border: 1px solid rgba(125, 211, 252, 0.3);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--dk-cyan);
+  }
+
+  .pillar-title {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: #f1f5f9;
+  }
+
+  .pillar-desc {
+    margin: 0;
+    font-size: 10.5px;
+    line-height: 1.76;
+    color: var(--dk-muted);
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  /* Footer Strip */
+  .poster-footer {
+    margin-top: 22px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #64748b;
+    letter-spacing: 0.06em;
+  }
+
+  .footer-tags {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .footer-tags span::before {
+    content: "";
+    display: inline-block;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: rgba(56, 189, 248, 0.65);
+    vertical-align: middle;
+    margin-right: 10px;
+  }
+
+  .footer-tags span:first-child::before {
+    display: none;
+  }
+
+  /* Exact Single-Page A4 PDF Print Styles */
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  @media print {
+    * { box-shadow: none !important; }
+    html, body {
+      width: 210mm;
+      height: 297mm;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #060b16 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .viewer-toolbar { display: none !important; }
+    .viewer-shell { max-width: none !important; margin: 0 !important; padding: 0 !important; display: block !important; }
+    .poster-stage { width: 210mm !important; height: 297mm !important; overflow: visible !important; display: block !important; }
+    .poster-scale-box { width: 210mm !important; height: 297mm !important; }
+    .poster-sheet {
+      width: 210mm !important;
+      height: 297mm !important;
+      transform: none !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+      page-break-after: avoid;
+      page-break-inside: avoid;
+      outline: none !important;
+    }
+    .poster-sheet.is-editing [contenteditable="true"] { outline: none !important; background: transparent !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="viewer-shell">
+    <div class="viewer-toolbar" id="toolbar">
+      <div class="toolbar-meta">
+        <div class="toolbar-title">DOSUN 东升 · 耘智管家产品一页纸（深空暗黑版）</div>
+        <div class="toolbar-hint">点击「导出 A4 PDF」→ 选择「另存为 PDF」、边距「无」、勾选「背景图形」即可导出深色满版矢量 PDF。</div>
+      </div>
+      <div class="toolbar-actions">
+        <button class="tb-btn" id="btnZoom" type="button">100% 原始尺寸</button>
+        <button class="tb-btn" id="btnEdit" type="button">微调文案</button>
+        <button class="tb-btn" id="btnSaveHtml" type="button">保存 HTML</button>
+        <button class="tb-btn primary" id="btnPrint" type="button">导出 A4 PDF</button>
+      </div>
+    </div>
+
+    <div class="poster-stage" id="posterStage">
+      <div class="poster-scale-box" id="posterScaleBox">
+        <main class="poster-sheet" id="posterSheet">
+          <div class="poster-top-stripe"></div>
+
+          <svg class="poster-bg-svg" viewBox="0 0 794 1123" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="arcCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.32" />
+                <stop offset="50%" stop-color="#2DD4BF" stop-opacity="0.08" />
+                <stop offset="100%" stop-color="#818CF8" stop-opacity="0.28" />
+              </linearGradient>
+              <linearGradient id="ribbonCyan" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#38BDF8" stop-opacity="0" />
+                <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.09" />
+                <stop offset="100%" stop-color="#818CF8" stop-opacity="0" />
+              </linearGradient>
+              <pattern id="subtleGridD" x="0" y="0" width="36" height="36" patternUnits="userSpaceOnUse">
+                <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#94A3B8" stroke-opacity="0.045" stroke-width="0.8" />
+              </pattern>
+            </defs>
+
+            <!-- faint deep-space command grid -->
+            <rect x="0" y="0" width="794" height="1123" fill="url(#subtleGridD)" />
+
+            <!-- subtle ambient star nodes -->
+            <circle cx="94" cy="148" r="1.4" fill="#7DD3FC" fill-opacity="0.55" />
+            <circle cx="712" cy="126" r="1.6" fill="#A5B4FC" fill-opacity="0.5" />
+            <circle cx="642" cy="214" r="1.1" fill="#38BDF8" fill-opacity="0.45" />
+            <circle cx="152" cy="284" r="1.1" fill="#2DD4BF" fill-opacity="0.4" />
+            <circle cx="728" cy="396" r="1.2" fill="#38BDF8" fill-opacity="0.35" />
+
+            <!-- Concentric orbital rings -->
+            <circle cx="397" cy="655" r="175" stroke="#38BDF8" stroke-opacity="0.16" stroke-width="1" />
+            <circle cx="397" cy="655" r="245" stroke="#2DD4BF" stroke-opacity="0.12" stroke-width="1" stroke-dasharray="4 6" />
+            <circle cx="397" cy="655" r="320" stroke="#818CF8" stroke-opacity="0.09" stroke-width="1" />
+            <circle cx="397" cy="655" r="395" stroke="url(#arcCyan)" stroke-width="1.2" />
+
+            <path d="M -60 760 Q 397 610 854 760" stroke="url(#ribbonCyan)" stroke-width="26" fill="none" />
+            <path d="M -40 830 Q 397 695 834 830" stroke="#38BDF8" stroke-opacity="0.12" stroke-width="1" fill="none" />
+
+            <path d="M 96 636 Q 178 608 250 652" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="1" />
+            <path d="M 545 648 Q 620 606 700 638" stroke="#818CF8" stroke-opacity="0.28" stroke-width="1" />
+            <circle cx="96" cy="636" r="3" fill="#38BDF8" fill-opacity="0.7" />
+            <circle cx="164" cy="619" r="2.2" fill="#2DD4BF" fill-opacity="0.55" />
+            <circle cx="634" cy="618" r="2.4" fill="#38BDF8" fill-opacity="0.55" />
+            <circle cx="700" cy="638" r="3" fill="#818CF8" fill-opacity="0.7" />
+            <circle cx="215" cy="738" r="2.5" fill="#38BDF8" fill-opacity="0.55" />
+            <circle cx="585" cy="742" r="2.5" fill="#2DD4BF" fill-opacity="0.55" />
+
+            <path d="M 397 725 L 397 778" stroke="#38BDF8" stroke-opacity="0.34" stroke-width="1" stroke-dasharray="2 3" />
+          </svg>
+
+          <div class="poster-content">
+            <!-- Brand Header: DOSUN 东升 -->
+            <header class="brand-row">
+              <div class="dosun-mark" aria-label="DOSUN 东升">
+                <svg width="142" height="32" viewBox="0 0 142 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <linearGradient id="dosunPillD" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="#0C1C36" />
+                      <stop offset="100%" stop-color="#0E3A5F" />
+                    </linearGradient>
+                  </defs>
+                  <rect x="0.5" y="2.5" width="84" height="27" rx="6" fill="url(#dosunPillD)" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1" />
+                  <circle cx="14" cy="16" r="4" fill="#38BDF8" />
+                  <path d="M14 9.5v2M14 20.5v2M7.5 16h2M18.5 16h2" stroke="#7DD3FC" stroke-width="1.3" stroke-linecap="round" opacity="0.85" />
+                  <text x="51" y="21" text-anchor="middle" fill="#F8FAFC" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="800" letter-spacing="1.2">DOSUN</text>
+                  <text x="94" y="22.8" fill="#E2E8F0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="19" font-weight="700" letter-spacing="2">东升</text>
+                </svg>
+              </div>
+              <div class="brand-tag">PRODUCT ONE-PAGER</div>
+            </header>
+
+            <!-- Hero Title -->
+            <section class="hero-header">
+              <h1 class="hero-title" data-editable>耘智管家</h1>
+              <h2 class="hero-subtitle" data-editable>动环监控与综合运维智能体</h2>
+              <p class="hero-en" data-editable>YunZhiGuanJia &middot; Intelligent Operations Agent</p>
+            </section>
+
+            <!-- Lead Copy -->
+            <p class="lead-copy" data-editable>
+              耘智管家是面向动环监控与综合运维场景的智能体平台，作为运维人员的统一交互入口，将平台实时数据、业务页面操作、运维知识与专家技能融为一体。通过自然语言对话、语音交互与场景卡片，一键驱动设备与机房查询、异常排查及报表图表生成；依托浏览器无感协同机制，一句话直达目标业务页面并回执确认；经标准北向接口与 MCP 接入知识库及可复用技能，支持全栈离线私有化部署与信创国产算力适配，让运维智能体<strong>听得懂口语、查得准实数、办得成闭环</strong>。
+            </p>
+
+            <!-- Center Hero Visual: Dark NOC Console + Appliance -->
+            <section class="hero-visual" aria-label="耘智管家产品界面与一体机示意图">
+              <div class="app-window">
+                <div class="app-topbar">
+                  <div class="app-topbar-left">
+                    <div class="win-dots">
+                      <span style="background:#334155;"></span>
+                      <span style="background:#475569;"></span>
+                      <span style="background:#38bdf8;"></span>
+                    </div>
+                    <span class="app-brand-pill">综合运维平台</span>
+                    <span style="color:#475569;">/</span>
+                    <span>二楼核心机房 &middot; 动力环境总览</span>
+                  </div>
+                  <div class="app-status-pill">
+                    <span class="status-dot"></span>私有化在线
+                  </div>
+                </div>
+
+                <div class="app-body">
+                  <aside class="app-sidebar">
+                    <div class="nav-group-label">监控导航</div>
+                    <div class="nav-item"><span class="nav-dot"></span>我的工作台</div>
+                    <div class="nav-item active"><span class="nav-dot"></span>二楼机房</div>
+                    <div class="nav-item"><span class="nav-dot"></span>UPS 供电</div>
+                    <div class="nav-item"><span class="nav-dot"></span>精密空调</div>
+                    <div class="nav-item"><span class="nav-dot"></span>温湿度监测</div>
+                    <div class="nav-group-label" style="margin-top:5px;">运维管理</div>
+                    <div class="nav-item"><span class="nav-dot"></span>告警中心</div>
+                    <div class="nav-item"><span class="nav-dot"></span>巡检报表</div>
+                    <div class="nav-item"><span class="nav-dot"></span>知识与技能</div>
+                  </aside>
+
+                  <div class="app-main">
+                    <div class="dash-header">
+                      <div class="dash-title">
+                        二楼核心机房 &middot; 实时运行态
+                        <span class="dash-badge">已联动跳转</span>
+                      </div>
+                      <div class="dash-time">北向接口实时刷新</div>
+                    </div>
+
+                    <div class="kpi-row">
+                      <div class="kpi-card">
+                        <div class="kpi-label">UPS 总负载率</div>
+                        <div class="kpi-val">64.2<small>%</small></div>
+                        <div class="kpi-sub">供电裕度充足</div>
+                      </div>
+                      <div class="kpi-card">
+                        <div class="kpi-label">冷通道均温</div>
+                        <div class="kpi-val">22.4<small>℃</small></div>
+                        <div class="kpi-sub">湿度 48% RH</div>
+                      </div>
+                      <div class="kpi-card">
+                        <div class="kpi-label">当前活动告警</div>
+                        <div class="kpi-val warn">2<small>条</small></div>
+                        <div class="kpi-sub amber">一般告警 &middot; 待核查</div>
+                      </div>
+                    </div>
+
+                    <div class="chart-card">
+                      <div class="chart-head">
+                        <span>24h 供电负载与温度趋势</span>
+                        <div class="chart-legend">
+                          <span><i class="legend-dot" style="background:#38bdf8;"></i>UPS 负载</span>
+                          <span><i class="legend-dot" style="background:#64748b;"></i>机房温度</span>
+                        </div>
+                      </div>
+                      <svg viewBox="0 0 300 84" width="100%" height="68" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                          <linearGradient id="loadFillD" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34" />
+                            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.01" />
+                          </linearGradient>
+                          <linearGradient id="loadLineD" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stop-color="#0ea5e9" />
+                            <stop offset="55%" stop-color="#38bdf8" />
+                            <stop offset="100%" stop-color="#2dd4bf" />
+                          </linearGradient>
+                        </defs>
+                        <line x1="0" y1="18" x2="300" y2="18" stroke="rgba(148,163,184,0.12)" stroke-width="1" />
+                        <line x1="0" y1="42" x2="300" y2="42" stroke="rgba(148,163,184,0.12)" stroke-width="1" />
+                        <line x1="0" y1="66" x2="300" y2="66" stroke="rgba(148,163,184,0.12)" stroke-width="1" />
+                        <path d="M 0 56 C 28 52, 42 36, 72 38 C 102 40, 118 28, 150 30 C 180 32, 198 18, 228 24 C 254 29, 274 22, 300 26 L 300 78 L 0 78 Z" fill="url(#loadFillD)" />
+                        <path d="M 0 56 C 28 52, 42 36, 72 38 C 102 40, 118 28, 150 30 C 180 32, 198 18, 228 24 C 254 29, 274 22, 300 26" stroke="url(#loadLineD)" stroke-width="1.9" fill="none" stroke-linecap="round" />
+                        <path d="M 0 50 C 34 48, 56 46, 92 47 C 128 48, 148 42, 186 44 C 224 46, 260 40, 300 42" stroke="#64748b" stroke-width="1.4" stroke-dasharray="3 2.5" fill="none" />
+                        <circle cx="228" cy="24" r="4.5" fill="#0b1324" stroke="#38bdf8" stroke-width="2" />
+                        <rect x="197" y="4" width="60" height="14" rx="3" fill="#0284c7" />
+                        <text x="227" y="13.8" text-anchor="middle" fill="#f8fafc" font-size="7.5" font-weight="600">峰值 68.5%</text>
+                        <text x="2" y="83" fill="#64748b" font-size="7">00:00</text>
+                        <text x="72" y="83" fill="#64748b" font-size="7">06:00</text>
+                        <text x="142" y="83" fill="#64748b" font-size="7">12:00</text>
+                        <text x="212" y="83" fill="#64748b" font-size="7">18:00</text>
+                        <text x="278" y="83" fill="#64748b" font-size="7">实时</text>
+                      </svg>
+                    </div>
+
+                    <div class="device-strip">
+                      <div class="dev-pill"><i class="dev-dot"></i>1# UPS 正常</div>
+                      <div class="dev-pill"><i class="dev-dot"></i>2# UPS 正常</div>
+                      <div class="dev-pill"><i class="dev-dot"></i>精密空调 制冷</div>
+                      <div class="dev-pill"><i class="dev-dot amber"></i>列头柜 核查</div>
+                    </div>
+                  </div>
+
+                  <div class="agent-panel">
+                    <div class="agent-head">
+                      <div class="agent-id">
+                        <span class="agent-avatar">
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+                          </svg>
+                        </span>
+                        耘智管家
+                      </div>
+                      <span class="agent-voice-tag">语音就绪</span>
+                    </div>
+
+                    <div class="scene-chips">
+                      <span class="scene-chip">巡检日报</span>
+                      <span class="scene-chip">告警定位</span>
+                      <span class="scene-chip">能效对比</span>
+                    </div>
+
+                    <div class="chat-msg-user">
+                      打开二楼机房，查 UPS 负载和当前告警
+                    </div>
+
+                    <div class="chat-msg-bot">
+                      <span class="nav-ack-pill">&#10003; 已跳转：二楼核心机房</span>
+                      <div class="bot-text">
+                        UPS 负载 <strong>64.2%</strong>，均温 <strong>22.4℃</strong>；存在 2 条一般告警，已为您定位列头柜核查项。
+                      </div>
+                      <div style="display:flex;justify-content:space-between;font-size:6.8px;color:#94a3b8;padding:0 1px;">
+                        <span>近 7 日负载走势</span>
+                        <span style="color:#38bdf8;font-weight:600;">峰值 68.5%</span>
+                      </div>
+                      <div class="bot-mini-bars" aria-hidden="true">
+                        <span style="height:40%;"></span>
+                        <span style="height:58%;"></span>
+                        <span style="height:52%;"></span>
+                        <span style="height:72%;"></span>
+                        <span class="hi" style="height:90%;"></span>
+                        <span style="height:64%;"></span>
+                        <span style="height:70%;"></span>
+                      </div>
+                    </div>
+
+                    <div class="agent-input">
+                      <span style="display:inline-flex;align-items:center;gap:4px;">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round">
+                          <rect x="9" y="3" width="6" height="11" rx="3" />
+                          <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                        </svg>
+                        输入或按住说话...
+                      </span>
+                      <span class="input-send">
+                        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M5 12h14M13 6l6 6-6 6" />
+                        </svg>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Stylized Sovereign AI Server Appliance -->
+              <div class="appliance-wrap">
+                <svg width="318" height="104" viewBox="0 0 318 104" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DOSUN 信创私有化一体机">
+                  <defs>
+                    <linearGradient id="topDeckD" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="#1e293b" />
+                      <stop offset="50%" stop-color="#334155" />
+                      <stop offset="100%" stop-color="#1a2436" />
+                    </linearGradient>
+                    <linearGradient id="frontFaceD" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stop-color="#172338" />
+                      <stop offset="45%" stop-color="#0f1829" />
+                      <stop offset="100%" stop-color="#09101d" />
+                    </linearGradient>
+                    <linearGradient id="cyanGlowD" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="#0284c7" stop-opacity="0.2" />
+                      <stop offset="50%" stop-color="#38bdf8" stop-opacity="1" />
+                      <stop offset="100%" stop-color="#2dd4bf" stop-opacity="0.25" />
+                    </linearGradient>
+                    <radialGradient id="floorShadowD" cx="50%" cy="50%" r="50%">
+                      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
+                      <stop offset="55%" stop-color="#0284c7" stop-opacity="0.1" />
+                      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+                    </radialGradient>
+                    <pattern id="ventMeshD" x="0" y="0" width="6" height="6" patternUnits="userSpaceOnUse">
+                      <rect x="1" y="1" width="3.2" height="3.2" rx="0.8" fill="#040812" />
+                    </pattern>
+                  </defs>
+
+                  <ellipse cx="159" cy="91" rx="146" ry="12" fill="url(#floorShadowD)" />
+                  <path d="M 38 14 L 280 14 L 296 30 L 22 30 Z" fill="url(#topDeckD)" />
+                  <path d="M 42 15 L 276 15 L 290 29 L 28 29 Z" stroke="#7dd3fc" stroke-opacity="0.22" stroke-width="1" />
+                  <rect x="20" y="30" width="278" height="58" rx="4" fill="url(#frontFaceD)" stroke="#334155" stroke-width="1" />
+                  <rect x="14" y="34" width="6" height="50" rx="1.5" fill="#131e31" stroke="#475569" stroke-width="0.6" />
+                  <rect x="298" y="34" width="6" height="50" rx="1.5" fill="#131e31" stroke="#475569" stroke-width="0.6" />
+                  <rect x="30" y="39" width="84" height="38" rx="2" fill="url(#ventMeshD)" stroke="#24354e" stroke-width="0.8" />
+                  <rect x="204" y="39" width="84" height="38" rx="2" fill="url(#ventMeshD)" stroke="#24354e" stroke-width="0.8" />
+                  <line x1="58" y1="39" x2="58" y2="77" stroke="#1e2d44" stroke-width="1.2" />
+                  <line x1="86" y1="39" x2="86" y2="77" stroke="#1e2d44" stroke-width="1.2" />
+                  <line x1="232" y1="39" x2="232" y2="77" stroke="#1e2d44" stroke-width="1.2" />
+                  <line x1="260" y1="39" x2="260" y2="77" stroke="#1e2d44" stroke-width="1.2" />
+
+                  <rect x="122" y="40" width="74" height="36" rx="2.5" fill="#0b1424" stroke="#38bdf8" stroke-opacity="0.38" stroke-width="0.9" />
+                  <rect x="126" y="43" width="66" height="1.8" rx="0.9" fill="url(#cyanGlowD)" />
+                  <text x="159" y="59.5" text-anchor="middle" fill="#f1f5f9" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="10.5" font-weight="700" letter-spacing="1.6">耘智管家</text>
+                  <text x="159" y="70" text-anchor="middle" fill="#7dd3fc" font-family="Arial, sans-serif" font-size="6.1" letter-spacing="1.1">DOSUN &middot; AI APPLIANCE</text>
+
+                  <rect x="30" y="81.5" width="258" height="2.2" rx="1.1" fill="url(#cyanGlowD)" />
+                  <circle cx="38" cy="34.5" r="1.6" fill="#34d399" />
+                  <circle cx="45" cy="34.5" r="1.6" fill="#38bdf8" />
+                  <circle cx="52" cy="34.5" r="1.6" fill="#818cf8" fill-opacity="0.85" />
+                </svg>
+
+                <div class="lock-badge" data-editable>
+                  <span class="lock-icon-circle">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="5" y="11" width="14" height="10" rx="2" />
+                      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                    </svg>
+                  </span>
+                  全栈离线 &middot; 数据不出域
+                </div>
+              </div>
+            </section>
+
+            <!-- 5 Core Value Pillars -->
+            <section class="pillars-grid" aria-label="五大核心能力">
+              <article class="pillar">
+                <div class="pillar-halo">
+                  <div class="pillar-disc">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z" />
+                      <path d="M9.5 11.5v.01M12.5 11.5v.01M15.5 11.5v.01" stroke-width="2.4" />
+                    </svg>
+                  </div>
+                </div>
+                <h3 class="pillar-title" data-editable>自然交互</h3>
+                <p class="pillar-desc" data-editable>融合对话、场景卡片与语音<br>听懂运维口语与专业术语<br>动口即可发起巡检与查数</p>
+              </article>
+
+              <article class="pillar">
+                <div class="pillar-halo">
+                  <div class="pillar-disc">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="4" width="18" height="14" rx="2" />
+                      <path d="M3 9h18" />
+                      <path d="M12 13l3 2.2-1.8.6L12 17.5V13z" />
+                      <path d="M8 21h8" />
+                    </svg>
+                  </div>
+                </div>
+                <h3 class="pillar-title" data-editable>界面协同</h3>
+                <p class="pillar-desc" data-editable>与动环界面实现无感联动<br>一句话直达机房与设备页<br>跳转结果实时回执可确认</p>
+              </article>
+
+              <article class="pillar">
+                <div class="pillar-halo">
+                  <div class="pillar-disc">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 19h16" />
+                      <path d="M7 15v-3" />
+                      <path d="M12 15V8" />
+                      <path d="M17 15v-5" />
+                      <path d="M6 10l4-3 4 2 4-4" />
+                    </svg>
+                  </div>
+                </div>
+                <h3 class="pillar-title" data-editable>数智洞察</h3>
+                <p class="pillar-desc" data-editable>直连北向接口查设备告警<br>按需统计分析自动出报表<br>核心运行指标真实可核验</p>
+              </article>
+
+              <article class="pillar">
+                <div class="pillar-halo">
+                  <div class="pillar-disc">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+                      <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+                    </svg>
+                  </div>
+                </div>
+                <h3 class="pillar-title" data-editable>技能沉淀</h3>
+                <p class="pillar-desc" data-editable>联动知识库精准检索依据<br>沉淀排障经验为复用技能<br>经 MCP 扩展更懂现场业务</p>
+              </article>
+
+              <article class="pillar">
+                <div class="pillar-halo">
+                  <div class="pillar-disc">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" />
+                      <path d="M9.5 12l1.8 1.8 3.6-3.6" />
+                    </svg>
+                  </div>
+                </div>
+                <h3 class="pillar-title" data-editable>离线可控</h3>
+                <p class="pillar-desc" data-editable>纯内网支持离线一键部署<br>适配国产系统与算力模型<br>会话隔离确保资产不出域</p>
+              </article>
+            </section>
+
+            <!-- Minimal Footer -->
+            <footer class="poster-footer">
+              <div class="footer-tags">
+                <span>全栈离线部署</span>
+                <span>信创国产算力适配</span>
+                <span>离线 ASR / TTS 语音栈</span>
+                <span>MCP &amp; Skills 开放扩展</span>
+              </div>
+              <div>DOSUN 东升 &middot; 耘智管家</div>
+            </footer>
+          </div>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const BASE_W = 794;
+      const BASE_H = 1123;
+      const stage = document.getElementById("posterStage");
+      const scaleBox = document.getElementById("posterScaleBox");
+      const sheet = document.getElementById("posterSheet");
+      const btnZoom = document.getElementById("btnZoom");
+      const btnEdit = document.getElementById("btnEdit");
+      const btnSaveHtml = document.getElementById("btnSaveHtml");
+      const btnPrint = document.getElementById("btnPrint");
+      const editables = () => Array.from(sheet.querySelectorAll("[data-editable]"));
+
+      let fitMode = true;
+      let editing = false;
+
+      function applyScale() {
+        if (!fitMode) {
+          sheet.style.transform = "none";
+          scaleBox.style.width = BASE_W + "px";
+          scaleBox.style.height = BASE_H + "px";
+          stage.style.overflowX = "auto";
+          return;
+        }
+        stage.style.overflowX = "hidden";
+        const availW = Math.max(280, stage.clientWidth - 4);
+        const scale = Math.min(1, availW / BASE_W);
+        sheet.style.transform = `scale(${scale})`;
+        scaleBox.style.width = Math.round(BASE_W * scale) + "px";
+        scaleBox.style.height = Math.round(BASE_H * scale) + "px";
+      }
+
+      btnZoom.addEventListener("click", () => {
+        fitMode = !fitMode;
+        btnZoom.textContent = fitMode ? "100% 原始尺寸" : "适应窗口宽度";
+        btnZoom.classList.toggle("active", !fitMode);
+        applyScale();
+      });
+
+      btnEdit.addEventListener("click", () => {
+        editing = !editing;
+        sheet.classList.toggle("is-editing", editing);
+        btnEdit.classList.toggle("active", editing);
+        btnEdit.textContent = editing ? "完成编辑" : "微调文案";
+        editables().forEach((el) => {
+          el.setAttribute("contenteditable", editing ? "true" : "false");
+          el.setAttribute("spellcheck", "false");
+        });
+      });
+
+      btnSaveHtml.addEventListener("click", () => {
+        const wasEditing = editing;
+        if (wasEditing) {
+          editables().forEach((el) => el.removeAttribute("contenteditable"));
+          sheet.classList.remove("is-editing");
+        }
+        const clone = document.documentElement.cloneNode(true);
+        const clonedSheet = clone.querySelector("#posterSheet");
+        if (clonedSheet) {
+          clonedSheet.classList.remove("is-editing");
+          clonedSheet.style.transform = "";
+        }
+        const clonedBox = clone.querySelector("#posterScaleBox");
+        if (clonedBox) {
+          clonedBox.style.width = "";
+          clonedBox.style.height = "";
+        }
+        const html = "<!DOCTYPE html>\n" + clone.outerHTML;
+        if (wasEditing) {
+          sheet.classList.add("is-editing");
+          editables().forEach((el) => el.setAttribute("contenteditable", "true"));
+        }
+        const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "DOSUN东升_耘智管家_产品一页纸_深空暗黑版.html";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+
+      btnPrint.addEventListener("click", () => {
+        if (editing) {
+          btnEdit.click();
+        }
+        window.print();
+      });
+
+      window.addEventListener("resize", applyScale);
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(applyScale).observe(stage);
+      }
+      applyScale();
+    })();
+  </script>
+</body>
+</html>

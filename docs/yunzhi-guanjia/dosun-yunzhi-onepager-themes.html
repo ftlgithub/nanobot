@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DOSUN 东升 · 耘智管家产品一页纸（多主题版）</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    padding: 18px 16px 32px;
+    background: var(--background, #eef2f5);
+    color: var(--foreground, #0f172a);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .viewer-shell {
+    max-width: 960px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .viewer-toolbar {
+    width: 100%;
+    max-width: 794px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 11px 14px;
+    background: var(--card, #ffffff);
+    color: var(--card-foreground, #0f172a);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: var(--radius, 10px);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+  }
+
+  .toolbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .toolbar-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .toolbar-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--foreground, #0f172a);
+  }
+
+  .toolbar-hint {
+    font-size: 11px;
+    color: var(--muted-foreground, #64748b);
+  }
+
+  .theme-switcher {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .theme-label {
+    font-size: 11px;
+    color: var(--muted-foreground, #64748b);
+    margin-right: 2px;
+  }
+
+  .swatch-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border, #cbd5e1);
+    background: var(--secondary, #f8fafc);
+    color: var(--secondary-foreground, #1e293b);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .swatch-btn:hover {
+    background: var(--accent, #f1f5f9);
+    color: var(--accent-foreground, #0f172a);
+  }
+
+  .swatch-btn.active {
+    border-color: var(--ds-swatch-ring, #0b6e75);
+    box-shadow: 0 0 0 2px rgba(11, 110, 117, 0.16);
+    font-weight: 700;
+  }
+
+  .swatch-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    border: 1px solid rgba(15, 23, 42, 0.12);
+  }
+
+  .toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .tb-btn {
+    appearance: none;
+    border: 1px solid var(--border, #cbd5e1);
+    background: var(--secondary, #f8fafc);
+    color: var(--secondary-foreground, #1e293b);
+    border-radius: calc(var(--radius, 8px) - 1px);
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    font-family: inherit;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .tb-btn:hover {
+    background: var(--accent, #f1f5f9);
+    color: var(--accent-foreground, #0f172a);
+    border-color: var(--ring, #94a3b8);
+  }
+
+  .tb-btn.primary {
+    background: var(--btn-primary-bg, #0b6e75);
+    border-color: var(--btn-primary-border, #0b6e75);
+    color: var(--btn-primary-fg, #ffffff);
+  }
+
+  .tb-btn.active {
+    border-color: var(--btn-primary-border, #0b6e75);
+    color: var(--btn-active-fg, #0b6e75);
+    background: var(--btn-active-bg, #e6f6f5);
+  }
+
+  /* Scale stage */
+  .poster-stage {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .poster-scale-box {
+    position: relative;
+    width: 794px;
+    height: 1123px;
+    flex: 0 0 auto;
+  }
+
+  /* ── Theme Tokens (Scoped to .poster-sheet) ── */
+  .poster-sheet,
+  .poster-sheet[data-theme="teal"] {
+    --p-bg:
+      radial-gradient(ellipse 72% 38% at 50% 60%, rgba(13, 148, 136, 0.095) 0%, rgba(11, 110, 117, 0.03) 48%, rgba(255, 255, 255, 0) 78%),
+      radial-gradient(circle at 86% 6%, rgba(20, 184, 166, 0.07) 0%, rgba(255, 255, 255, 0) 34%),
+      linear-gradient(180deg, #ffffff 0%, #ffffff 33%, #f6fafa 52%, #f1f6f7 66%, #fafcfc 84%, #ffffff 100%);
+    --p-shadow: 0 18px 48px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06);
+    --p-stripe: linear-gradient(90deg, #0f2942 0%, #0b6e75 50%, #14b8a6 100%);
+    --p-stripe-shadow: none;
+    --p-brand-tag: #7b8c9c;
+    --p-title: #0b6e75;
+    --p-subtitle: #123447;
+    --p-en: rgba(11, 110, 117, 0.56);
+    --p-ink: #1e293b;
+    --p-strong: #0b6e75;
+    --p-muted: #526273;
+    --p-edit-bg: rgba(240, 253, 250, 0.65);
+    --p-edit-line: #0b6e75;
+
+    --p-win-bg: #ffffff;
+    --p-win-border: rgba(15, 41, 66, 0.11);
+    --p-win-shadow: 0 20px 44px rgba(15, 41, 66, 0.11), 0 4px 12px rgba(15, 41, 66, 0.05);
+    --p-topbar-bg: linear-gradient(180deg, #f8fbfb 0%, #edf3f5 100%);
+    --p-topbar-border: #dde6ea;
+    --p-topbar-fg: #5b6d7e;
+    --p-topbar-brand: #123447;
+    --p-slash: #cbd5e1;
+    --p-dot-1: #cbd5e1;
+    --p-dot-2: #94a3b8;
+    --p-dot-3: #2dd4bf;
+    --p-status-bg: #ecfdf5;
+    --p-status-fg: #047857;
+    --p-status-bd: #a7f3d0;
+    --p-status-dot: #10b981;
+    --p-status-glow: none;
+
+    --p-body-bg: #f4f8f9;
+    --p-side-bg: #ffffff;
+    --p-side-bd: #e3ecef;
+    --p-nav-grp: #8ea0af;
+    --p-nav-fg: #475869;
+    --p-nav-dot: #c8d5dc;
+    --p-nav-act-bg: #e6f6f5;
+    --p-nav-act-fg: #0b6e75;
+    --p-nav-act-dot: #0d9488;
+    --p-nav-act-glow: none;
+
+    --p-dash-title: #0f2942;
+    --p-badge-fg: #0b6e75;
+    --p-badge-bg: #e6f6f5;
+    --p-badge-bd: #99e2db;
+    --p-dash-time: #8ea0af;
+
+    --p-card-bg: #ffffff;
+    --p-card-bd: #e1eaee;
+    --p-kpi-label: #607282;
+    --p-kpi-val: #0f2942;
+    --p-kpi-small: #64748b;
+    --p-kpi-warn: #b45309;
+    --p-kpi-sub: #0d9488;
+    --p-kpi-amber: #d97706;
+    --p-chart-head: #3f5264;
+    --p-chart-leg: #64748b;
+    --p-chart-dot1: #0d9488;
+    --p-dev-fg: #334155;
+    --p-dev-ok: #10b981;
+    --p-dev-warn: #f59e0b;
+
+    --p-agent-bg: #ffffff;
+    --p-agent-bd: rgba(11, 110, 117, 0.24);
+    --p-agent-head-bd: #ecf2f4;
+    --p-agent-name: #0f2942;
+    --p-avatar-bg: linear-gradient(135deg, #14b8a6 0%, #0b6e75 100%);
+    --p-avatar-fg: #ffffff;
+    --p-voice-fg: #0b6e75;
+    --p-voice-bg: #e6f6f5;
+    --p-voice-bd: transparent;
+    --p-chip-bg: #f4f9f9;
+    --p-chip-bd: #d5e6e8;
+    --p-chip-fg: #365260;
+    --p-user-bg: #e6f6f5;
+    --p-user-bd: #b3e5df;
+    --p-user-fg: #0d4b52;
+    --p-bot-bg: #f7fafb;
+    --p-bot-bd: #e1eaee;
+    --p-bot-fg: #334155;
+    --p-bot-strong: #0f2942;
+    --p-bot-meta: #64748b;
+    --p-bot-peak: #0b6e75;
+    --p-bar-bg: #ffffff;
+    --p-bar-bd: #dde7ec;
+    --p-bar: rgba(13, 148, 136, 0.28);
+    --p-bar-hi: #0b6e75;
+    --p-input-bg: #ffffff;
+    --p-input-bd: #d1e0e4;
+    --p-input-fg: #8ea0af;
+    --p-mic: #0b6e75;
+    --p-send-bg: linear-gradient(135deg, #0d9488 0%, #0b6e75 100%);
+    --p-send-fg: #ffffff;
+
+    --p-lock-bg: rgba(255, 255, 255, 0.94);
+    --p-lock-bd: rgba(11, 110, 117, 0.24);
+    --p-lock-shadow: 0 4px 14px rgba(11, 110, 117, 0.12);
+    --p-lock-fg: #0b6e75;
+    --p-lock-icon-bg: #e6f6f5;
+
+    --p-halo-bg: radial-gradient(circle at 50% 42%, rgba(13, 148, 136, 0.14) 0%, rgba(11, 110, 117, 0.055) 62%, rgba(11, 110, 117, 0.015) 100%);
+    --p-halo-bd: rgba(11, 110, 117, 0.11);
+    --p-disc-bg: #ffffff;
+    --p-disc-bd: transparent;
+    --p-disc-shadow: 0 6px 18px rgba(11, 110, 117, 0.13), 0 1px 3px rgba(15, 41, 66, 0.05);
+    --p-icon-fg: #0b6e75;
+    --p-pillar-title: #123447;
+
+    --p-foot-bd: rgba(15, 41, 66, 0.08);
+    --p-foot-fg: #7c8d9c;
+    --p-foot-dot: rgba(13, 148, 136, 0.52);
+    --p-print-bg: #ffffff;
+  }
+
+  .poster-sheet[data-theme="violet"] {
+    --p-bg:
+      radial-gradient(ellipse 68% 36% at 50% 60%, rgba(124, 58, 237, 0.095) 0%, rgba(79, 70, 229, 0.04) 46%, rgba(255, 255, 255, 0) 78%),
+      radial-gradient(circle at 14% 8%, rgba(79, 70, 229, 0.065) 0%, rgba(255, 255, 255, 0) 32%),
+      radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.075) 0%, rgba(255, 255, 255, 0) 30%),
+      linear-gradient(180deg, #ffffff 0%, #fcfcff 34%, #f5f5fe 52%, #f1f2fc 67%, #fafafe 84%, #ffffff 100%);
+    --p-shadow: 0 18px 48px rgba(30, 27, 75, 0.14), 0 2px 8px rgba(30, 27, 75, 0.06);
+    --p-stripe: linear-gradient(90deg, #1e1b4b 0%, #4f46e5 38%, #7c3aed 72%, #38bdf8 100%);
+    --p-brand-tag: #848ca5;
+    --p-title: #4338ca;
+    --p-subtitle: #1e1b4b;
+    --p-en: rgba(79, 70, 229, 0.58);
+    --p-strong: #4f46e5;
+    --p-muted: #525f7a;
+    --p-edit-bg: rgba(238, 242, 255, 0.65);
+    --p-edit-line: #4f46e5;
+
+    --p-win-border: rgba(49, 46, 129, 0.12);
+    --p-win-shadow: 0 20px 44px rgba(49, 46, 129, 0.12), 0 4px 12px rgba(49, 46, 129, 0.05);
+    --p-topbar-bg: linear-gradient(180deg, #fafaff 0%, #f0f1fa 100%);
+    --p-topbar-border: #e1e3f2;
+    --p-topbar-fg: #5b6280;
+    --p-topbar-brand: #1e1b4b;
+    --p-slash: #c7d2fe;
+    --p-dot-2: #a5b4fc;
+    --p-dot-3: #8b5cf6;
+
+    --p-body-bg: #f5f6fc;
+    --p-side-bd: #e6e8f4;
+    --p-nav-grp: #9499b5;
+    --p-nav-fg: #4b526e;
+    --p-nav-dot: #cdd2e6;
+    --p-nav-act-bg: #eef2ff;
+    --p-nav-act-fg: #4338ca;
+    --p-nav-act-dot: #6366f1;
+
+    --p-dash-title: #1e1b4b;
+    --p-badge-fg: #4338ca;
+    --p-badge-bg: #eef2ff;
+    --p-badge-bd: #c7d2fe;
+    --p-dash-time: #9499b5;
+
+    --p-card-bd: #e4e6f3;
+    --p-kpi-label: #636988;
+    --p-kpi-val: #1e1b4b;
+    --p-kpi-sub: #4f46e5;
+    --p-chart-head: #3f4568;
+    --p-chart-dot1: #6366f1;
+
+    --p-agent-bd: rgba(79, 70, 229, 0.22);
+    --p-agent-head-bd: #eef0f8;
+    --p-agent-name: #1e1b4b;
+    --p-avatar-bg: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+    --p-voice-fg: #5b21b6;
+    --p-voice-bg: #f5f3ff;
+    --p-chip-bg: #f5f6fe;
+    --p-chip-bd: #dcdef5;
+    --p-chip-fg: #3e4070;
+    --p-user-bg: #eef2ff;
+    --p-user-bd: #c7d2fe;
+    --p-user-fg: #312e81;
+    --p-bot-bg: #f8f9fe;
+    --p-bot-bd: #e4e6f3;
+    --p-bot-strong: #1e1b4b;
+    --p-bot-peak: #4f46e5;
+    --p-bar-bd: #dfe2f2;
+    --p-bar: rgba(99, 102, 241, 0.28);
+    --p-bar-hi: linear-gradient(180deg, #7c3aed 0%, #4f46e5 100%);
+    --p-input-bd: #d7daf0;
+    --p-input-fg: #9499b5;
+    --p-mic: #4f46e5;
+    --p-send-bg: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+
+    --p-lock-bd: rgba(79, 70, 229, 0.25);
+    --p-lock-shadow: 0 4px 14px rgba(79, 70, 229, 0.12);
+    --p-lock-fg: #4338ca;
+    --p-lock-icon-bg: #eef2ff;
+
+    --p-halo-bg: radial-gradient(circle at 50% 42%, rgba(99, 102, 241, 0.14) 0%, rgba(124, 58, 237, 0.06) 62%, rgba(124, 58, 237, 0.015) 100%);
+    --p-halo-bd: rgba(99, 102, 241, 0.12);
+    --p-disc-shadow: 0 6px 18px rgba(79, 70, 229, 0.13), 0 1px 3px rgba(30, 27, 75, 0.05);
+    --p-icon-fg: #4f46e5;
+    --p-pillar-title: #1e1b4b;
+
+    --p-foot-bd: rgba(30, 27, 75, 0.08);
+    --p-foot-fg: #8289a3;
+    --p-foot-dot: rgba(99, 102, 241, 0.56);
+    --p-print-bg: #ffffff;
+  }
+
+  .poster-sheet[data-theme="dark"] {
+    --p-bg:
+      radial-gradient(ellipse 68% 36% at 50% 58%, rgba(56, 189, 248, 0.18) 0%, rgba(99, 102, 241, 0.08) 46%, rgba(6, 10, 20, 0) 78%),
+      radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.1) 0%, rgba(6, 10, 20, 0) 34%),
+      radial-gradient(circle at 86% 8%, rgba(129, 140, 248, 0.11) 0%, rgba(6, 10, 20, 0) 34%),
+      linear-gradient(180deg, #060b16 0%, #091224 44%, #0d1930 62%, #081020 84%, #050a14 100%);
+    --p-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(148, 163, 184, 0.16);
+    --p-stripe: linear-gradient(90deg, #0284c7 0%, #38bdf8 42%, #2dd4bf 70%, #818cf8 100%);
+    --p-stripe-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
+    --p-brand-tag: #64748b;
+    --p-title: #f1f5f9;
+    --p-subtitle: #e2e8f0;
+    --p-en: rgba(56, 189, 248, 0.72);
+    --p-ink: #cbd5e1;
+    --p-strong: #7dd3fc;
+    --p-muted: #94a3b8;
+    --p-edit-bg: rgba(56, 189, 248, 0.1);
+    --p-edit-line: #38bdf8;
+
+    --p-win-bg: #0b1324;
+    --p-win-border: rgba(56, 189, 248, 0.24);
+    --p-win-shadow: 0 24px 56px rgba(0, 0, 0, 0.55), 0 0 36px rgba(56, 189, 248, 0.11);
+    --p-topbar-bg: linear-gradient(180deg, #13203a 0%, #0f192e 100%);
+    --p-topbar-border: rgba(148, 163, 184, 0.16);
+    --p-topbar-fg: #94a3b8;
+    --p-topbar-brand: #f1f5f9;
+    --p-slash: #475569;
+    --p-dot-1: #334155;
+    --p-dot-2: #475569;
+    --p-dot-3: #38bdf8;
+    --p-status-bg: rgba(16, 185, 129, 0.14);
+    --p-status-fg: #6ee7b7;
+    --p-status-bd: rgba(52, 211, 153, 0.35);
+    --p-status-dot: #34d399;
+    --p-status-glow: 0 0 6px #34d399;
+
+    --p-body-bg: #0a1222;
+    --p-side-bg: #0d1629;
+    --p-side-bd: rgba(148, 163, 184, 0.12);
+    --p-nav-grp: #64748b;
+    --p-nav-fg: #94a3b8;
+    --p-nav-dot: #334155;
+    --p-nav-act-bg: rgba(56, 189, 248, 0.14);
+    --p-nav-act-fg: #7dd3fc;
+    --p-nav-act-dot: #38bdf8;
+    --p-nav-act-glow: 0 0 5px #38bdf8;
+
+    --p-dash-title: #f1f5f9;
+    --p-badge-fg: #7dd3fc;
+    --p-badge-bg: rgba(56, 189, 248, 0.14);
+    --p-badge-bd: rgba(56, 189, 248, 0.35);
+    --p-dash-time: #64748b;
+
+    --p-card-bg: rgba(15, 23, 42, 0.9);
+    --p-card-bd: rgba(148, 163, 184, 0.15);
+    --p-kpi-label: #94a3b8;
+    --p-kpi-val: #f8fafc;
+    --p-kpi-small: #94a3b8;
+    --p-kpi-warn: #fbbf24;
+    --p-kpi-sub: #38bdf8;
+    --p-kpi-amber: #f59e0b;
+    --p-chart-head: #cbd5e1;
+    --p-chart-leg: #94a3b8;
+    --p-chart-dot1: #38bdf8;
+    --p-dev-fg: #cbd5e1;
+    --p-dev-ok: #34d399;
+    --p-dev-warn: #fbbf24;
+
+    --p-agent-bg: #0f172a;
+    --p-agent-bd: rgba(56, 189, 248, 0.28);
+    --p-agent-head-bd: rgba(148, 163, 184, 0.12);
+    --p-agent-name: #f8fafc;
+    --p-avatar-bg: linear-gradient(135deg, #0ea5e9 0%, #2dd4bf 100%);
+    --p-avatar-fg: #06101e;
+    --p-voice-fg: #7dd3fc;
+    --p-voice-bg: rgba(56, 189, 248, 0.14);
+    --p-voice-bd: rgba(56, 189, 248, 0.26);
+    --p-chip-bg: rgba(30, 41, 59, 0.9);
+    --p-chip-bd: rgba(148, 163, 184, 0.18);
+    --p-chip-fg: #cbd5e1;
+    --p-user-bg: rgba(56, 189, 248, 0.15);
+    --p-user-bd: rgba(56, 189, 248, 0.35);
+    --p-user-fg: #e0f2fe;
+    --p-bot-bg: rgba(30, 41, 59, 0.72);
+    --p-bot-bd: rgba(148, 163, 184, 0.16);
+    --p-bot-fg: #cbd5e1;
+    --p-bot-strong: #f8fafc;
+    --p-bot-meta: #94a3b8;
+    --p-bot-peak: #38bdf8;
+    --p-bar-bg: rgba(15, 23, 42, 0.85);
+    --p-bar-bd: rgba(148, 163, 184, 0.16);
+    --p-bar: rgba(56, 189, 248, 0.28);
+    --p-bar-hi: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+    --p-input-bg: rgba(15, 23, 42, 0.92);
+    --p-input-bd: rgba(148, 163, 184, 0.24);
+    --p-input-fg: #64748b;
+    --p-mic: #38bdf8;
+    --p-send-bg: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+    --p-send-fg: #06101e;
+
+    --p-lock-bg: rgba(15, 23, 42, 0.9);
+    --p-lock-bd: rgba(56, 189, 248, 0.36);
+    --p-lock-shadow: 0 4px 16px rgba(56, 189, 248, 0.16);
+    --p-lock-fg: #7dd3fc;
+    --p-lock-icon-bg: rgba(56, 189, 248, 0.16);
+
+    --p-halo-bg: radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.2) 0%, rgba(56, 189, 248, 0.06) 62%, rgba(56, 189, 248, 0.01) 100%);
+    --p-halo-bd: rgba(56, 189, 248, 0.22);
+    --p-disc-bg: linear-gradient(145deg, #13213c 0%, #0b1426 100%);
+    --p-disc-bd: rgba(125, 211, 252, 0.3);
+    --p-disc-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --p-icon-fg: #38bdf8;
+    --p-pillar-title: #f1f5f9;
+
+    --p-foot-bd: rgba(148, 163, 184, 0.16);
+    --p-foot-fg: #64748b;
+    --p-foot-dot: rgba(56, 189, 248, 0.65);
+    --p-print-bg: #060b16;
+  }
+
+  /* ── Shared Poster Layout ── */
+  .poster-sheet {
+    width: 794px;
+    height: 1123px;
+    transform-origin: top left;
+    position: relative;
+    overflow: hidden;
+    background: var(--p-bg);
+    box-shadow: var(--p-shadow);
+    border-radius: 3px;
+    display: flex;
+    flex-direction: column;
+    padding: 40px 54px 30px;
+    color: var(--p-ink);
+    transition: background 0.25s ease, color 0.2s ease;
+  }
+
+  .poster-top-stripe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 5px;
+    background: var(--p-stripe);
+    box-shadow: var(--p-stripe-shadow);
+    z-index: 2;
+  }
+
+  .poster-sheet.is-editing [contenteditable="true"] {
+    outline: 1.5px dashed var(--p-edit-line);
+    outline-offset: 4px;
+    border-radius: 4px;
+    background: var(--p-edit-bg);
+    cursor: text;
+  }
+
+  .poster-bg-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .poster-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 24px;
+  }
+
+  .brand-tag {
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    color: var(--p-brand-tag);
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  .hero-header {
+    text-align: center;
+    margin-bottom: 20px;
+  }
+
+  .hero-title {
+    margin: 0;
+    font-size: 54px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: 0.06em;
+    color: var(--p-title);
+  }
+
+  .hero-subtitle {
+    margin: 8px 0 0;
+    font-size: 27px;
+    font-weight: 400;
+    line-height: 1.24;
+    letter-spacing: 0.08em;
+    color: var(--p-subtitle);
+  }
+
+  .hero-en {
+    margin: 7px 0 0;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.24em;
+    color: var(--p-en);
+    text-transform: uppercase;
+  }
+
+  .lead-copy {
+    margin: 0 auto 24px;
+    max-width: 644px;
+    font-size: 14.5px;
+    line-height: 1.82;
+    letter-spacing: 0.015em;
+    color: var(--p-ink);
+    text-align: left;
+  }
+
+  .lead-copy strong {
+    color: var(--p-strong);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .hero-visual {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+
+  .app-window {
+    width: 636px;
+    background: var(--p-win-bg);
+    border: 1px solid var(--p-win-border);
+    border-radius: 10px;
+    box-shadow: var(--p-win-shadow);
+    overflow: hidden;
+    position: relative;
+    z-index: 2;
+  }
+
+  .app-topbar {
+    height: 30px;
+    padding: 0 12px;
+    background: var(--p-topbar-bg);
+    border-bottom: 1px solid var(--p-topbar-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--p-topbar-fg);
+  }
+
+  .app-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .win-dots { display: flex; gap: 4px; }
+  .win-dots span { width: 6.5px; height: 6.5px; border-radius: 50%; display: inline-block; }
+
+  .app-brand-pill { font-weight: 600; color: var(--p-topbar-brand); }
+  .topbar-slash { color: var(--p-slash); }
+
+  .app-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    background: var(--p-status-bg);
+    color: var(--p-status-fg);
+    font-size: 9px;
+    font-weight: 600;
+    border: 1px solid var(--p-status-bd);
+  }
+
+  .status-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--p-status-dot);
+    box-shadow: var(--p-status-glow);
+  }
+
+  .app-body {
+    display: grid;
+    grid-template-columns: 98px 1fr 196px;
+    height: 264px;
+    background: var(--p-body-bg);
+  }
+
+  .app-sidebar {
+    background: var(--p-side-bg);
+    border-right: 1px solid var(--p-side-bd);
+    padding: 9px 7px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .nav-group-label { font-size: 8px; color: var(--p-nav-grp); padding: 3px 6px 2px; letter-spacing: 0.04em; }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4.5px 6px;
+    border-radius: 5px;
+    font-size: 9.2px;
+    color: var(--p-nav-fg);
+  }
+
+  .nav-item .nav-dot { width: 4.5px; height: 4.5px; border-radius: 1.5px; background: var(--p-nav-dot); flex: 0 0 auto; }
+  .nav-item.active { background: var(--p-nav-act-bg); color: var(--p-nav-act-fg); font-weight: 600; }
+  .nav-item.active .nav-dot { background: var(--p-nav-act-dot); box-shadow: var(--p-nav-act-glow); }
+
+  .app-main { padding: 9px 10px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .dash-header { display: flex; align-items: center; justify-content: space-between; }
+  .dash-title { font-size: 10.5px; font-weight: 700; color: var(--p-dash-title); display: flex; align-items: center; gap: 5px; }
+  .dash-badge { font-size: 8px; font-weight: 600; color: var(--p-badge-fg); background: var(--p-badge-bg); border: 1px solid var(--p-badge-bd); border-radius: 3px; padding: 0.5px 4px; }
+  .dash-time { font-size: 8.2px; color: var(--p-dash-time); }
+
+  .kpi-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .kpi-card { background: var(--p-card-bg); border: 1px solid var(--p-card-bd); border-radius: 6px; padding: 6px 8px; }
+  .kpi-label { font-size: 7.8px; color: var(--p-kpi-label); margin-bottom: 2px; }
+  .kpi-val { font-size: 13.5px; font-weight: 700; color: var(--p-kpi-val); line-height: 1.15; display: flex; align-items: baseline; gap: 2px; }
+  .kpi-val small { font-size: 8px; font-weight: 500; color: var(--p-kpi-small); }
+  .kpi-val.warn { color: var(--p-kpi-warn); }
+  .kpi-sub { font-size: 7.2px; color: var(--p-kpi-sub); margin-top: 1px; }
+  .kpi-sub.amber { color: var(--p-kpi-amber); }
+
+  .chart-card { background: var(--p-card-bg); border: 1px solid var(--p-card-bd); border-radius: 6px; padding: 7px 9px 6px; flex: 1; display: flex; flex-direction: column; }
+  .chart-head { display: flex; align-items: center; justify-content: space-between; font-size: 8.2px; color: var(--p-chart-head); font-weight: 600; margin-bottom: 3px; }
+  .chart-legend { display: flex; gap: 8px; font-weight: 400; font-size: 7.5px; color: var(--p-chart-leg); }
+  .chart-legend span { display: inline-flex; align-items: center; gap: 3px; }
+  .legend-dot { width: 5px; height: 5px; border-radius: 50%; display: inline-block; }
+
+  .device-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .dev-pill { background: var(--p-card-bg); border: 1px solid var(--p-card-bd); border-radius: 5px; padding: 4px 5px; display: flex; align-items: center; gap: 4px; font-size: 7.6px; color: var(--p-dev-fg); white-space: nowrap; }
+  .dev-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--p-dev-ok); flex: 0 0 auto; }
+  .dev-dot.amber { background: var(--p-dev-warn); }
+
+  .agent-panel { background: var(--p-agent-bg); border-left: 1.5px solid var(--p-agent-bd); padding: 8px 9px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .agent-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 5px; border-bottom: 1px solid var(--p-agent-head-bd); }
+  .agent-id { display: flex; align-items: center; gap: 5px; font-size: 9.8px; font-weight: 700; color: var(--p-agent-name); }
+  .agent-avatar { width: 18px; height: 18px; border-radius: 50%; background: var(--p-avatar-bg); color: var(--p-avatar-fg); display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+  .agent-voice-tag { font-size: 7.2px; color: var(--p-voice-fg); background: var(--p-voice-bg); border: 1px solid var(--p-voice-bd); padding: 1px 5px; border-radius: 999px; font-weight: 600; }
+
+  .scene-chips { display: flex; gap: 4px; }
+  .scene-chip { flex: 1; text-align: center; font-size: 7.5px; padding: 2.5px 3px; border-radius: 4px; background: var(--p-chip-bg); border: 1px solid var(--p-chip-bd); color: var(--p-chip-fg); font-weight: 500; }
+  .chat-msg-user { align-self: flex-end; max-width: 92%; background: var(--p-user-bg); border: 1px solid var(--p-user-bd); color: var(--p-user-fg); padding: 5px 7px; border-radius: 7px 7px 2px 7px; font-size: 8px; line-height: 1.45; }
+  .chat-msg-bot { background: var(--p-bot-bg); border: 1px solid var(--p-bot-bd); border-radius: 7px 7px 7px 2px; padding: 5.5px 7px; display: flex; flex-direction: column; gap: 4px; }
+  .nav-ack-pill { display: inline-flex; align-items: center; gap: 3px; align-self: flex-start; background: var(--p-status-bg); border: 1px solid var(--p-status-bd); color: var(--p-status-fg); font-size: 7.2px; font-weight: 600; padding: 1px 5px; border-radius: 999px; }
+  .bot-text { font-size: 7.8px; line-height: 1.45; color: var(--p-bot-fg); }
+  .bot-text strong { color: var(--p-bot-strong); }
+  .bot-meta-row { display: flex; justify-content: space-between; font-size: 6.8px; color: var(--p-bot-meta); padding: 0 1px; }
+  .bot-meta-row .peak { color: var(--p-bot-peak); font-weight: 600; }
+  .bot-mini-bars { display: flex; align-items: flex-end; gap: 3px; height: 26px; padding: 3px 5px; background: var(--p-bar-bg); border: 1px solid var(--p-bar-bd); border-radius: 4px; }
+  .bot-mini-bars span { flex: 1; border-radius: 1.5px 1.5px 0 0; background: var(--p-bar); }
+  .bot-mini-bars span.hi { background: var(--p-bar-hi); }
+
+  .agent-input { margin-top: auto; height: 24px; border: 1px solid var(--p-input-bd); border-radius: 999px; padding: 0 4px 0 8px; display: flex; align-items: center; justify-content: space-between; background: var(--p-input-bg); font-size: 7.6px; color: var(--p-input-fg); }
+  .input-send { width: 17px; height: 17px; border-radius: 50%; background: var(--p-send-bg); color: var(--p-send-fg); display: flex; align-items: center; justify-content: center; }
+
+  .appliance-wrap { margin-top: -12px; position: relative; z-index: 3; display: flex; flex-direction: column; align-items: center; }
+  .lock-badge { margin-top: 2px; display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px 4px 5px; border-radius: 999px; background: var(--p-lock-bg); border: 1px solid var(--p-lock-bd); box-shadow: var(--p-lock-shadow); font-size: 10px; font-weight: 600; color: var(--p-lock-fg); letter-spacing: 0.04em; }
+  .lock-icon-circle { width: 18px; height: 18px; border-radius: 50%; background: var(--p-lock-icon-bg); display: flex; align-items: center; justify-content: center; color: var(--p-icon-fg); }
+
+  .pillars-grid { margin-top: auto; display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding-top: 6px; }
+  .pillar { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .pillar-halo { width: 78px; height: 78px; border-radius: 50%; background: var(--p-halo-bg); border: 1px solid var(--p-halo-bd); display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+  .pillar-disc { width: 54px; height: 54px; border-radius: 50%; background: var(--p-disc-bg); border: 1px solid var(--p-disc-bd); box-shadow: var(--p-disc-shadow); display: flex; align-items: center; justify-content: center; color: var(--p-icon-fg); }
+  .pillar-title { margin: 0 0 8px; font-size: 16px; font-weight: 700; letter-spacing: 0.05em; color: var(--p-pillar-title); }
+  .pillar-desc { margin: 0; font-size: 10.5px; line-height: 1.76; color: var(--p-muted); text-align: center; white-space: nowrap; }
+
+  .poster-footer { margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--p-foot-bd); display: flex; align-items: center; justify-content: space-between; font-size: 10px; color: var(--p-foot-fg); letter-spacing: 0.06em; }
+  .footer-tags { display: flex; align-items: center; gap: 10px; }
+  .footer-tags span::before { content: ""; display: inline-block; width: 3px; height: 3px; border-radius: 50%; background: var(--p-foot-dot); vertical-align: middle; margin-right: 10px; }
+  .footer-tags span:first-child::before { display: none; }
+
+  /* Exact Single-Page A4 PDF Print Styles */
+  @page { size: A4 portrait; margin: 0; }
+  @media print {
+    * { box-shadow: none !important; }
+    html, body {
+      width: 210mm;
+      height: 297mm;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    body[data-theme="dark"] { background: #060b16 !important; }
+    .viewer-toolbar { display: none !important; }
+    .viewer-shell { max-width: none !important; margin: 0 !important; padding: 0 !important; display: block !important; }
+    .poster-stage { width: 210mm !important; height: 297mm !important; overflow: visible !important; display: block !important; }
+    .poster-scale-box { width: 210mm !important; height: 297mm !important; }
+    .poster-sheet {
+      width: 210mm !important;
+      height: 297mm !important;
+      transform: none !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+      page-break-after: avoid;
+      page-break-inside: avoid;
+      outline: none !important;
+    }
+    .poster-sheet.is-editing [contenteditable="true"] { outline: none !important; background: transparent !important; }
+  }
+</style>
+</head>
+<body data-theme="teal">
+  <div class="viewer-shell">
+    <div class="viewer-toolbar" id="toolbar">
+      <div class="toolbar-row">
+        <div class="toolbar-meta">
+          <div class="toolbar-title" id="toolbarTitle">DOSUN 东升 · 耘智管家产品一页纸（深海青蓝版）</div>
+          <div class="toolbar-hint">切换配色后点击「导出 A4 PDF」→ 另存为 PDF、边距「无」、勾选「背景图形」即可导出对应配色矢量单页。</div>
+        </div>
+        <div class="theme-switcher" role="group" aria-label="配色主题">
+          <span class="theme-label">配色：</span>
+          <button class="swatch-btn active" type="button" data-set-theme="teal">
+            <span class="swatch-dot" style="background:linear-gradient(135deg,#0f2942,#14b8a6);"></span>深海青蓝
+          </button>
+          <button class="swatch-btn" type="button" data-set-theme="violet">
+            <span class="swatch-dot" style="background:linear-gradient(135deg,#4f46e5,#8b5cf6);"></span>科技紫蓝
+          </button>
+          <button class="swatch-btn" type="button" data-set-theme="dark">
+            <span class="swatch-dot" style="background:linear-gradient(135deg,#060b16,#38bdf8);"></span>深空暗黑
+          </button>
+        </div>
+      </div>
+      <div class="toolbar-row" style="justify-content:flex-end;">
+        <div class="toolbar-actions">
+          <button class="tb-btn" id="btnZoom" type="button">100% 原始尺寸</button>
+          <button class="tb-btn" id="btnEdit" type="button">微调文案</button>
+          <button class="tb-btn" id="btnSaveHtml" type="button">保存 HTML</button>
+          <button class="tb-btn primary" id="btnPrint" type="button">导出 A4 PDF</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="poster-stage" id="posterStage">
+      <div class="poster-scale-box" id="posterScaleBox">
+        <main class="poster-sheet" id="posterSheet" data-theme="teal">
+          <div class="poster-top-stripe"></div>
+
+          <!-- Background Vector Art -->
+          <svg class="poster-bg-svg" viewBox="0 0 794 1123" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="bgArc" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop id="bgArcS1" offset="0%" stop-color="#0B6E75" stop-opacity="0.22" />
+                <stop id="bgArcS2" offset="50%" stop-color="#14B8A6" stop-opacity="0.06" />
+                <stop id="bgArcS3" offset="100%" stop-color="#0F2942" stop-opacity="0.18" />
+              </linearGradient>
+              <linearGradient id="bgRibbon" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop id="bgRibS1" offset="0%" stop-color="#E6F6F5" stop-opacity="0" />
+                <stop id="bgRibS2" offset="50%" stop-color="#0D9488" stop-opacity="0.08" />
+                <stop id="bgRibS3" offset="100%" stop-color="#E6F6F5" stop-opacity="0" />
+              </linearGradient>
+              <pattern id="bgDots" x="0" y="0" width="24" height="24" patternUnits="userSpaceOnUse">
+                <circle id="bgDotC" cx="1.5" cy="1.5" r="0.9" fill="#0B6E75" fill-opacity="0.08" />
+              </pattern>
+              <pattern id="bgGrid" x="0" y="0" width="36" height="36" patternUnits="userSpaceOnUse">
+                <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#94A3B8" stroke-opacity="0.05" stroke-width="0.8" />
+              </pattern>
+            </defs>
+
+            <rect id="bgGridLayer" x="0" y="0" width="794" height="1123" fill="url(#bgGrid)" opacity="0" />
+            <rect id="bgDotsA" x="590" y="24" width="180" height="120" fill="url(#bgDots)" />
+            <rect id="bgDotsB" x="24" y="88" width="96" height="96" fill="url(#bgDots)" opacity="0.65" />
+
+            <circle id="ring1" cx="397" cy="655" r="175" stroke="#0B6E75" stroke-opacity="0.12" stroke-width="1" />
+            <circle id="ring2" cx="397" cy="655" r="245" stroke="#0D9488" stroke-opacity="0.09" stroke-width="1" stroke-dasharray="4 6" />
+            <circle id="ring3" cx="397" cy="655" r="320" stroke="#0F2942" stroke-opacity="0.06" stroke-width="1" />
+            <circle cx="397" cy="655" r="395" stroke="url(#bgArc)" stroke-width="1.2" />
+
+            <path d="M -60 760 Q 397 610 854 760" stroke="url(#bgRibbon)" stroke-width="26" fill="none" />
+            <path id="lowArc" d="M -40 830 Q 397 695 834 830" stroke="#0B6E75" stroke-opacity="0.08" stroke-width="1" fill="none" />
+
+            <path id="linkL" d="M 96 636 Q 178 608 250 652" stroke="#0B6E75" stroke-opacity="0.18" stroke-width="1" />
+            <path id="linkR" d="M 545 648 Q 620 606 700 638" stroke="#0B6E75" stroke-opacity="0.18" stroke-width="1" />
+            <circle class="accent-node" cx="96" cy="636" r="3" fill="#0D9488" fill-opacity="0.34" />
+            <circle class="accent-node" cx="164" cy="619" r="2.2" fill="#0B6E75" fill-opacity="0.24" />
+            <circle class="accent-node" cx="634" cy="618" r="2.4" fill="#0B6E75" fill-opacity="0.24" />
+            <circle class="accent-node" cx="700" cy="638" r="3" fill="#0D9488" fill-opacity="0.34" />
+            <circle class="accent-node" cx="215" cy="738" r="2.5" fill="#14B8A6" fill-opacity="0.34" />
+            <circle class="accent-node" cx="585" cy="742" r="2.5" fill="#14B8A6" fill-opacity="0.34" />
+            <path id="guideV" d="M 397 725 L 397 778" stroke="#0B6E75" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="2 3" />
+          </svg>
+
+          <div class="poster-content">
+            <header class="brand-row">
+              <div class="dosun-mark" aria-label="DOSUN 东升">
+                <svg width="142" height="32" viewBox="0 0 142 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <linearGradient id="logoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop id="logoS1" offset="0%" stop-color="#0F2942" />
+                      <stop id="logoS2" offset="100%" stop-color="#0B6E75" />
+                    </linearGradient>
+                  </defs>
+                  <rect id="logoRect" x="0.5" y="2.5" width="84" height="27" rx="6" fill="url(#logoGrad)" stroke="transparent" stroke-width="1" />
+                  <circle id="logoSun" cx="14" cy="16" r="4" fill="#2DD4BF" />
+                  <path id="logoRays" d="M14 9.5v2M14 20.5v2M7.5 16h2M18.5 16h2" stroke="#2DD4BF" stroke-width="1.3" stroke-linecap="round" opacity="0.75" />
+                  <text x="51" y="21" text-anchor="middle" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="800" letter-spacing="1.2">DOSUN</text>
+                  <text id="logoZh" x="94" y="22.8" fill="#0F2942" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="19" font-weight="700" letter-spacing="2">东升</text>
+                </svg>
+              </div>
+              <div class="brand-tag">PRODUCT ONE-PAGER</div>
+            </header>
+
+            <section class="hero-header">
+              <h1 class="hero-title" data-editable>耘智管家</h1>
+              <h2 class="hero-subtitle" data-editable>动环监控与综合运维智能体</h2>
+              <p class="hero-en" data-editable>YunZhiGuanJia &middot; Intelligent Operations Agent</p>
+            </section>
+
+            <p class="lead-copy" data-editable>
+              耘智管家是面向动环监控与综合运维场景的智能体平台，作为运维人员的统一交互入口，将平台实时数据、业务页面操作、运维知识与专家技能融为一体。通过自然语言对话、语音交互与场景卡片，一键驱动设备与机房查询、异常排查及报表图表生成；依托浏览器无感协同机制，一句话直达目标业务页面并回执确认；经标准北向接口与 MCP 接入知识库及可复用技能，支持全栈离线私有化部署与信创国产算力适配，让运维智能体<strong>听得懂口语、查得准实数、办得成闭环</strong>。
+            </p>
+
+            <section class="hero-visual" aria-label="耘智管家产品界面与一体机示意图">
+              <div class="app-window">
+                <div class="app-topbar">
+                  <div class="app-topbar-left">
+                    <div class="win-dots">
+                      <span style="background:var(--p-dot-1);"></span>
+                      <span style="background:var(--p-dot-2);"></span>
+                      <span style="background:var(--p-dot-3);"></span>
+                    </div>
+                    <span class="app-brand-pill">综合运维平台</span>
+                    <span class="topbar-slash">/</span>
+                    <span>二楼核心机房 &middot; 动力环境总览</span>
+                  </div>
+                  <div class="app-status-pill"><span class="status-dot"></span>私有化在线</div>
+                </div>
+
+                <div class="app-body">
+                  <aside class="app-sidebar">
+                    <div class="nav-group-label">监控导航</div>
+                    <div class="nav-item"><span class="nav-dot"></span>我的工作台</div>
+                    <div class="nav-item active"><span class="nav-dot"></span>二楼机房</div>
+                    <div class="nav-item"><span class="nav-dot"></span>UPS 供电</div>
+                    <div class="nav-item"><span class="nav-dot"></span>精密空调</div>
+                    <div class="nav-item"><span class="nav-dot"></span>温湿度监测</div>
+                    <div class="nav-group-label" style="margin-top:5px;">运维管理</div>
+                    <div class="nav-item"><span class="nav-dot"></span>告警中心</div>
+                    <div class="nav-item"><span class="nav-dot"></span>巡检报表</div>
+                    <div class="nav-item"><span class="nav-dot"></span>知识与技能</div>
+                  </aside>
+
+                  <div class="app-main">
+                    <div class="dash-header">
+                      <div class="dash-title">二楼核心机房 &middot; 实时运行态 <span class="dash-badge">已联动跳转</span></div>
+                      <div class="dash-time">北向接口实时刷新</div>
+                    </div>
+
+                    <div class="kpi-row">
+                      <div class="kpi-card">
+                        <div class="kpi-label">UPS 总负载率</div>
+                        <div class="kpi-val">64.2<small>%</small></div>
+                        <div class="kpi-sub">供电裕度充足</div>
+                      </div>
+                      <div class="kpi-card">
+                        <div class="kpi-label">冷通道均温</div>
+                        <div class="kpi-val">22.4<small>℃</small></div>
+                        <div class="kpi-sub">湿度 48% RH</div>
+                      </div>
+                      <div class="kpi-card">
+                        <div class="kpi-label">当前活动告警</div>
+                        <div class="kpi-val warn">2<small>条</small></div>
+                        <div class="kpi-sub amber">一般告警 &middot; 待核查</div>
+                      </div>
+                    </div>
+
+                    <div class="chart-card">
+                      <div class="chart-head">
+                        <span>24h 供电负载与温度趋势</span>
+                        <div class="chart-legend">
+                          <span><i class="legend-dot" style="background:var(--p-chart-dot1);"></i>UPS 负载</span>
+                          <span><i class="legend-dot" style="background:#64748b;"></i>机房温度</span>
+                        </div>
+                      </div>
+                      <svg viewBox="0 0 300 84" width="100%" height="68" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                          <linearGradient id="cFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop id="cFillS1" offset="0%" stop-color="#14b8a6" stop-opacity="0.24" />
+                            <stop id="cFillS2" offset="100%" stop-color="#14b8a6" stop-opacity="0.01" />
+                          </linearGradient>
+                          <linearGradient id="cLine" x1="0" y1="0" x2="1" y2="0">
+                            <stop id="cLineS1" offset="0%" stop-color="#0d9488" />
+                            <stop id="cLineS2" offset="100%" stop-color="#0d9488" />
+                          </linearGradient>
+                        </defs>
+                        <line class="c-grid" x1="0" y1="18" x2="300" y2="18" stroke="#eaf0f2" stroke-width="1" />
+                        <line class="c-grid" x1="0" y1="42" x2="300" y2="42" stroke="#eaf0f2" stroke-width="1" />
+                        <line class="c-grid" x1="0" y1="66" x2="300" y2="66" stroke="#eaf0f2" stroke-width="1" />
+                        <path d="M 0 56 C 28 52, 42 36, 72 38 C 102 40, 118 28, 150 30 C 180 32, 198 18, 228 24 C 254 29, 274 22, 300 26 L 300 78 L 0 78 Z" fill="url(#cFill)" />
+                        <path d="M 0 56 C 28 52, 42 36, 72 38 C 102 40, 118 28, 150 30 C 180 32, 198 18, 228 24 C 254 29, 274 22, 300 26" stroke="url(#cLine)" stroke-width="1.9" fill="none" stroke-linecap="round" />
+                        <path d="M 0 50 C 34 48, 56 46, 92 47 C 128 48, 148 42, 186 44 C 224 46, 260 40, 300 42" stroke="#64748b" stroke-width="1.4" stroke-dasharray="3 2.5" fill="none" />
+                        <circle id="cPeakDot" cx="228" cy="24" r="4" fill="#ffffff" stroke="#0b6e75" stroke-width="2" />
+                        <rect id="cPeakBox" x="197" y="4" width="60" height="14" rx="3" fill="#0b6e75" />
+                        <text x="227" y="13.8" text-anchor="middle" fill="#ffffff" font-size="7.5" font-weight="600">峰值 68.5%</text>
+                        <text class="c-axis" x="2" y="83" fill="#94a3b8" font-size="7">00:00</text>
+                        <text class="c-axis" x="72" y="83" fill="#94a3b8" font-size="7">06:00</text>
+                        <text class="c-axis" x="142" y="83" fill="#94a3b8" font-size="7">12:00</text>
+                        <text class="c-axis" x="212" y="83" fill="#94a3b8" font-size="7">18:00</text>
+                        <text class="c-axis" x="278" y="83" fill="#94a3b8" font-size="7">实时</text>
+                      </svg>
+                    </div>
+
+                    <div class="device-strip">
+                      <div class="dev-pill"><i class="dev-dot"></i>1# UPS 正常</div>
+                      <div class="dev-pill"><i class="dev-dot"></i>2# UPS 正常</div>
+                      <div class="dev-pill"><i class="dev-dot"></i>精密空调 制冷</div>
+                      <div class="dev-pill"><i class="dev-dot amber"></i>列头柜 核查</div>
+                    </div>
+                  </div>
+
+                  <div class="agent-panel">
+                    <div class="agent-head">
+                      <div class="agent-id">
+                        <span class="agent-avatar">
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+                          </svg>
+                        </span>
+                        耘智管家
+                      </div>
+                      <span class="agent-voice-tag">语音就绪</span>
+                    </div>
+                    <div class="scene-chips">
+                      <span class="scene-chip">巡检日报</span>
+                      <span class="scene-chip">告警定位</span>
+                      <span class="scene-chip">能效对比</span>
+                    </div>
+                    <div class="chat-msg-user">打开二楼机房，查 UPS 负载和当前告警</div>
+                    <div class="chat-msg-bot">
+                      <span class="nav-ack-pill">&#10003; 已跳转：二楼核心机房</span>
+                      <div class="bot-text">UPS 负载 <strong>64.2%</strong>，均温 <strong>22.4℃</strong>；存在 2 条一般告警，已为您定位列头柜核查项。</div>
+                      <div class="bot-meta-row"><span>近 7 日负载走势</span><span class="peak">峰值 68.5%</span></div>
+                      <div class="bot-mini-bars" aria-hidden="true">
+                        <span style="height:40%;"></span>
+                        <span style="height:58%;"></span>
+                        <span style="height:52%;"></span>
+                        <span style="height:72%;"></span>
+                        <span class="hi" style="height:90%;"></span>
+                        <span style="height:64%;"></span>
+                        <span style="height:70%;"></span>
+                      </div>
+                    </div>
+                    <div class="agent-input">
+                      <span style="display:inline-flex;align-items:center;gap:4px;">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--p-mic)" stroke-width="2" stroke-linecap="round">
+                          <rect x="9" y="3" width="6" height="11" rx="3" />
+                          <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                        </svg>
+                        输入或按住说话...
+                      </span>
+                      <span class="input-send">
+                        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M5 12h14M13 6l6 6-6 6" />
+                        </svg>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="appliance-wrap">
+                <svg width="318" height="104" viewBox="0 0 318 104" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DOSUN 信创私有化一体机">
+                  <defs>
+                    <linearGradient id="srvTop" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop id="srvTop1" offset="0%" stop-color="#2c3e50" />
+                      <stop id="srvTop2" offset="50%" stop-color="#43586d" />
+                      <stop id="srvTop3" offset="100%" stop-color="#273746" />
+                    </linearGradient>
+                    <linearGradient id="srvFront" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop id="srvFr1" offset="0%" stop-color="#223242" />
+                      <stop id="srvFr2" offset="45%" stop-color="#172431" />
+                      <stop id="srvFr3" offset="100%" stop-color="#0e1720" />
+                    </linearGradient>
+                    <linearGradient id="srvGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop id="srvGl1" offset="0%" stop-color="#0b6e75" stop-opacity="0.2" />
+                      <stop id="srvGl2" offset="50%" stop-color="#2dd4bf" stop-opacity="1" />
+                      <stop id="srvGl3" offset="100%" stop-color="#0b6e75" stop-opacity="0.2" />
+                    </linearGradient>
+                    <radialGradient id="srvShad" cx="50%" cy="50%" r="50%">
+                      <stop id="srvSh1" offset="0%" stop-color="#0f2942" stop-opacity="0.34" />
+                      <stop id="srvSh2" offset="68%" stop-color="#0f2942" stop-opacity="0.12" />
+                      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+                    </radialGradient>
+                    <pattern id="srvMesh" x="0" y="0" width="6" height="6" patternUnits="userSpaceOnUse">
+                      <rect x="1" y="1" width="3.2" height="3.2" rx="0.8" fill="#080d16" />
+                    </pattern>
+                  </defs>
+                  <ellipse cx="159" cy="91" rx="146" ry="12" fill="url(#srvShad)" />
+                  <path d="M 38 14 L 280 14 L 296 30 L 22 30 Z" fill="url(#srvTop)" />
+                  <path id="srvRim" d="M 42 15 L 276 15 L 290 29 L 28 29 Z" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1" />
+                  <rect x="20" y="30" width="278" height="58" rx="4" fill="url(#srvFront)" stroke="#35495c" stroke-width="1" />
+                  <rect x="14" y="34" width="6" height="50" rx="1.5" fill="#1b2936" stroke="#3c5166" stroke-width="0.6" />
+                  <rect x="298" y="34" width="6" height="50" rx="1.5" fill="#1b2936" stroke="#3c5166" stroke-width="0.6" />
+                  <rect x="30" y="39" width="84" height="38" rx="2" fill="url(#srvMesh)" stroke="#2e4052" stroke-width="0.8" />
+                  <rect x="204" y="39" width="84" height="38" rx="2" fill="url(#srvMesh)" stroke="#2e4052" stroke-width="0.8" />
+                  <line x1="58" y1="39" x2="58" y2="77" stroke="#243545" stroke-width="1.2" />
+                  <line x1="86" y1="39" x2="86" y2="77" stroke="#243545" stroke-width="1.2" />
+                  <line x1="232" y1="39" x2="232" y2="77" stroke="#243545" stroke-width="1.2" />
+                  <line x1="260" y1="39" x2="260" y2="77" stroke="#243545" stroke-width="1.2" />
+                  <rect id="srvPlate" x="122" y="40" width="74" height="36" rx="2.5" fill="#121e29" stroke="#364b60" stroke-width="0.9" />
+                  <rect x="126" y="43" width="66" height="1.8" rx="0.9" fill="url(#srvGlow)" />
+                  <text x="159" y="59.5" text-anchor="middle" fill="#f1f5f9" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="10.5" font-weight="700" letter-spacing="1.6">耘智管家</text>
+                  <text id="srvSub" x="159" y="70" text-anchor="middle" fill="#8fb3b8" font-family="Arial, sans-serif" font-size="6.1" letter-spacing="1.1">DOSUN &middot; AI APPLIANCE</text>
+                  <rect x="30" y="81.5" width="258" height="2" rx="1" fill="url(#srvGlow)" />
+                  <circle id="led1" cx="38" cy="34.5" r="1.6" fill="#2dd4bf" />
+                  <circle id="led2" cx="45" cy="34.5" r="1.6" fill="#38bdf8" />
+                  <circle id="led3" cx="52" cy="34.5" r="1.6" fill="#a7f3d0" fill-opacity="0.75" />
+                </svg>
+
+                <div class="lock-badge" data-editable>
+                  <span class="lock-icon-circle">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="5" y="11" width="14" height="10" rx="2" />
+                      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                    </svg>
+                  </span>
+                  全栈离线 &middot; 数据不出域
+                </div>
+              </div>
+            </section>
+
+            <section class="pillars-grid" aria-label="五大核心能力">
+              <article class="pillar">
+                <div class="pillar-halo"><div class="pillar-disc"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z" /><path d="M9.5 11.5v.01M12.5 11.5v.01M15.5 11.5v.01" stroke-width="2.4" /></svg></div></div>
+                <h3 class="pillar-title" data-editable>自然交互</h3>
+                <p class="pillar-desc" data-editable>融合对话、场景卡片与语音<br>听懂运维口语与专业术语<br>动口即可发起巡检与查数</p>
+              </article>
+              <article class="pillar">
+                <div class="pillar-halo"><div class="pillar-disc"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2" /><path d="M3 9h18" /><path d="M12 13l3 2.2-1.8.6L12 17.5V13z" /><path d="M8 21h8" /></svg></div></div>
+                <h3 class="pillar-title" data-editable>界面协同</h3>
+                <p class="pillar-desc" data-editable>与动环界面实现无感联动<br>一句话直达机房与设备页<br>跳转结果实时回执可确认</p>
+              </article>
+              <article class="pillar">
+                <div class="pillar-halo"><div class="pillar-disc"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16" /><path d="M7 15v-3" /><path d="M12 15V8" /><path d="M17 15v-5" /><path d="M6 10l4-3 4 2 4-4" /></svg></div></div>
+                <h3 class="pillar-title" data-editable>数智洞察</h3>
+                <p class="pillar-desc" data-editable>直连北向接口查设备告警<br>按需统计分析自动出报表<br>核心运行指标真实可核验</p>
+              </article>
+              <article class="pillar">
+                <div class="pillar-halo"><div class="pillar-disc"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" /><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" /></svg></div></div>
+                <h3 class="pillar-title" data-editable>技能沉淀</h3>
+                <p class="pillar-desc" data-editable>联动知识库精准检索依据<br>沉淀排障经验为复用技能<br>经 MCP 扩展更懂现场业务</p>
+              </article>
+              <article class="pillar">
+                <div class="pillar-halo"><div class="pillar-disc"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" /><path d="M9.5 12l1.8 1.8 3.6-3.6" /></svg></div></div>
+                <h3 class="pillar-title" data-editable>离线可控</h3>
+                <p class="pillar-desc" data-editable>纯内网支持离线一键部署<br>适配国产系统与算力模型<br>会话隔离确保资产不出域</p>
+              </article>
+            </section>
+
+            <footer class="poster-footer">
+              <div class="footer-tags">
+                <span>全栈离线部署</span>
+                <span>信创国产算力适配</span>
+                <span>离线 ASR / TTS 语音栈</span>
+                <span>MCP &amp; Skills 开放扩展</span>
+              </div>
+              <div>DOSUN 东升 &middot; 耘智管家</div>
+            </footer>
+          </div>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const BASE_W = 794;
+      const BASE_H = 1123;
+      const stage = document.getElementById("posterStage");
+      const scaleBox = document.getElementById("posterScaleBox");
+      const sheet = document.getElementById("posterSheet");
+      const toolbarTitle = document.getElementById("toolbarTitle");
+      const btnZoom = document.getElementById("btnZoom");
+      const btnEdit = document.getElementById("btnEdit");
+      const btnSaveHtml = document.getElementById("btnSaveHtml");
+      const btnPrint = document.getElementById("btnPrint");
+      const swatchBtns = Array.from(document.querySelectorAll("[data-set-theme]"));
+      const editables = () => Array.from(sheet.querySelectorAll("[data-editable]"));
+
+      const THEMES = {
+        teal: {
+          label: "深海青蓝版",
+          btnBg: "#0b6e75", btnBorder: "#0b6e75", btnFg: "#ffffff", activeBg: "#e6f6f5", activeFg: "#0b6e75",
+          bgArc: ["#0B6E75", "0.22", "#14B8A6", "0.06", "#0F2942", "0.18"],
+          bgRib: ["#E6F6F5", "#0D9488", "0.08"],
+          dot: "#0B6E75", dotOp: "0.08", showGrid: "0", showDots: "1",
+          ring1: ["#0B6E75", "0.12"], ring2: ["#0D9488", "0.09"], ring3: ["#0F2942", "0.06"],
+          lowArc: ["#0B6E75", "0.08"], link: ["#0B6E75", "0.18"], node: "#0D9488", nodeOp: "0.34", guide: ["#0B6E75", "0.22"],
+          logo: ["#0F2942", "#0B6E75", "transparent", "#2DD4BF", "#2DD4BF", "#0F2942"],
+          chart: ["#14b8a6", "0.24", "#0d9488", "#0d9488", "#eaf0f2", "#ffffff", "#0b6e75", "#0b6e75", "#94a3b8"],
+          srv: {
+            top: ["#2c3e50", "#43586d", "#273746"], front: ["#223242", "#172431", "#0e1720"],
+            glow: ["#0b6e75", "#2dd4bf", "#0b6e75"], shad: ["#0f2942", "0.34"], rim: "#ffffff", rimOp: "0.12",
+            plateStroke: "#364b60", sub: "#8fb3b8", leds: ["#2dd4bf", "#38bdf8", "#a7f3d0"],
+          },
+        },
+        violet: {
+          label: "科技紫蓝版",
+          btnBg: "linear-gradient(135deg,#4f46e5,#7c3aed)", btnBorder: "#4f46e5", btnFg: "#ffffff", activeBg: "#eef2ff", activeFg: "#4338ca",
+          bgArc: ["#4F46E5", "0.24", "#7C3AED", "0.07", "#38BDF8", "0.2"],
+          bgRib: ["#EEF2FF", "#7C3AED", "0.08"],
+          dot: "#4F46E5", dotOp: "0.085", showGrid: "0", showDots: "1",
+          ring1: ["#4F46E5", "0.12"], ring2: ["#7C3AED", "0.09"], ring3: ["#1E1B4B", "0.06"],
+          lowArc: ["#6366F1", "0.085"], link: ["#6366F1", "0.2"], node: "#7C3AED", nodeOp: "0.36", guide: ["#6366F1", "0.24"],
+          logo: ["#1E1B4B", "#7C3AED", "transparent", "#A5B4FC", "#C4B5FD", "#1E1B4B"],
+          chart: ["#7c3aed", "0.24", "#4f46e5", "#8b5cf6", "#eceef8", "#ffffff", "#5b21b6", "#4f46e5", "#9499b5"],
+          srv: {
+            top: ["#2c2e54", "#434776", "#252748"], front: ["#212242", "#171730", "#0f0f21"],
+            glow: ["#4f46e5", "#a78bfa", "#38bdf8"], shad: ["#1e1b4b", "0.34"], rim: "#ffffff", rimOp: "0.12",
+            plateStroke: "#404373", sub: "#a5b4fc", leds: ["#a78bfa", "#38bdf8", "#34d399"],
+          },
+        },
+        dark: {
+          label: "深空暗黑版",
+          btnBg: "linear-gradient(135deg,#0284c7,#38bdf8)", btnBorder: "#38bdf8", btnFg: "#04101e", activeBg: "rgba(56,189,248,0.16)", activeFg: "#38bdf8",
+          bgArc: ["#38BDF8", "0.32", "#2DD4BF", "0.08", "#818CF8", "0.28"],
+          bgRib: ["#38BDF8", "#38BDF8", "0.09"],
+          dot: "#38BDF8", dotOp: "0.1", showGrid: "1", showDots: "0",
+          ring1: ["#38BDF8", "0.16"], ring2: ["#2DD4BF", "0.12"], ring3: ["#818CF8", "0.09"],
+          lowArc: ["#38BDF8", "0.12"], link: ["#38BDF8", "0.28"], node: "#38BDF8", nodeOp: "0.68", guide: ["#38BDF8", "0.34"],
+          logo: ["#0C1C36", "#0E3A5F", "rgba(56,189,248,0.55)", "#38BDF8", "#7DD3FC", "#E2E8F0"],
+          chart: ["#38bdf8", "0.34", "#0ea5e9", "#2dd4bf", "rgba(148,163,184,0.12)", "#0b1324", "#38bdf8", "#0284c7", "#64748b"],
+          srv: {
+            top: ["#1e293b", "#334155", "#1a2436"], front: ["#172338", "#0f1829", "#09101d"],
+            glow: ["#0284c7", "#38bdf8", "#2dd4bf"], shad: ["#38bdf8", "0.28"], rim: "#7dd3fc", rimOp: "0.22",
+            plateStroke: "rgba(56,189,248,0.42)", sub: "#7dd3fc", leds: ["#34d399", "#38bdf8", "#818cf8"],
+          },
+        },
+      };
+
+      const $ = (id) => document.getElementById(id);
+      let currentTheme = (location.hash || "").replace(/^#/, "") || sheet.getAttribute("data-theme") || "teal";
+      if (!THEMES[currentTheme]) currentTheme = "teal";
+      let fitMode = true;
+      let editing = false;
+
+      function applyTheme(name) {
+        const t = THEMES[name] || THEMES.teal;
+        currentTheme = THEMES[name] ? name : "teal";
+        document.body.setAttribute("data-theme", currentTheme);
+        sheet.setAttribute("data-theme", currentTheme);
+        toolbarTitle.textContent = `DOSUN 东升 · 耘智管家产品一页纸（${t.label}）`;
+        document.title = toolbarTitle.textContent;
+
+        btnPrint.style.background = t.btnBg;
+        btnPrint.style.borderColor = t.btnBorder;
+        btnPrint.style.color = t.btnFg;
+        swatchBtns.forEach((b) => {
+          const isAct = b.getAttribute("data-set-theme") === currentTheme;
+          b.classList.toggle("active", isAct);
+          b.style.setProperty("--ds-swatch-ring", t.btnBorder);
+        });
+
+        $("bgArcS1").setAttribute("stop-color", t.bgArc[0]);
+        $("bgArcS1").setAttribute("stop-opacity", t.bgArc[1]);
+        $("bgArcS2").setAttribute("stop-color", t.bgArc[2]);
+        $("bgArcS2").setAttribute("stop-opacity", t.bgArc[3]);
+        $("bgArcS3").setAttribute("stop-color", t.bgArc[4]);
+        $("bgArcS3").setAttribute("stop-opacity", t.bgArc[5]);
+        $("bgRibS1").setAttribute("stop-color", t.bgRib[0]);
+        $("bgRibS2").setAttribute("stop-color", t.bgRib[1]);
+        $("bgRibS2").setAttribute("stop-opacity", t.bgRib[2]);
+        $("bgRibS3").setAttribute("stop-color", t.bgRib[0]);
+        $("bgDotC").setAttribute("fill", t.dot);
+        $("bgDotC").setAttribute("fill-opacity", t.dotOp);
+        $("bgGridLayer").setAttribute("opacity", t.showGrid);
+        $("bgDotsA").setAttribute("opacity", t.showDots);
+        $("bgDotsB").setAttribute("opacity", t.showDots === "1" ? "0.65" : "0");
+        $("ring1").setAttribute("stroke", t.ring1[0]); $("ring1").setAttribute("stroke-opacity", t.ring1[1]);
+        $("ring2").setAttribute("stroke", t.ring2[0]); $("ring2").setAttribute("stroke-opacity", t.ring2[1]);
+        $("ring3").setAttribute("stroke", t.ring3[0]); $("ring3").setAttribute("stroke-opacity", t.ring3[1]);
+        $("lowArc").setAttribute("stroke", t.lowArc[0]); $("lowArc").setAttribute("stroke-opacity", t.lowArc[1]);
+        $("linkL").setAttribute("stroke", t.link[0]); $("linkL").setAttribute("stroke-opacity", t.link[1]);
+        $("linkR").setAttribute("stroke", t.link[0]); $("linkR").setAttribute("stroke-opacity", t.link[1]);
+        $("guideV").setAttribute("stroke", t.guide[0]); $("guideV").setAttribute("stroke-opacity", t.guide[1]);
+        sheet.querySelectorAll(".accent-node").forEach((n) => {
+          n.setAttribute("fill", t.node);
+          n.setAttribute("fill-opacity", t.nodeOp);
+        });
+
+        $("logoS1").setAttribute("stop-color", t.logo[0]);
+        $("logoS2").setAttribute("stop-color", t.logo[1]);
+        $("logoRect").setAttribute("stroke", t.logo[2]);
+        $("logoSun").setAttribute("fill", t.logo[3]);
+        $("logoRays").setAttribute("stroke", t.logo[4]);
+        $("logoZh").setAttribute("fill", t.logo[5]);
+
+        $("cFillS1").setAttribute("stop-color", t.chart[0]);
+        $("cFillS1").setAttribute("stop-opacity", t.chart[1]);
+        $("cFillS2").setAttribute("stop-color", t.chart[0]);
+        $("cLineS1").setAttribute("stop-color", t.chart[2]);
+        $("cLineS2").setAttribute("stop-color", t.chart[3]);
+        sheet.querySelectorAll(".c-grid").forEach((l) => l.setAttribute("stroke", t.chart[4]));
+        $("cPeakDot").setAttribute("fill", t.chart[5]);
+        $("cPeakDot").setAttribute("stroke", t.chart[6]);
+        $("cPeakBox").setAttribute("fill", t.chart[7]);
+        sheet.querySelectorAll(".c-axis").forEach((a) => a.setAttribute("fill", t.chart[8]));
+
+        $("srvTop1").setAttribute("stop-color", t.srv.top[0]);
+        $("srvTop2").setAttribute("stop-color", t.srv.top[1]);
+        $("srvTop3").setAttribute("stop-color", t.srv.top[2]);
+        $("srvFr1").setAttribute("stop-color", t.srv.front[0]);
+        $("srvFr2").setAttribute("stop-color", t.srv.front[1]);
+        $("srvFr3").setAttribute("stop-color", t.srv.front[2]);
+        $("srvGl1").setAttribute("stop-color", t.srv.glow[0]);
+        $("srvGl2").setAttribute("stop-color", t.srv.glow[1]);
+        $("srvGl3").setAttribute("stop-color", t.srv.glow[2]);
+        $("srvSh1").setAttribute("stop-color", t.srv.shad[0]);
+        $("srvSh1").setAttribute("stop-opacity", t.srv.shad[1]);
+        $("srvSh2").setAttribute("stop-color", t.srv.shad[0]);
+        $("srvRim").setAttribute("stroke", t.srv.rim);
+        $("srvRim").setAttribute("stroke-opacity", t.srv.rimOp);
+        $("srvPlate").setAttribute("stroke", t.srv.plateStroke);
+        $("srvSub").setAttribute("fill", t.srv.sub);
+        $("led1").setAttribute("fill", t.srv.leds[0]);
+        $("led2").setAttribute("fill", t.srv.leds[1]);
+        $("led3").setAttribute("fill", t.srv.leds[2]);
+      }
+
+      swatchBtns.forEach((btn) => {
+        btn.addEventListener("click", () => applyTheme(btn.getAttribute("data-set-theme")));
+      });
+      window.addEventListener("hashchange", () => {
+        const h = (location.hash || "").replace(/^#/, "");
+        if (THEMES[h]) applyTheme(h);
+      });
+
+      function applyScale() {
+        if (!fitMode) {
+          sheet.style.transform = "none";
+          scaleBox.style.width = BASE_W + "px";
+          scaleBox.style.height = BASE_H + "px";
+          stage.style.overflowX = "auto";
+          return;
+        }
+        stage.style.overflowX = "hidden";
+        const availW = Math.max(280, stage.clientWidth - 4);
+        const scale = Math.min(1, availW / BASE_W);
+        sheet.style.transform = `scale(${scale})`;
+        scaleBox.style.width = Math.round(BASE_W * scale) + "px";
+        scaleBox.style.height = Math.round(BASE_H * scale) + "px";
+      }
+
+      btnZoom.addEventListener("click", () => {
+        fitMode = !fitMode;
+        btnZoom.textContent = fitMode ? "100% 原始尺寸" : "适应窗口宽度";
+        btnZoom.classList.toggle("active", !fitMode);
+        applyScale();
+      });
+
+      btnEdit.addEventListener("click", () => {
+        editing = !editing;
+        sheet.classList.toggle("is-editing", editing);
+        btnEdit.classList.toggle("active", editing);
+        btnEdit.textContent = editing ? "完成编辑" : "微调文案";
+        editables().forEach((el) => {
+          el.setAttribute("contenteditable", editing ? "true" : "false");
+          el.setAttribute("spellcheck", "false");
+        });
+      });
+
+      btnSaveHtml.addEventListener("click", () => {
+        const wasEditing = editing;
+        if (wasEditing) {
+          editables().forEach((el) => el.removeAttribute("contenteditable"));
+          sheet.classList.remove("is-editing");
+        }
+        const clone = document.documentElement.cloneNode(true);
+        const clonedSheet = clone.querySelector("#posterSheet");
+        if (clonedSheet) {
+          clonedSheet.classList.remove("is-editing");
+          clonedSheet.style.transform = "";
+        }
+        const clonedBox = clone.querySelector("#posterScaleBox");
+        if (clonedBox) {
+          clonedBox.style.width = "";
+          clonedBox.style.height = "";
+        }
+        const html = "<!DOCTYPE html>\n" + clone.outerHTML;
+        if (wasEditing) {
+          sheet.classList.add("is-editing");
+          editables().forEach((el) => el.setAttribute("contenteditable", "true"));
+        }
+        const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `DOSUN东升_耘智管家_产品一页纸_${THEMES[currentTheme].label}.html`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+
+      btnPrint.addEventListener("click", () => {
+        if (editing) btnEdit.click();
+        window.print();
+      });
+
+      window.addEventListener("resize", applyScale);
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(applyScale).observe(stage);
+      }
+
+      applyTheme(currentTheme);
+      applyScale();
+    })();
+  </script>
+</body>
+</html>
