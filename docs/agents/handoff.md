@@ -2,8 +2,8 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | 2.5 |
-| 生效日期 | 2026-12-12 |
+| 版本 | 2.6 |
+| 生效日期 | 2026-12-31 |
 | 适用范围 | 五个常驻 Bot + 按需架构师在 GitLab 项目上的协作（`.scratch` 本地票） |
 | 维护者 | 工程负责人 |
 | 变更方式 | 走 PR 修改本文件；流程变更或出现新失败模式时更新 |
@@ -62,13 +62,15 @@ Spec ──写票(ready-for-agent)──> Dev ──开MR(in-review)──> Revi
 
 **What to build:** 端到端行为，从用户视角描述，不写文件路径/代码片段。
 
-**Blocked by:** <依赖的票号/标题>，或「None (can start immediately)」
+**Blocked by:** <依赖的票号>（只写票号，多个用半角逗号：01, 02），或 None (can start immediately)；标题 / 原因 / 括注写正文
 
 **Surface:** ui | backend
 
 **Design:** <prototype/design-delta 路径> @ <sha>，或 n/a
 
 **模块:** <repo 内路径>，或 n/a
+
+**测试 seam:** <1–2 个公共行为边界，或 n/a>
 
 **Worktree:** <worktree 绝对路径>
 
@@ -81,9 +83,11 @@ Spec ──写票(ready-for-agent)──> Dev ──开MR(in-review)──> Revi
 ```
 
 - 只允许**一个票一个文件**，不要合并。
-- `Blocked by` 用文本引用票号；无原生依赖也不要紧。
+- `Blocked by` **只写票号**（多个用半角逗号，如 `01, 02`；无依赖写 `None (can start immediately)`）；依赖的标题 / 原因 / 括注一律写正文。**存量票**票号后跟说明的仍按首个票号解析，不报错、不因此退票；但解析不到票号（或指向不存在的票）仍按 `unresolved blocker` / 依赖缺失处理。
 - `**Surface:**` 每票必写；`**Design:**` 每票必有（`ui` 填路径，`backend` 填 `n/a`）。
 - `**模块:**` 每票必写：职责改动落在哪个模块；不改模块结构的票（纯文案、纯配置、纯装配）填 `n/a`。dev 按它派工，review 按 diff 反查。
+- `**测试 seam:**` 每票必写：写 1–2 个**公共可观察行为边界**（脚本/CLI/HTTP/页面交互/导出产物），不写私有函数；纯文档/配置/无代码改动的票写 `n/a`。新票由 Spec Bot 在 TICKETS 阶段按 spec 的 `## Test Plan` 填写；已在队列的存量 ready/changes-requested 票不回填，由 `dispatch-once.sh` 按 fallback 预置 1–2 个公共 seam 并在回报 `tdd:` 列出。代码票缺 `**测试 seam:**` → `needs-spec-rework`。
+  示例：**测试 seam:** `packaging/tests/delivery.test.sh --check`（退出码/stdout 计数）；`packaging/webui` HTTP `/api/validate`（状态码/JSON）
 - `**Worktree:**` 可选：dev 派工时写 worktree 的**绝对路径**；缺失或留空即「未归因」，看板不按项目名或 worker 名猜。存量票不回填。
 - 验收标准用 `- [ ]` 勾选框，最终验收由 QA 勾选。
 
@@ -108,7 +112,7 @@ Spec ──写票(ready-for-agent)──> Dev ──开MR(in-review)──> Revi
 | `## 交接` | 每个阶段的收尾方 | 下一阶段的接手人 | ≤10 行，覆盖不累积 |
 | `## Review Digest` | review | qa | ≤8 行：改动面、风险点、建议先测 |
 | `## QA Evidence` | qa | merge 门禁 | 标题必须逐字一致；含矩阵、结论、遗留风险 |
-| `## Worker Report` | dev（收口时把 worker 九行回报原样落下，紧跟 `## 交接` 之后） | review / qa / merge / 审计 | 后续阶段**不得删除或改写**该节；只可整节替换为更新的一份 worker 回报。`poteto:` / `design-delta:` 两字段靠它跨阶段留存 |
+| `## Worker Report` | dev（收口时只落核心字段：可选一行 `tests:` 摘要 + `tdd:` + `design-delta:`，紧跟 `## 交接` 之后） | review / qa / merge / 审计 | 后续阶段**不得删除或改写**该节；只可整节替换为更新的一份核心字段。`status:` / `branch:` / `mr:` / `acceptance:` / `risks:` / `questions:` 留在交接、MR 描述与回报消息里，不落票；`tdd:` / `design-delta:` 靠这节跨阶段留存 |
 
 **Review 收口时**，在交接块固定加一行 `- QA: smoke` 或 `- QA: full`（判定见 §4.7）；QA 只升不降，Merge 不改分级。
 
@@ -185,7 +189,7 @@ needs-decision ──裁定+Design齐备──▶ ready-for-agent
 - [ ] 用项目 `GLOSSARY.md` 词汇，遵守 `docs/adr/`
 
 ### 4.2 依赖与顺序
-- [ ] `Blocked by` 指向真实存在的票
+- [ ] `Blocked by` 指向真实存在的票（新票只写票号，说明放正文；存量带说明的票宽容解析）
 - [ ] 无循环依赖
 - [ ] 无阻塞的票明确写「None (can start immediately)」
 - [ ] 宽重构按 expand → migrate（分批）→ contract 拆好
@@ -194,6 +198,7 @@ needs-decision ──裁定+Design齐备──▶ ready-for-agent
 - [ ] `**Status:** ready-for-agent`
 - [ ] `**MR:**` 留空
 - [ ] `**模块:**` 是仓库内可解析路径，或 `n/a`（不改模块结构的票）
+- [ ] `**测试 seam:**` 存在：1–2 个公共行为边界或 `n/a`（代码票缺 → `needs-spec-rework`）
 - [ ] 关联父 spec（写链接或 `Part of #`）
 - [ ] 有统一的 feature-slug（`.scratch/<slug>/`）
 
@@ -248,7 +253,7 @@ Review 看到真实 diff 后定档，写进交接块的 `- QA:` 行；QA 只升�
 ## 5. 交接动作（Spec Bot 执行）
 
 1. 按依赖顺序写票：`.scratch/<slug>/issues/01-...md`、`02-...md` …
-2. 每张票 `Status: ready-for-agent`、`MR:` 空、验收用勾选框；`**Surface:**`、`**Design:**` 与 `**模块:**` 必填。
+2. 每张票 `Status: ready-for-agent`、`MR:` 空、验收用勾选框；`**Surface:**`、`**Design:**`、`**模块:**` 与 `**测试 seam:**` 必填。代码票缺 `**测试 seam:**`（1–2 个公共行为边界或 `n/a`）不得交接，补写后再交（否则接收方置 `needs-spec-rework`）。
 3. `ui` 票交接前，PROTOTYPE 必须已冻结（`design-contract.md` / `design-delta.md` + owner 签字）。
 4. `git pull --ff-only` → 提交 `.scratch/` → `git push`。**票提交进 GitLab 才共享。**
 5. 在父 spec 写一段交接记录（就绪 / 阻塞清单 + spec 链接 + feature-slug）。
@@ -269,8 +274,9 @@ Review 看到真实 diff 后定档，写进交接块的 `- QA:` 行；QA 只升�
 - [ ] 验收标准可验证（否则 → `needs-spec-rework` 退回）
 - [ ] `**Surface:**` 存在；`ui` 票的 `**Design:**` 是路径而不是 `n/a`（否则 → `needs-spec-rework`）
 - [ ] `**模块:**` 存在，且是仓库内可解析路径或 `n/a`（否则 → `needs-spec-rework`）
+- [ ] `**测试 seam:**` 存在：1–2 个公共行为边界或 `n/a`；代码票缺 → `needs-spec-rework`
 - [ ] 若 spec 要求了边界断言，票的验收里有对应测试项（否则 → `needs-spec-rework`）
-- [ ] `Blocked by` 可解析，DAG 无环
+- [ ] `Blocked by` 可解析，DAG 无环（新票只写票号，说明放正文；存量带说明的票宽容解析）
 - [ ] `MR:` 为空或指向本票分支（幂等）
 - [ ] 没有已存在的 active worker / 已开 MR
 - [ ] 目标 repo、base 分支正确
@@ -292,7 +298,7 @@ Review 看到真实 diff 后定档，写进交接块的 `- QA:` 行；QA 只升�
 |---|---|---|
 | 验收标准不可测 | `needs-spec-rework` | Spec 补可观测指标（如 P95 > 99%） |
 | 范围过大 | `needs-spec-rework` | 再拆成垂直切片 |
-| 依赖缺失 | `needs-spec-rework` | 补 `Blocked by` 或补票 |
+| 依赖缺失 | `needs-spec-rework` | 补 `Blocked by`（只写票号，说明写正文）或补票 |
 | 与 spec 冲突 | `needs-spec-rework` | Spec 裁决 |
 | 决策未定 | `needs-decision` | 转人 |
 | 票互相矛盾 | `needs-spec-rework` | 合并或重排 |
@@ -471,7 +477,7 @@ glab mr note  <mr> -m "..."
 | `grill-me` / `grilling` | 需求共识 | 第 2 节之前 |
 | `to-spec` | spec（写 `.scratch/<slug>/` 或 docs） | 第 2 节前置 |
 | `to-tickets` | `.scratch/<slug>/issues/*.md` | 第 2 节契约 |
-| `poteto-mode` | 单票实现（worker 用，隐藏技能，按 ID 显式加载） | Dev 派工后的 worker 流程 |
+| `poteto-mode` | 可选实现风格技能（worker 可按需显式加载；已不再强制，默认用内联 implement/tdd 精简纪律） | 保留可回滚，不再由 Dev 派工强制 |
 | `ticket-runner` / `ticket.sh` | 单 agent 全流程：claim → 实现 → close | 不用于五 Bot 编排（票状态归 dev-butler） |
 | Review Bot | 评审结论 + Blocker | 第 8.1 合并门禁 |
 | QA Bot | 验收矩阵 + PASS/FAIL | 第 8.1 合并门禁 |
